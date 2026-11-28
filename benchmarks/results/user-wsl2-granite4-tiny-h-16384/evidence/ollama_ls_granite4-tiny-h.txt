@@ -1,0 +1,8 @@
+NAME               ID              SIZE      MODIFIED               
+granite4:tiny-h    566b725534ea    4.2 GB    Less than a second ago    
+granite3.3:8b      fd429f23b909    4.9 GB    53 minutes ago            
+llama3.1:8b        46e0c10c039e    4.9 GB    2 weeks ago               
+gemma4:e4b         dc35e8d9c606    6.6 GB    2 weeks ago               
+qwen2.5:1.5b       65ec06548149    986 MB    3 weeks ago               
+qwen2.5:3b         357c53fb659c    1.9 GB    3 weeks ago               
+qwen2.5:7b         845dbda0ea48    4.7 GB    3 weeks ago               

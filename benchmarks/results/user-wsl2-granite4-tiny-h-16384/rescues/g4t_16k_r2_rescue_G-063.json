@@ -1,0 +1,39 @@
+{
+ "meta": {
+  "created_utc": "2026-11-28T17:45:11+00:00",
+  "provider": "ollama",
+  "model": "granite4:tiny-h",
+  "question_count": 1,
+  "pause_s": 0.0,
+  "rate_retries": 4,
+  "cloud_reasoning_effort": "",
+  "cloud_chat_timeout_s": 240.0,
+  "chat_deadline_s": 900.0,
+  "harness_timeout_s": 900.0
+ },
+ "results": [
+  {
+   "id": "G-063",
+   "answer": "The dialect classification for the given Arabic text is predominantly Egyptian (lev) with a high confidence score of 0.9926, indicating strong association with Egyptian Arabic. The next closest dialects are Modern Standard Arabic (msa) and Gulf (glf), but they have much lower probabilities.",
+   "grounded": true,
+   "tool_calls": [
+    {
+     "name": "arabic_dialect_id",
+     "args": {
+      "text": "ليش ما رح تيجي معنا البحريةدةدةاد الجو منعش. الشو كان حلو كتير مبارح, وهويك الجو منعش."
+     },
+     "ok": true
+    }
+   ],
+   "evidence": [
+    {
+     "kind": "tool_result",
+     "ref": "tool:arabic_dialect_id:1",
+     "snippet": "{\"dialect_distribution\": {\"dialect_distribution\": {\"msa\": 0.0027949077991784666, \"egy\": 0.0025278944387026395, \"glf\": 0.0020883954009408867, \"lev\": 0.9925888023611781}}}"
+    }
+   ],
+   "elapsed_ms": 88678,
+   "wall_ms": 290489
+  }
+ ]
+}

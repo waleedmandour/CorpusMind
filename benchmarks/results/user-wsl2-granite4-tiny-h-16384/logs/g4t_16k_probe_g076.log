@@ -1,0 +1,63 @@
+{"host": "127.0.0.1", "port": 8765, "data_dir": "/tmp/cm-eval-data", "event": "engine_starting", "level": "info", "timestamp": "2026-11-28T11:58:43.440734Z"}
+{"url": "sqlite+aiosqlite:///:memory:", "event": "db_ready", "level": "info", "timestamp": "2026-11-28T11:58:43.526237Z"}
+{"event": "arabic_warmup_disabled", "level": "info", "timestamp": "2026-11-28T11:58:43.526476Z"}
+HTTP Request: POST http://test/api/v1/projects "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/809a2ce0344c453f/corpora "HTTP/1.1 200 OK"
+{"filename": "en_news.txt", "format": "txt", "encoding": "ascii", "chars": 578, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T11:58:43.621161Z"}
+{"model": "en_core_web_sm", "event": "spacy_loading", "level": "info", "timestamp": "2026-11-28T11:58:48.196351Z"}
+{"model": "en_core_web_sm", "version": "3.8.0", "spacy": "3.8.18", "event": "spacy_loaded", "level": "info", "timestamp": "2026-11-28T11:58:48.610633Z"}
+{"corpus_id": "f161e4b5ac784603", "document_id": "02569bd537ce4692", "version_id": "8d9470072e394c4b", "tokens": 111, "sentences": 9, "elapsed_ms": 38, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T11:58:48.672106Z"}
+HTTP Request: POST http://test/api/v1/corpora/f161e4b5ac784603/documents "HTTP/1.1 200 OK"
+{"filename": "en_academic.txt", "format": "txt", "encoding": "ascii", "chars": 877, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T11:58:48.678130Z"}
+{"corpus_id": "f161e4b5ac784603", "document_id": "1c0f740ed1d8449b", "version_id": "8d9470072e394c4b", "tokens": 146, "sentences": 10, "elapsed_ms": 47, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T11:58:48.757152Z"}
+HTTP Request: POST http://test/api/v1/corpora/f161e4b5ac784603/documents "HTTP/1.1 200 OK"
+{"filename": "en_learner.txt", "format": "txt", "encoding": "ascii", "chars": 524, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T11:58:48.762889Z"}
+{"corpus_id": "f161e4b5ac784603", "document_id": "1c5d1f8809fa4c0e", "version_id": "8d9470072e394c4b", "tokens": 118, "sentences": 8, "elapsed_ms": 36, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T11:58:48.816749Z"}
+HTTP Request: POST http://test/api/v1/corpora/f161e4b5ac784603/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/809a2ce0344c453f/corpora "HTTP/1.1 200 OK"
+{"filename": "en_learner.txt", "format": "txt", "encoding": "ascii", "chars": 524, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T11:58:48.826865Z"}
+{"corpus_id": "5eb20461d939457c", "document_id": "841f407f74554b92", "version_id": "4f6479ce44dd4ff0", "tokens": 118, "sentences": 8, "elapsed_ms": 38, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T11:58:48.882847Z"}
+HTTP Request: POST http://test/api/v1/corpora/5eb20461d939457c/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/809a2ce0344c453f/corpora "HTTP/1.1 200 OK"
+{"filename": "en_news.txt", "format": "txt", "encoding": "ascii", "chars": 578, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T11:58:48.895188Z"}
+{"corpus_id": "ec9aaeb1ac2f4d69", "document_id": "f942e19f815a4e8f", "version_id": "82a2423c33004c5e", "tokens": 111, "sentences": 9, "elapsed_ms": 35, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T11:58:48.946645Z"}
+HTTP Request: POST http://test/api/v1/corpora/ec9aaeb1ac2f4d69/documents "HTTP/1.1 200 OK"
+{"filename": "en_academic.txt", "format": "txt", "encoding": "ascii", "chars": 877, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T11:58:48.953931Z"}
+{"corpus_id": "ec9aaeb1ac2f4d69", "document_id": "e591a66939aa4811", "version_id": "82a2423c33004c5e", "tokens": 146, "sentences": 10, "elapsed_ms": 45, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T11:58:49.017764Z"}
+HTTP Request: POST http://test/api/v1/corpora/ec9aaeb1ac2f4d69/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/809a2ce0344c453f/corpora "HTTP/1.1 200 OK"
+{"filename": "ar_msa.txt", "format": "txt", "encoding": "utf_8", "chars": 469, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T11:58:49.030523Z"}
+{"dialect": "msa", "event": "camel_loading", "level": "info", "timestamp": "2026-11-28T11:58:49.601201Z"}
+{"model": "calima-msa-r13", "event": "camel_loaded", "level": "info", "timestamp": "2026-11-28T11:58:51.319963Z"}
+{"corpus_id": "e9e4006dfc294bfd", "document_id": "d4eafcb3f08a415f", "version_id": "76754b9aca37412f", "tokens": 78, "sentences": 7, "elapsed_ms": 28, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T11:58:51.394624Z"}
+HTTP Request: POST http://test/api/v1/corpora/e9e4006dfc294bfd/documents "HTTP/1.1 200 OK"
+{"filename": "ar_classical.txt", "format": "txt", "encoding": "utf_8", "chars": 312, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T11:58:51.400470Z"}
+{"corpus_id": "e9e4006dfc294bfd", "document_id": "202ea1a837dc45d3", "version_id": "76754b9aca37412f", "tokens": 60, "sentences": 5, "elapsed_ms": 23, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T11:58:51.454086Z"}
+HTTP Request: POST http://test/api/v1/corpora/e9e4006dfc294bfd/documents "HTTP/1.1 200 OK"
+{"filename": "ar_dialect.txt", "format": "txt", "encoding": "utf_8", "chars": 261, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T11:58:51.459738Z"}
+{"corpus_id": "e9e4006dfc294bfd", "document_id": "d680b14c83084837", "version_id": "76754b9aca37412f", "tokens": 52, "sentences": 5, "elapsed_ms": 18, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T11:58:51.500507Z"}
+HTTP Request: POST http://test/api/v1/corpora/e9e4006dfc294bfd/documents "HTTP/1.1 200 OK"
+{"filename": "ar_nopunct.txt", "format": "txt", "encoding": "utf_8", "chars": 234, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T11:58:51.506425Z"}
+{"corpus_id": "e9e4006dfc294bfd", "document_id": "c6dbcf14fae54edb", "version_id": "76754b9aca37412f", "tokens": 43, "sentences": 1, "elapsed_ms": 16, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T11:58:51.540751Z"}
+HTTP Request: POST http://test/api/v1/corpora/e9e4006dfc294bfd/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/809a2ce0344c453f/corpora "HTTP/1.1 200 OK"
+{"filename": "ar_parallel.txt", "format": "txt", "encoding": "utf_8", "chars": 166, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T11:58:51.550980Z"}
+{"corpus_id": "8810da1e0f8e4d24", "document_id": "84e4b30bf0db474b", "version_id": "91a1480cdb0843bc", "tokens": 29, "sentences": 4, "elapsed_ms": 13, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T11:58:51.580027Z"}
+HTTP Request: POST http://test/api/v1/corpora/8810da1e0f8e4d24/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/809a2ce0344c453f/corpora "HTTP/1.1 200 OK"
+{"filename": "en_parallel.txt", "format": "txt", "encoding": "ascii", "chars": 199, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T11:58:51.590186Z"}
+{"corpus_id": "79d60b259a8c4d1d", "document_id": "b0af518cc473497f", "version_id": "2912429463ab4afe", "tokens": 43, "sentences": 4, "elapsed_ms": 17, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T11:58:51.622737Z"}
+HTTP Request: POST http://test/api/v1/corpora/79d60b259a8c4d1d/documents "HTTP/1.1 200 OK"
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T11:58:51.692326Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T11:58:51.720121Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T11:59:42.163107Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 120, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T11:59:58.426485Z"}
+{"conversation": "159a4748c209495b", "grounded": true, "tools": ["search_cql"], "ms": 64851, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T11:59:58.438500Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[1/1] G-076 -> ok
+{"event": "engine_stopped", "level": "info", "timestamp": "2026-11-28T11:59:58.440886Z"}
+run written: eval/runs/g4t_16k_probe_g076.json

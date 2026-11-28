@@ -1,0 +1,35 @@
+{
+ "meta": {
+  "created_utc": "2026-11-28T11:59:58+00:00",
+  "provider": "ollama",
+  "model": "granite4:tiny-h",
+  "question_count": 1,
+  "pause_s": 0.0,
+  "rate_retries": 4,
+  "cloud_reasoning_effort": "",
+  "cloud_chat_timeout_s": 240.0,
+  "chat_deadline_s": 900.0,
+  "harness_timeout_s": 900.0
+ },
+ "results": [
+  {
+   "id": "G-076",
+   "answer": "The CQL query '[[[not-a-query' is invalid due to an unexpected character '-'. Please provide a properly formatted query.",
+   "grounded": true,
+   "tool_calls": [
+    {
+     "name": "search_cql",
+     "args": {
+      "corpus_id": "f161e4b5ac784603",
+      "query": "[[[not-a-query"
+     },
+     "ok": false,
+     "error": "position 6: unexpected character '-'"
+    }
+   ],
+   "evidence": [],
+   "elapsed_ms": 64851,
+   "wall_ms": 64951
+  }
+ ]
+}

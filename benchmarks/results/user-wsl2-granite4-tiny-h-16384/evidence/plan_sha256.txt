@@ -1,0 +1,1 @@
+1bf8a7f3dc4a8ad86a59120d8443c642116352ceb44f6f69d98ad8d2f17c9abd  benchmarks/plans/2026-11-27_granite-arms-plan-v1.md
