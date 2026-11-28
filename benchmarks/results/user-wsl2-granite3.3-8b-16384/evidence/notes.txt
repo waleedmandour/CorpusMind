@@ -1,0 +1,8 @@
+2026-11-28T08:42:34Z  prep done, fails=2
+2026-11-28T11:00:41Z  prep done, fails=2
+2026-11-28T11:00:45Z  server started seg1 ctx=16384 parallel=1 max_loaded=1 keep_alive=30m
+2026-11-28T11:03:57Z  GATE 1 PASS model=granite3.3:8b; tools capability present; digest/quantisation/context/template recorded
+2026-11-28T11:03:57Z  pulled granite3.3:8b
+2026-11-28T11:07:00Z  GATE 2 FAIL model=granite3.3:8b; probe0 rc=4
+2026-11-28T11:08:01Z  GATE 4 PASS model=granite3.3:8b; truncated=1 lines: 0; truncating-input-prompt lines: 1 (addendum-2 A3)
+2026-11-28T11:55:11Z  prep done, fails=0
