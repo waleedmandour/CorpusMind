@@ -1,0 +1,1121 @@
+{"host": "127.0.0.1", "port": 8765, "data_dir": "/tmp/cm-eval-data", "event": "engine_starting", "level": "info", "timestamp": "2026-11-28T14:05:19.105638Z"}
+{"url": "sqlite+aiosqlite:///:memory:", "event": "db_ready", "level": "info", "timestamp": "2026-11-28T14:05:19.188311Z"}
+{"event": "arabic_warmup_disabled", "level": "info", "timestamp": "2026-11-28T14:05:19.188597Z"}
+HTTP Request: POST http://test/api/v1/projects "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/813da155654945b6/corpora "HTTP/1.1 200 OK"
+{"filename": "en_news.txt", "format": "txt", "encoding": "ascii", "chars": 578, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:05:19.286271Z"}
+{"model": "en_core_web_sm", "event": "spacy_loading", "level": "info", "timestamp": "2026-11-28T14:05:22.757039Z"}
+{"model": "en_core_web_sm", "version": "3.8.0", "spacy": "3.8.18", "event": "spacy_loaded", "level": "info", "timestamp": "2026-11-28T14:05:23.188020Z"}
+{"corpus_id": "b0784958755e4865", "document_id": "06300209d23b4c05", "version_id": "9c48b33ccf234c23", "tokens": 111, "sentences": 9, "elapsed_ms": 41, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:05:23.253065Z"}
+HTTP Request: POST http://test/api/v1/corpora/b0784958755e4865/documents "HTTP/1.1 200 OK"
+{"filename": "en_academic.txt", "format": "txt", "encoding": "ascii", "chars": 877, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:05:23.260188Z"}
+{"corpus_id": "b0784958755e4865", "document_id": "12a755c2e304418c", "version_id": "9c48b33ccf234c23", "tokens": 146, "sentences": 10, "elapsed_ms": 56, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:05:23.345633Z"}
+HTTP Request: POST http://test/api/v1/corpora/b0784958755e4865/documents "HTTP/1.1 200 OK"
+{"filename": "en_learner.txt", "format": "txt", "encoding": "ascii", "chars": 524, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:05:23.352807Z"}
+{"corpus_id": "b0784958755e4865", "document_id": "98e87226e32b4794", "version_id": "9c48b33ccf234c23", "tokens": 118, "sentences": 8, "elapsed_ms": 40, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:05:23.412322Z"}
+HTTP Request: POST http://test/api/v1/corpora/b0784958755e4865/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/813da155654945b6/corpora "HTTP/1.1 200 OK"
+{"filename": "en_learner.txt", "format": "txt", "encoding": "ascii", "chars": 524, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:05:23.426063Z"}
+{"corpus_id": "46db399892d44c6d", "document_id": "a967a8bd87b047b2", "version_id": "bb4d78fa6c234a31", "tokens": 118, "sentences": 8, "elapsed_ms": 38, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:05:23.482231Z"}
+HTTP Request: POST http://test/api/v1/corpora/46db399892d44c6d/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/813da155654945b6/corpora "HTTP/1.1 200 OK"
+{"filename": "en_news.txt", "format": "txt", "encoding": "ascii", "chars": 578, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:05:23.493349Z"}
+{"corpus_id": "e05f5fc80aac4aa3", "document_id": "ac329b1d68954a70", "version_id": "85efb78821aa471e", "tokens": 111, "sentences": 9, "elapsed_ms": 39, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:05:23.550598Z"}
+HTTP Request: POST http://test/api/v1/corpora/e05f5fc80aac4aa3/documents "HTTP/1.1 200 OK"
+{"filename": "en_academic.txt", "format": "txt", "encoding": "ascii", "chars": 877, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:05:23.556693Z"}
+{"corpus_id": "e05f5fc80aac4aa3", "document_id": "117d6fa6ba3e4a11", "version_id": "85efb78821aa471e", "tokens": 146, "sentences": 10, "elapsed_ms": 49, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:05:23.624776Z"}
+HTTP Request: POST http://test/api/v1/corpora/e05f5fc80aac4aa3/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/813da155654945b6/corpora "HTTP/1.1 200 OK"
+{"filename": "ar_msa.txt", "format": "txt", "encoding": "utf_8", "chars": 469, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:05:23.636083Z"}
+{"dialect": "msa", "event": "camel_loading", "level": "info", "timestamp": "2026-11-28T14:05:24.149595Z"}
+{"model": "calima-msa-r13", "event": "camel_loaded", "level": "info", "timestamp": "2026-11-28T14:05:25.890148Z"}
+{"corpus_id": "5b8e766aecd14c1b", "document_id": "97ca21a619414672", "version_id": "30b46b678fbf4625", "tokens": 78, "sentences": 7, "elapsed_ms": 28, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:05:25.964121Z"}
+HTTP Request: POST http://test/api/v1/corpora/5b8e766aecd14c1b/documents "HTTP/1.1 200 OK"
+{"filename": "ar_classical.txt", "format": "txt", "encoding": "utf_8", "chars": 312, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:05:25.970703Z"}
+{"corpus_id": "5b8e766aecd14c1b", "document_id": "1b51e93de6d7437d", "version_id": "30b46b678fbf4625", "tokens": 60, "sentences": 5, "elapsed_ms": 23, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:05:26.023404Z"}
+HTTP Request: POST http://test/api/v1/corpora/5b8e766aecd14c1b/documents "HTTP/1.1 200 OK"
+{"filename": "ar_dialect.txt", "format": "txt", "encoding": "utf_8", "chars": 261, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:05:26.029583Z"}
+{"corpus_id": "5b8e766aecd14c1b", "document_id": "e04e2046091b4769", "version_id": "30b46b678fbf4625", "tokens": 52, "sentences": 5, "elapsed_ms": 21, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:05:26.075226Z"}
+HTTP Request: POST http://test/api/v1/corpora/5b8e766aecd14c1b/documents "HTTP/1.1 200 OK"
+{"filename": "ar_nopunct.txt", "format": "txt", "encoding": "utf_8", "chars": 234, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:05:26.081150Z"}
+{"corpus_id": "5b8e766aecd14c1b", "document_id": "cd1a98c8b47a4f98", "version_id": "30b46b678fbf4625", "tokens": 43, "sentences": 1, "elapsed_ms": 17, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:05:26.118307Z"}
+HTTP Request: POST http://test/api/v1/corpora/5b8e766aecd14c1b/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/813da155654945b6/corpora "HTTP/1.1 200 OK"
+{"filename": "ar_parallel.txt", "format": "txt", "encoding": "utf_8", "chars": 166, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:05:26.130115Z"}
+{"corpus_id": "f3f0643a089a4082", "document_id": "d72ddba8a7de4904", "version_id": "b800697224a04638", "tokens": 29, "sentences": 4, "elapsed_ms": 13, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:05:26.161012Z"}
+HTTP Request: POST http://test/api/v1/corpora/f3f0643a089a4082/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/813da155654945b6/corpora "HTTP/1.1 200 OK"
+{"filename": "en_parallel.txt", "format": "txt", "encoding": "ascii", "chars": 199, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:05:26.171920Z"}
+{"corpus_id": "62a8dea966aa4086", "document_id": "b4d2f97f5a9b424e", "version_id": "4de2c3c1100a4d8e", "tokens": 43, "sentences": 4, "elapsed_ms": 18, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:05:26.205482Z"}
+HTTP Request: POST http://test/api/v1/corpora/62a8dea966aa4086/documents "HTTP/1.1 200 OK"
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:05:26.281350Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:05:26.308647Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:06:08.263306Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 140, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:06:17.420216Z"}
+{"conversation": "814e2784bbb348a1", "grounded": true, "tools": ["get_corpus_overview"], "ms": 49736, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:06:17.428285Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[1/20] G-001 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:06:17.446132Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:06:17.470190Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:07:01.984049Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 266, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:07:19.471239Z"}
+{"conversation": "20c08532e6114b3a", "grounded": true, "tools": ["get_corpus_overview"], "ms": 59284, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:07:19.475170Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[2/20] G-002 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:07:19.489382Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:07:19.510555Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:08:05.510765Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 186, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:08:20.019859Z"}
+{"conversation": "69d229aa69404cd0", "grounded": true, "tools": ["get_frequency"], "ms": 57702, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:08:20.024317Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[3/20] G-003 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:08:20.049142Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:08:20.062922Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:09:03.672290Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 256, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:09:14.473170Z"}
+{"conversation": "5e4041b7539c40f3", "grounded": true, "tools": ["get_frequency"], "ms": 51752, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:09:14.477444Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[4/20] G-004 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:09:14.489564Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:09:14.511044Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:09:58.595296Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 46, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:10:27.491520Z"}
+{"conversation": "d0974ea44b514ab2", "grounded": true, "tools": ["get_frequency"], "ms": 70157, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:10:27.495938Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[5/20] G-005 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:10:27.514577Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:10:27.536125Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:11:12.607465Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 302, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:11:30.884123Z"}
+{"conversation": "4b61352a3aea4917", "grounded": true, "tools": ["get_frequency"], "ms": 60260, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:11:30.889215Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[6/20] G-006 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:11:30.902997Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:11:30.920136Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:12:15.649034Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 199, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:12:37.616572Z"}
+{"conversation": "69a749258ff84fec", "grounded": true, "tools": ["compute_keyness"], "ms": 63705, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:12:37.620320Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[7/20] G-007 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:12:37.631461Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:12:37.645893Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:13:22.270663Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 220, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:13:30.785315Z"}
+{"conversation": "9058ae204c374e98", "grounded": true, "tools": ["compute_keyness"], "ms": 51575, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:13:30.788732Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[8/20] G-008 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:13:30.802915Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:13:30.828138Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:14:18.230906Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 625, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:14:34.840841Z"}
+{"conversation": "cdb21d498e8c437e", "grounded": true, "tools": ["compute_keyness"], "ms": 61015, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:14:34.845051Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[9/20] G-009 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:14:34.859795Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:14:34.883182Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:15:20.618693Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 223, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:15:54.159896Z"}
+{"conversation": "709eae10e9ab430f", "grounded": true, "tools": ["compute_keyness"], "ms": 76295, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:15:54.167900Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[10/20] G-010 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:15:54.183325Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:15:54.223268Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:16:40.315106Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 373, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:17:03.739609Z"}
+{"conversation": "236c3f354a4f4494", "grounded": true, "tools": ["compute_keyness"], "ms": 66756, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:17:03.748110Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[11/20] G-011 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:17:03.773522Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:17:03.795055Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:17:53.798463Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 207, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:18:18.556185Z"}
+{"conversation": "e217c355b7574d78", "grounded": true, "tools": ["compute_keyness"], "ms": 70375, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:18:18.569284Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[12/20] G-012 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:18:18.590692Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:18:18.605923Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:18:34.442807Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 149, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:18:43.349857Z"}
+{"conversation": "fa8b10fb1b8c4aaf", "grounded": true, "tools": ["compute_keyness"], "ms": 24754, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:18:43.353774Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[13/20] G-013 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:18:43.366967Z"}
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:18:43.382520Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:19:29.690664Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 283, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:19:53.461599Z"}
+{"conversation": "05a2a4d7139e47a0", "grounded": true, "tools": ["compute_keyness"], "ms": 67148, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:19:53.465428Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[14/20] G-014 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:19:53.481188Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:19:53.493452Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:20:38.221432Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 433, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:21:09.236428Z"}
+{"conversation": "017380dcaec143d3", "grounded": true, "tools": ["get_frequency"], "ms": 71210, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:21:09.239706Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[15/20] G-015 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:21:09.262334Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:21:09.277736Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:21:25.237377Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 603, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:21:53.284509Z"}
+{"conversation": "96fef67960c44f41", "grounded": true, "tools": ["compute_keyness"], "ms": 42454, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:21:53.288456Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[16/20] G-016 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:21:53.302400Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:21:53.329707Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:22:08.576311Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 741, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:22:25.243594Z"}
+{"conversation": "73edc80ae51a4716", "grounded": true, "tools": ["get_dispersion"], "ms": 30420, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:22:25.252149Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[17/20] G-017 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:22:25.271290Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:22:25.283812Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:23:09.880512Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 1271, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:23:44.474829Z"}
+{"conversation": "911c179714a94cbe", "grounded": true, "tools": ["search_concordance"], "ms": 75987, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:23:44.478314Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[18/20] G-018 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:23:44.492529Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:23:44.515234Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:24:30.008847Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 297, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:24:39.899228Z"}
+{"conversation": "3f23edab77f64e6a", "grounded": true, "tools": ["get_dispersion"], "ms": 52092, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:24:39.902548Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[19/20] G-019 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:24:39.913259Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:24:39.938656Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:25:23.659747Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 206, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:25:32.881664Z"}
+{"conversation": "a406d1d68efc49ed", "grounded": true, "tools": ["get_dispersion"], "ms": 51591, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:25:32.891317Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[20/20] G-020 -> ok
+{"event": "engine_stopped", "level": "info", "timestamp": "2026-11-28T14:25:32.895471Z"}
+run written: eval/runs/g4t_16k_r2_shard1.json
+{"host": "127.0.0.1", "port": 8765, "data_dir": "/tmp/cm-eval-data", "event": "engine_starting", "level": "info", "timestamp": "2026-11-28T14:25:37.046913Z"}
+{"url": "sqlite+aiosqlite:///:memory:", "event": "db_ready", "level": "info", "timestamp": "2026-11-28T14:25:37.112152Z"}
+{"event": "arabic_warmup_disabled", "level": "info", "timestamp": "2026-11-28T14:25:37.112395Z"}
+HTTP Request: POST http://test/api/v1/projects "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/17da823941224bd4/corpora "HTTP/1.1 200 OK"
+{"filename": "en_news.txt", "format": "txt", "encoding": "ascii", "chars": 578, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:25:37.197184Z"}
+{"model": "en_core_web_sm", "event": "spacy_loading", "level": "info", "timestamp": "2026-11-28T14:25:39.430247Z"}
+{"model": "en_core_web_sm", "version": "3.8.0", "spacy": "3.8.18", "event": "spacy_loaded", "level": "info", "timestamp": "2026-11-28T14:25:39.769545Z"}
+{"corpus_id": "6a8315690f914b12", "document_id": "d79e8d0a4fa94e7d", "version_id": "2483008f23d647e9", "tokens": 111, "sentences": 9, "elapsed_ms": 39, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:25:39.833050Z"}
+HTTP Request: POST http://test/api/v1/corpora/6a8315690f914b12/documents "HTTP/1.1 200 OK"
+{"filename": "en_academic.txt", "format": "txt", "encoding": "ascii", "chars": 877, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:25:39.839422Z"}
+{"corpus_id": "6a8315690f914b12", "document_id": "b4243b890b0c49e6", "version_id": "2483008f23d647e9", "tokens": 146, "sentences": 10, "elapsed_ms": 49, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:25:39.919191Z"}
+HTTP Request: POST http://test/api/v1/corpora/6a8315690f914b12/documents "HTTP/1.1 200 OK"
+{"filename": "en_learner.txt", "format": "txt", "encoding": "ascii", "chars": 524, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:25:39.925585Z"}
+{"corpus_id": "6a8315690f914b12", "document_id": "7354fd5a6222461d", "version_id": "2483008f23d647e9", "tokens": 118, "sentences": 8, "elapsed_ms": 39, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:25:39.983268Z"}
+HTTP Request: POST http://test/api/v1/corpora/6a8315690f914b12/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/17da823941224bd4/corpora "HTTP/1.1 200 OK"
+{"filename": "en_learner.txt", "format": "txt", "encoding": "ascii", "chars": 524, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:25:39.994533Z"}
+{"corpus_id": "c67acbaac5b44ca0", "document_id": "9d2e2de740bc4b51", "version_id": "4969211bb78d411b", "tokens": 118, "sentences": 8, "elapsed_ms": 39, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:25:40.052077Z"}
+HTTP Request: POST http://test/api/v1/corpora/c67acbaac5b44ca0/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/17da823941224bd4/corpora "HTTP/1.1 200 OK"
+{"filename": "en_news.txt", "format": "txt", "encoding": "ascii", "chars": 578, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:25:40.063054Z"}
+{"corpus_id": "7306db70b82341f1", "document_id": "e14b9c226934455b", "version_id": "eddbafbfdad84f8d", "tokens": 111, "sentences": 9, "elapsed_ms": 38, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:25:40.119044Z"}
+HTTP Request: POST http://test/api/v1/corpora/7306db70b82341f1/documents "HTTP/1.1 200 OK"
+{"filename": "en_academic.txt", "format": "txt", "encoding": "ascii", "chars": 877, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:25:40.124903Z"}
+{"corpus_id": "7306db70b82341f1", "document_id": "3c851d53aa34439b", "version_id": "eddbafbfdad84f8d", "tokens": 146, "sentences": 10, "elapsed_ms": 47, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:25:40.191386Z"}
+HTTP Request: POST http://test/api/v1/corpora/7306db70b82341f1/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/17da823941224bd4/corpora "HTTP/1.1 200 OK"
+{"filename": "ar_msa.txt", "format": "txt", "encoding": "utf_8", "chars": 469, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:25:40.203641Z"}
+{"dialect": "msa", "event": "camel_loading", "level": "info", "timestamp": "2026-11-28T14:25:40.665357Z"}
+{"model": "calima-msa-r13", "event": "camel_loaded", "level": "info", "timestamp": "2026-11-28T14:25:42.335189Z"}
+{"corpus_id": "fa76927c8b934b3f", "document_id": "f1a95dc01ba442a2", "version_id": "d072cb88ae854ff3", "tokens": 78, "sentences": 7, "elapsed_ms": 29, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:25:42.405322Z"}
+HTTP Request: POST http://test/api/v1/corpora/fa76927c8b934b3f/documents "HTTP/1.1 200 OK"
+{"filename": "ar_classical.txt", "format": "txt", "encoding": "utf_8", "chars": 312, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:25:42.413232Z"}
+{"corpus_id": "fa76927c8b934b3f", "document_id": "8d1aad2c8c03485a", "version_id": "d072cb88ae854ff3", "tokens": 60, "sentences": 5, "elapsed_ms": 23, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:25:42.467111Z"}
+HTTP Request: POST http://test/api/v1/corpora/fa76927c8b934b3f/documents "HTTP/1.1 200 OK"
+{"filename": "ar_dialect.txt", "format": "txt", "encoding": "utf_8", "chars": 261, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:25:42.473391Z"}
+{"corpus_id": "fa76927c8b934b3f", "document_id": "cfbdcca2941b4675", "version_id": "d072cb88ae854ff3", "tokens": 52, "sentences": 5, "elapsed_ms": 19, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:25:42.515636Z"}
+HTTP Request: POST http://test/api/v1/corpora/fa76927c8b934b3f/documents "HTTP/1.1 200 OK"
+{"filename": "ar_nopunct.txt", "format": "txt", "encoding": "utf_8", "chars": 234, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:25:42.521643Z"}
+{"corpus_id": "fa76927c8b934b3f", "document_id": "e208f95ccc984125", "version_id": "d072cb88ae854ff3", "tokens": 43, "sentences": 1, "elapsed_ms": 16, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:25:42.557986Z"}
+HTTP Request: POST http://test/api/v1/corpora/fa76927c8b934b3f/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/17da823941224bd4/corpora "HTTP/1.1 200 OK"
+{"filename": "ar_parallel.txt", "format": "txt", "encoding": "utf_8", "chars": 166, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:25:42.569859Z"}
+{"corpus_id": "8756e92883074e45", "document_id": "3d5b0e6dea4742f6", "version_id": "65b45217e2394516", "tokens": 29, "sentences": 4, "elapsed_ms": 12, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:25:42.598376Z"}
+HTTP Request: POST http://test/api/v1/corpora/8756e92883074e45/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/17da823941224bd4/corpora "HTTP/1.1 200 OK"
+{"filename": "en_parallel.txt", "format": "txt", "encoding": "ascii", "chars": 199, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:25:42.610486Z"}
+{"corpus_id": "193d8fd5e1c145cd", "document_id": "3ab718f064c3459a", "version_id": "8cf8f9079e4f4b24", "tokens": 43, "sentences": 4, "elapsed_ms": 18, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:25:42.644590Z"}
+HTTP Request: POST http://test/api/v1/corpora/193d8fd5e1c145cd/documents "HTTP/1.1 200 OK"
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:25:42.696100Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:25:42.725155Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:26:26.795290Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 289, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:26:57.353037Z"}
+{"conversation": "fc476d3880ee4366", "grounded": true, "tools": ["get_frequency"], "ms": 71570, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:26:57.358004Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[1/20] G-021 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:26:57.368316Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:26:57.387034Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:27:12.865107Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 508, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:27:28.495663Z"}
+{"conversation": "824aba0214444b2c", "grounded": true, "tools": ["get_dispersion"], "ms": 29586, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:27:28.505297Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[2/20] G-022 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:27:28.527850Z"}
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:27:28.540236Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:28:13.220684Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 460, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:28:46.610815Z"}
+{"conversation": "659994a38fdb4407", "grounded": true, "tools": ["get_frequency"], "ms": 75009, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:28:46.614820Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[3/20] G-023 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:28:46.626726Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:28:46.643239Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:29:03.487722Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 464, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:29:39.005756Z"}
+{"conversation": "e5ea9dbf780f45e5", "grounded": true, "tools": ["get_frequency"], "ms": 49204, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:29:39.009812Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[4/20] G-024 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:29:39.024350Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:29:39.036076Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:29:54.233961Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 255, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:30:24.294241Z"}
+{"conversation": "c27d1668d6044600", "grounded": true, "tools": ["get_frequency"], "ms": 43798, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:30:24.298735Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[5/20] G-025 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:30:24.309118Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:30:24.327745Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:31:08.356267Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 221, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:31:39.217606Z"}
+{"conversation": "ae621368ff884bae", "grounded": true, "tools": ["get_frequency"], "ms": 71647, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:31:39.222752Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[6/20] G-026 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:31:39.233668Z"}
+{"model": "granite4:tiny-h", "messages": 2, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:31:39.243936Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 556, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:32:08.027933Z"}
+{"conversation": "ef594c3701594a84", "grounded": false, "tools": [], "ms": 27111, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:32:08.032017Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[7/20] G-027 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:32:08.047363Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:32:08.062058Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:32:51.669345Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 366, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:33:04.742225Z"}
+{"conversation": "9ab8a0780b8d4606", "grounded": true, "tools": ["get_corpus_overview"], "ms": 53646, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:33:04.746491Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[8/20] G-028 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:33:04.759573Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:33:04.774085Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:33:48.136873Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 260, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:33:58.636888Z"}
+{"conversation": "0d7eb44bdc0e4fe6", "grounded": true, "tools": ["get_frequency"], "ms": 52355, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:33:58.641435Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[9/20] G-029 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:33:58.653545Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:33:58.670962Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:34:44.176864Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 431, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:35:20.310447Z"}
+{"conversation": "3c17b17e027b45bf", "grounded": true, "tools": ["compute_collocations"], "ms": 76795, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:35:20.315088Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[10/20] G-030 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:35:20.326390Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:35:20.343352Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:35:37.026511Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 200, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:35:58.493634Z"}
+{"conversation": "1435344a0c594ddf", "grounded": true, "tools": ["compute_collocations"], "ms": 36562, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:35:58.498088Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[11/20] G-031 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:35:58.518186Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:35:58.544858Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:36:42.329635Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 1096, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:37:43.108945Z"}
+{"conversation": "a629a306a43949ea", "grounded": true, "tools": ["compute_collocations"], "ms": 99421, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:37:43.112762Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[12/20] G-032 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:37:43.134221Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:37:43.155906Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:37:59.627519Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 109, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:38:11.668818Z"}
+{"conversation": "269aef69e99344ec", "grounded": true, "tools": ["compute_collocations"], "ms": 26869, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:38:11.672868Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[13/20] G-033 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:38:11.687243Z"}
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:38:11.700378Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:38:56.846710Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 145, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:39:07.307695Z"}
+{"conversation": "e2361e9656fb4b9e", "grounded": true, "tools": ["compute_collocations"], "ms": 53966, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:39:07.311884Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[14/20] G-034 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:39:07.336655Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:39:07.349684Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:39:54.245415Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 931, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:40:48.816583Z"}
+{"conversation": "a0a00fd7036e45bd", "grounded": true, "tools": ["compute_collocations"], "ms": 96360, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:40:48.820385Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[15/20] G-035 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:40:48.832020Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:40:48.860600Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:41:06.198630Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 526, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:41:21.927127Z"}
+{"conversation": "d41c0dec26514387", "grounded": true, "tools": ["get_ngrams"], "ms": 31415, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:41:21.931236Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[16/20] G-036 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:41:21.948144Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:41:21.965368Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:42:09.573370Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 193, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:42:19.340476Z"}
+{"conversation": "b83f1f1b3c534056", "grounded": true, "tools": ["get_ngrams"], "ms": 53938, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:42:19.344600Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[17/20] G-037 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:42:19.372513Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:42:19.386117Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:43:04.374775Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 271, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:43:16.745701Z"}
+{"conversation": "9b35e02f13384766", "grounded": true, "tools": ["get_ngrams"], "ms": 54016, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:43:16.749570Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[18/20] G-038 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:43:16.760397Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:43:16.774756Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:44:02.283383Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 237, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:44:15.370302Z"}
+{"conversation": "2420e29b1f60499d", "grounded": true, "tools": ["get_ngrams"], "ms": 56797, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:44:15.374304Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[19/20] G-039 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:44:15.398688Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:44:15.428130Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:45:01.587908Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 117, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:45:30.359835Z"}
+{"conversation": "16cbf59006884f26", "grounded": true, "tools": ["get_frequency"], "ms": 69834, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:45:30.364150Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[20/20] G-040 -> ok
+{"event": "engine_stopped", "level": "info", "timestamp": "2026-11-28T14:45:30.367558Z"}
+run written: eval/runs/g4t_16k_r2_shard2.json
+{"host": "127.0.0.1", "port": 8765, "data_dir": "/tmp/cm-eval-data", "event": "engine_starting", "level": "info", "timestamp": "2026-11-28T14:45:32.758955Z"}
+{"url": "sqlite+aiosqlite:///:memory:", "event": "db_ready", "level": "info", "timestamp": "2026-11-28T14:45:32.825919Z"}
+{"event": "arabic_warmup_disabled", "level": "info", "timestamp": "2026-11-28T14:45:32.826165Z"}
+HTTP Request: POST http://test/api/v1/projects "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/173732c346e44e69/corpora "HTTP/1.1 200 OK"
+{"filename": "en_news.txt", "format": "txt", "encoding": "ascii", "chars": 578, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:45:32.910353Z"}
+{"model": "en_core_web_sm", "event": "spacy_loading", "level": "info", "timestamp": "2026-11-28T14:45:35.114770Z"}
+{"model": "en_core_web_sm", "version": "3.8.0", "spacy": "3.8.18", "event": "spacy_loaded", "level": "info", "timestamp": "2026-11-28T14:45:35.441571Z"}
+{"corpus_id": "ad698fc423584daf", "document_id": "97d5eeca826547a6", "version_id": "af4326e4dcd54453", "tokens": 111, "sentences": 9, "elapsed_ms": 37, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:45:35.503217Z"}
+HTTP Request: POST http://test/api/v1/corpora/ad698fc423584daf/documents "HTTP/1.1 200 OK"
+{"filename": "en_academic.txt", "format": "txt", "encoding": "ascii", "chars": 877, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:45:35.509632Z"}
+{"corpus_id": "ad698fc423584daf", "document_id": "eea83f3b73f64338", "version_id": "af4326e4dcd54453", "tokens": 146, "sentences": 10, "elapsed_ms": 45, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:45:35.582536Z"}
+HTTP Request: POST http://test/api/v1/corpora/ad698fc423584daf/documents "HTTP/1.1 200 OK"
+{"filename": "en_learner.txt", "format": "txt", "encoding": "ascii", "chars": 524, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:45:35.588177Z"}
+{"corpus_id": "ad698fc423584daf", "document_id": "a3e65e72724645fb", "version_id": "af4326e4dcd54453", "tokens": 118, "sentences": 8, "elapsed_ms": 34, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:45:35.640362Z"}
+HTTP Request: POST http://test/api/v1/corpora/ad698fc423584daf/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/173732c346e44e69/corpora "HTTP/1.1 200 OK"
+{"filename": "en_learner.txt", "format": "txt", "encoding": "ascii", "chars": 524, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:45:35.650860Z"}
+{"corpus_id": "009c444d41bf4887", "document_id": "6cd79629ae2d4bfa", "version_id": "e5c0e770b3f74650", "tokens": 118, "sentences": 8, "elapsed_ms": 35, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:45:35.702660Z"}
+HTTP Request: POST http://test/api/v1/corpora/009c444d41bf4887/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/173732c346e44e69/corpora "HTTP/1.1 200 OK"
+{"filename": "en_news.txt", "format": "txt", "encoding": "ascii", "chars": 578, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:45:35.713186Z"}
+{"corpus_id": "4cd19b70de274492", "document_id": "5024cf578b3b4955", "version_id": "990a6e75922c48fa", "tokens": 111, "sentences": 9, "elapsed_ms": 34, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:45:35.762753Z"}
+HTTP Request: POST http://test/api/v1/corpora/4cd19b70de274492/documents "HTTP/1.1 200 OK"
+{"filename": "en_academic.txt", "format": "txt", "encoding": "ascii", "chars": 877, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:45:35.768360Z"}
+{"corpus_id": "4cd19b70de274492", "document_id": "02bd14f9c4b6471b", "version_id": "990a6e75922c48fa", "tokens": 146, "sentences": 10, "elapsed_ms": 46, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:45:35.832210Z"}
+HTTP Request: POST http://test/api/v1/corpora/4cd19b70de274492/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/173732c346e44e69/corpora "HTTP/1.1 200 OK"
+{"filename": "ar_msa.txt", "format": "txt", "encoding": "utf_8", "chars": 469, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:45:35.842765Z"}
+{"dialect": "msa", "event": "camel_loading", "level": "info", "timestamp": "2026-11-28T14:45:36.309858Z"}
+{"model": "calima-msa-r13", "event": "camel_loaded", "level": "info", "timestamp": "2026-11-28T14:45:38.104527Z"}
+{"corpus_id": "8d12d46b2f434fcf", "document_id": "4e8454f2daf74e95", "version_id": "68690833a58d46e6", "tokens": 78, "sentences": 7, "elapsed_ms": 30, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:45:38.179416Z"}
+HTTP Request: POST http://test/api/v1/corpora/8d12d46b2f434fcf/documents "HTTP/1.1 200 OK"
+{"filename": "ar_classical.txt", "format": "txt", "encoding": "utf_8", "chars": 312, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:45:38.187137Z"}
+{"corpus_id": "8d12d46b2f434fcf", "document_id": "591e5f097114498e", "version_id": "68690833a58d46e6", "tokens": 60, "sentences": 5, "elapsed_ms": 23, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:45:38.241940Z"}
+HTTP Request: POST http://test/api/v1/corpora/8d12d46b2f434fcf/documents "HTTP/1.1 200 OK"
+{"filename": "ar_dialect.txt", "format": "txt", "encoding": "utf_8", "chars": 261, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:45:38.249580Z"}
+{"corpus_id": "8d12d46b2f434fcf", "document_id": "480ea44707114907", "version_id": "68690833a58d46e6", "tokens": 52, "sentences": 5, "elapsed_ms": 21, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:45:38.293431Z"}
+HTTP Request: POST http://test/api/v1/corpora/8d12d46b2f434fcf/documents "HTTP/1.1 200 OK"
+{"filename": "ar_nopunct.txt", "format": "txt", "encoding": "utf_8", "chars": 234, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:45:38.301496Z"}
+{"corpus_id": "8d12d46b2f434fcf", "document_id": "190f515ba4ac4015", "version_id": "68690833a58d46e6", "tokens": 43, "sentences": 1, "elapsed_ms": 17, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:45:38.341095Z"}
+HTTP Request: POST http://test/api/v1/corpora/8d12d46b2f434fcf/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/173732c346e44e69/corpora "HTTP/1.1 200 OK"
+{"filename": "ar_parallel.txt", "format": "txt", "encoding": "utf_8", "chars": 166, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:45:38.353195Z"}
+{"corpus_id": "0128464a33a04841", "document_id": "6f49391264794290", "version_id": "f82b7ab635fa4e35", "tokens": 29, "sentences": 4, "elapsed_ms": 12, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:45:38.383393Z"}
+HTTP Request: POST http://test/api/v1/corpora/0128464a33a04841/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/173732c346e44e69/corpora "HTTP/1.1 200 OK"
+{"filename": "en_parallel.txt", "format": "txt", "encoding": "ascii", "chars": 199, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T14:45:38.394603Z"}
+{"corpus_id": "b7878773cf7a4cf1", "document_id": "35f3a52875ba432a", "version_id": "9c2e5732665d4e2d", "tokens": 43, "sentences": 4, "elapsed_ms": 17, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T14:45:38.428515Z"}
+HTTP Request: POST http://test/api/v1/corpora/b7878773cf7a4cf1/documents "HTTP/1.1 200 OK"
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:45:38.482815Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:45:38.515668Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:46:20.210860Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 91, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:46:47.701314Z"}
+{"conversation": "fec7f24c173549c3", "grounded": true, "tools": ["get_frequency"], "ms": 66346, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:46:47.709146Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[1/20] G-041 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:46:47.724708Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:46:47.750961Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:47:31.490023Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 194, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:48:01.841278Z"}
+{"conversation": "99155c0909a340a0", "grounded": true, "tools": ["get_frequency"], "ms": 70977, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:48:01.845189Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[2/20] G-042 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:48:01.859904Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:48:01.872944Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:48:18.693338Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 169, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:48:47.331334Z"}
+{"conversation": "a1d4b35608464428", "grounded": true, "tools": ["get_frequency"], "ms": 43776, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:48:47.339438Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[3/20] G-043 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:48:47.354292Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:48:47.371461Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:49:34.965530Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 197, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:49:55.277168Z"}
+{"conversation": "1cc000dfd8754931", "grounded": true, "tools": ["search_concordance"], "ms": 64572, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:49:55.282180Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[4/20] G-044 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:49:55.301099Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:49:55.321912Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:50:12.945742Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 137, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:50:26.467438Z"}
+{"conversation": "89ec63773b1e46ba", "grounded": true, "tools": ["search_concordance"], "ms": 29632, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:50:26.472003Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[5/20] G-045 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:50:26.484033Z"}
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:50:26.490350Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:51:13.813856Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 90, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:51:42.656756Z"}
+{"conversation": "605dee7818744e4d", "grounded": true, "tools": ["get_frequency"], "ms": 71599, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:51:42.660991Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[6/20] G-046 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:51:42.674531Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:51:42.696670Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:51:57.904101Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 63, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:52:08.293341Z"}
+{"conversation": "6d4da8ac952d4e0f", "grounded": true, "tools": ["search_cql"], "ms": 25604, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:52:08.301878Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[7/20] G-047 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:52:08.315387Z"}
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:52:08.328321Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:52:53.852187Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 404, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:53:05.666463Z"}
+{"conversation": "d79b99db3e1c4323", "grounded": true, "tools": ["search_cql"], "ms": 54151, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:53:05.670058Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[8/20] G-048 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:53:05.680038Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:53:05.699389Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:53:51.168423Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 232, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:54:04.229883Z"}
+{"conversation": "bce2a173add24c58", "grounded": true, "tools": ["search_cql"], "ms": 55402, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:54:04.233539Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[9/20] G-049 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:54:04.244867Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:54:04.268178Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:54:48.757029Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 377, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:55:06.488232Z"}
+{"conversation": "13ee1c4b0a464348", "grounded": true, "tools": ["search_concordance"], "ms": 59104, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:55:06.496869Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[10/20] G-050 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:55:06.510876Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:55:06.525017Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:55:49.973961Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 405, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:56:01.232970Z"}
+{"conversation": "0348dd2a796f46af", "grounded": true, "tools": ["search_cql"], "ms": 52914, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:56:01.240520Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[11/20] G-051 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:56:01.268094Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:56:01.295698Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:56:46.509013Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 473, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:57:01.011431Z"}
+{"conversation": "719729cae26244e5", "grounded": true, "tools": ["search_cql"], "ms": 56644, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:57:01.015480Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[12/20] G-052 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:57:01.025492Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:57:01.053447Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:57:42.898820Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 259, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:57:52.860592Z"}
+{"conversation": "34121c95b99644ce", "grounded": true, "tools": ["sentiment"], "ms": 50363, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:57:52.864599Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[13/20] G-053 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:57:52.879576Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:57:52.892568Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:58:36.979851Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 173, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:58:45.240964Z"}
+{"conversation": "ed14f264f2b341db", "grounded": true, "tools": ["sentiment"], "ms": 49048, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:58:45.255431Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[14/20] G-054 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:58:45.267445Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:58:45.290290Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T14:59:28.262160Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 196, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T14:59:37.065408Z"}
+{"conversation": "afc6f80da42a425b", "grounded": true, "tools": ["sentiment"], "ms": 49886, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T14:59:37.069539Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[15/20] G-055 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T14:59:37.082815Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T14:59:37.102694Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:00:22.669708Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 217, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:00:36.372859Z"}
+{"conversation": "b81ee73a34054093", "grounded": true, "tools": ["sentiment"], "ms": 55628, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:00:36.376981Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[16/20] G-056 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:00:36.401814Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:00:36.419508Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:01:18.378133Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 234, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:01:29.692143Z"}
+{"conversation": "f44fb8cdd55d41cf", "grounded": true, "tools": ["sentiment"], "ms": 49908, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:01:29.696321Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[17/20] G-057 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:01:29.709009Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:01:29.725413Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:02:22.878719Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 470, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:02:39.278780Z"}
+{"conversation": "0ee51d565b134ac4", "grounded": true, "tools": ["arabic_register"], "ms": 66156, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:02:39.287106Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[18/20] G-058 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:02:39.297229Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:02:39.318435Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:03:24.779950Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 11, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:03:31.912501Z"}
+{"conversation": "9a87c0891e6048a6", "grounded": true, "tools": ["search_concordance"], "ms": 50956, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:03:31.916073Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[19/20] G-059 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:03:31.935108Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:03:31.951553Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:04:24.796244Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 426, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:04:38.437251Z"}
+{"conversation": "fbf5513734334517", "grounded": true, "tools": ["arabic_register"], "ms": 63347, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:04:38.441143Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[20/20] G-060 -> ok
+{"event": "engine_stopped", "level": "info", "timestamp": "2026-11-28T15:04:38.446252Z"}
+run written: eval/runs/g4t_16k_r2_shard3.json
+{"host": "127.0.0.1", "port": 8765, "data_dir": "/tmp/cm-eval-data", "event": "engine_starting", "level": "info", "timestamp": "2026-11-28T15:04:41.008408Z"}
+{"url": "sqlite+aiosqlite:///:memory:", "event": "db_ready", "level": "info", "timestamp": "2026-11-28T15:04:41.080987Z"}
+{"event": "arabic_warmup_disabled", "level": "info", "timestamp": "2026-11-28T15:04:41.081249Z"}
+HTTP Request: POST http://test/api/v1/projects "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/62349eb37b9949bc/corpora "HTTP/1.1 200 OK"
+{"filename": "en_news.txt", "format": "txt", "encoding": "ascii", "chars": 578, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T15:04:41.162213Z"}
+{"model": "en_core_web_sm", "event": "spacy_loading", "level": "info", "timestamp": "2026-11-28T15:04:43.560344Z"}
+{"model": "en_core_web_sm", "version": "3.8.0", "spacy": "3.8.18", "event": "spacy_loaded", "level": "info", "timestamp": "2026-11-28T15:04:43.928084Z"}
+{"corpus_id": "db5acc00b6b84a41", "document_id": "f500481f0caf42b0", "version_id": "3f1174ad448d4a5f", "tokens": 111, "sentences": 9, "elapsed_ms": 41, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T15:04:43.991663Z"}
+HTTP Request: POST http://test/api/v1/corpora/db5acc00b6b84a41/documents "HTTP/1.1 200 OK"
+{"filename": "en_academic.txt", "format": "txt", "encoding": "ascii", "chars": 877, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T15:04:43.999118Z"}
+{"corpus_id": "db5acc00b6b84a41", "document_id": "3749e944679b4337", "version_id": "3f1174ad448d4a5f", "tokens": 146, "sentences": 10, "elapsed_ms": 51, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T15:04:44.079148Z"}
+HTTP Request: POST http://test/api/v1/corpora/db5acc00b6b84a41/documents "HTTP/1.1 200 OK"
+{"filename": "en_learner.txt", "format": "txt", "encoding": "ascii", "chars": 524, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T15:04:44.084997Z"}
+{"corpus_id": "db5acc00b6b84a41", "document_id": "14f146067f424a14", "version_id": "3f1174ad448d4a5f", "tokens": 118, "sentences": 8, "elapsed_ms": 37, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T15:04:44.141747Z"}
+HTTP Request: POST http://test/api/v1/corpora/db5acc00b6b84a41/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/62349eb37b9949bc/corpora "HTTP/1.1 200 OK"
+{"filename": "en_learner.txt", "format": "txt", "encoding": "ascii", "chars": 524, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T15:04:44.151912Z"}
+{"corpus_id": "b67362de7958414b", "document_id": "81863285232242c8", "version_id": "f4f6578aa0ee46f4", "tokens": 118, "sentences": 8, "elapsed_ms": 42, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T15:04:44.210685Z"}
+HTTP Request: POST http://test/api/v1/corpora/b67362de7958414b/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/62349eb37b9949bc/corpora "HTTP/1.1 200 OK"
+{"filename": "en_news.txt", "format": "txt", "encoding": "ascii", "chars": 578, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T15:04:44.220911Z"}
+{"corpus_id": "67deac407e8a420f", "document_id": "eb1f0218193848e2", "version_id": "4615c6c38c064de0", "tokens": 111, "sentences": 9, "elapsed_ms": 37, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T15:04:44.275898Z"}
+HTTP Request: POST http://test/api/v1/corpora/67deac407e8a420f/documents "HTTP/1.1 200 OK"
+{"filename": "en_academic.txt", "format": "txt", "encoding": "ascii", "chars": 877, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T15:04:44.283491Z"}
+{"corpus_id": "67deac407e8a420f", "document_id": "ad442ed296a74307", "version_id": "4615c6c38c064de0", "tokens": 146, "sentences": 10, "elapsed_ms": 45, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T15:04:44.346441Z"}
+HTTP Request: POST http://test/api/v1/corpora/67deac407e8a420f/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/62349eb37b9949bc/corpora "HTTP/1.1 200 OK"
+{"filename": "ar_msa.txt", "format": "txt", "encoding": "utf_8", "chars": 469, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T15:04:44.359272Z"}
+{"dialect": "msa", "event": "camel_loading", "level": "info", "timestamp": "2026-11-28T15:04:46.393821Z"}
+{"model": "calima-msa-r13", "event": "camel_loaded", "level": "info", "timestamp": "2026-11-28T15:04:48.065149Z"}
+{"corpus_id": "7a8a732e216a4ae9", "document_id": "7102a5433f8743e7", "version_id": "3d01219439ad4907", "tokens": 78, "sentences": 7, "elapsed_ms": 29, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T15:04:48.136917Z"}
+HTTP Request: POST http://test/api/v1/corpora/7a8a732e216a4ae9/documents "HTTP/1.1 200 OK"
+{"filename": "ar_classical.txt", "format": "txt", "encoding": "utf_8", "chars": 312, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T15:04:48.143634Z"}
+{"corpus_id": "7a8a732e216a4ae9", "document_id": "4848f389b70e4f33", "version_id": "3d01219439ad4907", "tokens": 60, "sentences": 5, "elapsed_ms": 25, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T15:04:48.197365Z"}
+HTTP Request: POST http://test/api/v1/corpora/7a8a732e216a4ae9/documents "HTTP/1.1 200 OK"
+{"filename": "ar_dialect.txt", "format": "txt", "encoding": "utf_8", "chars": 261, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T15:04:48.203126Z"}
+{"corpus_id": "7a8a732e216a4ae9", "document_id": "56b07f10cd634101", "version_id": "3d01219439ad4907", "tokens": 52, "sentences": 5, "elapsed_ms": 19, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T15:04:48.244124Z"}
+HTTP Request: POST http://test/api/v1/corpora/7a8a732e216a4ae9/documents "HTTP/1.1 200 OK"
+{"filename": "ar_nopunct.txt", "format": "txt", "encoding": "utf_8", "chars": 234, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T15:04:48.251116Z"}
+{"corpus_id": "7a8a732e216a4ae9", "document_id": "3c7226e3ba514858", "version_id": "3d01219439ad4907", "tokens": 43, "sentences": 1, "elapsed_ms": 16, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T15:04:48.287284Z"}
+HTTP Request: POST http://test/api/v1/corpora/7a8a732e216a4ae9/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/62349eb37b9949bc/corpora "HTTP/1.1 200 OK"
+{"filename": "ar_parallel.txt", "format": "txt", "encoding": "utf_8", "chars": 166, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T15:04:48.298369Z"}
+{"corpus_id": "69b5d54e8e2a4a3d", "document_id": "9b873d5275e34e76", "version_id": "a157b99b35054318", "tokens": 29, "sentences": 4, "elapsed_ms": 13, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T15:04:48.330356Z"}
+HTTP Request: POST http://test/api/v1/corpora/69b5d54e8e2a4a3d/documents "HTTP/1.1 200 OK"
+HTTP Request: POST http://test/api/v1/projects/62349eb37b9949bc/corpora "HTTP/1.1 200 OK"
+{"filename": "en_parallel.txt", "format": "txt", "encoding": "ascii", "chars": 199, "event": "ingest_parsed", "level": "info", "timestamp": "2026-11-28T15:04:48.341353Z"}
+{"corpus_id": "0efdc5cc866a4165", "document_id": "782846d181df4716", "version_id": "9b18e846ebd240b4", "tokens": 43, "sentences": 4, "elapsed_ms": 16, "event": "ingest_complete", "level": "info", "timestamp": "2026-11-28T15:04:48.372985Z"}
+HTTP Request: POST http://test/api/v1/corpora/0efdc5cc866a4165/documents "HTTP/1.1 200 OK"
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:04:48.421058Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:04:48.447175Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:05:49.837769Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 478, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:06:07.320050Z"}
+{"conversation": "a8679cb5408d49c2", "grounded": true, "tools": ["arabic_register"], "ms": 75731, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:06:07.328550Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[1/20] G-061 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:06:07.342620Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:06:07.355249Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:06:57.074804Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 933, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:07:21.769967Z"}
+{"conversation": "77f0868266cd49c7", "grounded": true, "tools": ["search_concordance"], "ms": 71597, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:07:21.773463Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[2/20] G-062 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:07:21.783911Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:07:21.801080Z"}
+{"label": "ollama:chat_tools", "attempt": 1, "error": "ReadTimeout: ", "next_wait_s": 0.35, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:08:24.825262Z"}
+{"label": "ollama:chat_tools", "attempt": 2, "error": "ReadTimeout: ", "next_wait_s": 0.99, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:09:28.232563Z"}
+{"error": "[ollama] tool-call request failed: ", "event": "chat_failed", "level": "error", "timestamp": "2026-11-28T15:10:32.095698Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 502 Bad Gateway"
+[3/20] G-063 -> HTTP 502; rate-retry 1/4 in 20s
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:10:52.127615Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:10:52.152992Z"}
+{"label": "ollama:chat_tools", "attempt": 1, "error": "ReadTimeout: ", "next_wait_s": 0.19, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:11:55.174593Z"}
+{"label": "ollama:chat_tools", "attempt": 2, "error": "ReadTimeout: ", "next_wait_s": 0.19, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:12:58.608603Z"}
+{"error": "[ollama] tool-call request failed: ", "event": "chat_failed", "level": "error", "timestamp": "2026-11-28T15:14:01.899370Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 502 Bad Gateway"
+[3/20] G-063 -> HTTP 502; rate-retry 2/4 in 40s
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:14:43.674546Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:14:43.688340Z"}
+{"label": "ollama:chat_tools", "attempt": 1, "error": "ReadTimeout: ", "next_wait_s": 0.06, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:15:46.931426Z"}
+{"label": "ollama:chat_tools", "attempt": 2, "error": "ReadTimeout: ", "next_wait_s": 0.02, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:16:50.390296Z"}
+{"error": "[ollama] tool-call request failed: ", "event": "chat_failed", "level": "error", "timestamp": "2026-11-28T15:17:53.827082Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 502 Bad Gateway"
+[3/20] G-063 -> HTTP 502; rate-retry 3/4 in 80s
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:19:17.262647Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:19:17.283621Z"}
+{"label": "ollama:chat_tools", "attempt": 1, "error": "ReadTimeout: ", "next_wait_s": 0.27, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:20:20.710677Z"}
+{"label": "ollama:chat_tools", "attempt": 2, "error": "ReadTimeout: ", "next_wait_s": 0.42, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:21:24.490647Z"}
+{"error": "[ollama] tool-call request failed: ", "event": "chat_failed", "level": "error", "timestamp": "2026-11-28T15:22:28.315713Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 502 Bad Gateway"
+[3/20] G-063 -> HTTP 502; rate-retry 4/4 in 90s
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:24:02.358573Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:24:02.374777Z"}
+{"label": "ollama:chat_tools", "attempt": 1, "error": "ReadTimeout: ", "next_wait_s": 0.0, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:25:05.639026Z"}
+{"label": "ollama:chat_tools", "attempt": 2, "error": "ReadTimeout: ", "next_wait_s": 0.34, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:26:08.969265Z"}
+{"error": "[ollama] tool-call request failed: ", "event": "chat_failed", "level": "error", "timestamp": "2026-11-28T15:27:12.611283Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 502 Bad Gateway"
+[3/20] G-063 -> {"detail":"Model call failed: [ollama] tool-call request failed: "}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:27:12.635104Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:27:12.674539Z"}
+{"label": "ollama:chat_tools", "attempt": 1, "error": "ReadTimeout: ", "next_wait_s": 0.02, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:28:14.307575Z"}
+{"label": "ollama:chat_tools", "attempt": 2, "error": "ReadTimeout: ", "next_wait_s": 0.66, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:29:17.570607Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:30:12.720558Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 370, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:31:01.891263Z"}
+{"conversation": "3e51f88e403149a3", "grounded": true, "tools": ["arabic_dialect_id"], "ms": 219931, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:31:01.903360Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[4/20] G-064 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:31:01.916450Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:31:01.932413Z"}
+{"label": "ollama:chat_tools", "attempt": 1, "error": "ReadTimeout: ", "next_wait_s": 0.23, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:32:05.367771Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"dialect": "msa", "event": "camel_loading", "level": "info", "timestamp": "2026-11-28T15:32:23.573408Z"}
+{"model": "calima-msa-r13", "event": "camel_loaded", "level": "info", "timestamp": "2026-11-28T15:32:25.158383Z"}
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:32:25.159784Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 244, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:33:22.364016Z"}
+{"conversation": "d308bdfd7af645be", "grounded": true, "tools": ["arabic_roots"], "ms": 134011, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:33:22.372735Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[5/20] G-065 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:33:22.398259Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:33:22.420697Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:34:21.648572Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 161, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:34:37.618449Z"}
+{"conversation": "d0e1a31f3d004a29", "grounded": true, "tools": ["arabic_morphology"], "ms": 70796, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:34:37.622336Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[6/20] G-066 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:34:37.632965Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:34:37.661114Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:35:31.544349Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 119, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:36:00.665333Z"}
+{"conversation": "b663a1d539434c99", "grounded": true, "tools": ["get_frequency"], "ms": 80012, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:36:00.675175Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[7/20] G-067 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:36:00.689199Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:36:00.702793Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:36:50.657111Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 337, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:37:07.972092Z"}
+{"conversation": "03bec7a495384357", "grounded": true, "tools": ["get_pos_analysis"], "ms": 64231, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:37:07.976946Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[8/20] G-068 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:37:08.000346Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:37:08.024153Z"}
+{"label": "ollama:chat_tools", "attempt": 1, "error": "ReadTimeout: ", "next_wait_s": 0.04, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:38:11.143109Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:38:26.110100Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 454, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:39:27.630258Z"}
+{"conversation": "8720b143025641f1", "grounded": true, "tools": ["discourse_analysis"], "ms": 133532, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:39:27.634077Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[9/20] G-069 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:39:27.646071Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:39:27.667012Z"}
+{"label": "ollama:chat_tools", "attempt": 1, "error": "ReadTimeout: ", "next_wait_s": 0.11, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:40:30.786653Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:40:49.211663Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 163, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:41:24.356571Z"}
+{"conversation": "8a663c9e96804832", "grounded": true, "tools": ["get_pos_analysis"], "ms": 110841, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:41:24.360364Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[10/20] G-070 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:41:24.376909Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:41:24.400208Z"}
+{"label": "ollama:chat_tools", "attempt": 1, "error": "ReadTimeout: ", "next_wait_s": 0.23, "event": "provider_retry", "level": "warning", "timestamp": "2026-11-28T15:42:27.522880Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:42:46.235667Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 82, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:43:10.395252Z"}
+{"conversation": "d3f057785dce44da", "grounded": true, "tools": ["get_pos_analysis"], "ms": 101477, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:43:10.398839Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[11/20] G-071 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:43:10.415227Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:43:10.427980Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:44:00.242643Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 442, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:44:21.643990Z"}
+{"conversation": "6b3b117d79f44031", "grounded": true, "tools": ["grammar_query"], "ms": 68269, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:44:21.648747Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[12/20] G-072 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:44:21.661105Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:44:21.675686Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:45:05.357424Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 244, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:45:35.307606Z"}
+{"conversation": "d8f50627dd1a4065", "grounded": true, "tools": ["get_frequency"], "ms": 70656, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:45:35.319083Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[13/20] G-073 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:45:35.330883Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:45:35.348180Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:45:53.342280Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 154, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:46:06.409762Z"}
+{"conversation": "8e42ef5833c044d9", "grounded": true, "tools": ["search_concordance"], "ms": 29865, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:46:06.413896Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[14/20] G-074 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:46:06.429871Z"}
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:46:06.439990Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:46:51.804869Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 248, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:47:02.485800Z"}
+{"conversation": "d089da017f1a4363", "grounded": true, "tools": ["compute_keyness"], "ms": 53236, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:47:02.498721Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[15/20] G-075 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:47:02.513566Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:47:02.532758Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:47:46.474832Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 134, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:47:54.431674Z"}
+{"conversation": "7e907737ab2e4e4a", "grounded": true, "tools": ["search_cql"], "ms": 50476, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:47:54.435274Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[16/20] G-076 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:47:54.458899Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:47:54.472173Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:48:38.985323Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 937, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:48:56.822257Z"}
+{"conversation": "9234a63c19ed481c", "grounded": true, "tools": ["get_corpus_overview"], "ms": 59761, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:48:56.825596Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[17/20] G-077 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:48:56.846228Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:48:56.864162Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:49:38.207419Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 111, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:49:46.866288Z"}
+{"conversation": "6709c1dd8c0a407b", "grounded": true, "tools": ["arabic_roots"], "ms": 47384, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:49:46.875621Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[18/20] G-078 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:49:46.894181Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:49:46.910224Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:50:31.142961Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 148, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:50:39.783631Z"}
+{"conversation": "c8205408e3b44d9c", "grounded": true, "tools": ["get_ngrams"], "ms": 51559, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:50:39.787612Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[19/20] G-079 -> ok
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"url": "http://127.0.0.1:11434/api/tags", "event": "ollama_health_ok", "level": "info", "timestamp": "2026-11-28T15:50:39.811983Z"}
+HTTP Request: GET http://127.0.0.1:11434/api/tags "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 2, "has_tools": true, "json_mode": false, "event": "ollama_openai_compat_request", "level": "info", "timestamp": "2026-11-28T15:50:39.825631Z"}
+HTTP Request: POST http://127.0.0.1:11434/v1/chat/completions "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "messages": 4, "qwen3": false, "json_mode": false, "event": "ollama_chat_request", "level": "info", "timestamp": "2026-11-28T15:51:24.766605Z"}
+HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+{"model": "granite4:tiny-h", "content_len": 213, "event": "ollama_chat_success", "level": "info", "timestamp": "2026-11-28T15:51:36.142626Z"}
+{"conversation": "61af2963463b4c13", "grounded": true, "tools": ["compute_collocations"], "ms": 53614, "persisted": true, "event": "assistant_turn", "level": "info", "timestamp": "2026-11-28T15:51:36.150583Z"}
+HTTP Request: POST http://test/api/v1/ai/chat "HTTP/1.1 200 OK"
+[20/20] G-080 -> ok
+{"event": "engine_stopped", "level": "info", "timestamp": "2026-11-28T15:51:36.153522Z"}
+run written: eval/runs/g4t_16k_r2_shard4.json
