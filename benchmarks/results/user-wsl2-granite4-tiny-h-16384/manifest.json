@@ -1,0 +1,278 @@
+{
+ "run_url": "local://Waleed-Desktop/WSL2-Ubuntu24.04-tierB-user-run",
+ "commit": "5a5e43fa0c9e6a903dc06f79579b732a9f666bca",
+ "utc": "2026-11-28T18:02:01+00:00",
+ "runner": {
+  "platform": null,
+  "cpu_count": null,
+  "python": null,
+  "camel_tools": null
+ },
+ "files": [
+  {
+   "path": "evidence/api_show_granite4-tiny-h.json",
+   "sha256": "31a836a0d863b9b1ddfa9715734e8cb5852b2f773a50078196f370bd7688f69d",
+   "bytes": 40759
+  },
+  {
+   "path": "evidence/api_tags_granite4-tiny-h.json",
+   "sha256": "e1e763d6058613010db187332311a789a96de2138835d30074476a8d2816f4e6",
+   "bytes": 4250
+  },
+  {
+   "path": "evidence/cm_arm.sh",
+   "sha256": "4636442de8261dbeabd1718bab4724c4127d0ce66a838ae5fe6c99785d2c0f99",
+   "bytes": 52939
+  },
+  {
+   "path": "evidence/env_granite4-tiny-h.json",
+   "sha256": "420baad33d5818b8e3954765cb825f2505e1fb7759df3c9de17870e6a5ed1c12",
+   "bytes": 674
+  },
+  {
+   "path": "evidence/g4t_16k_probe_g076.json",
+   "sha256": "a56a30f07b9ea2b716ff0ae585292cfec17c65c8691aadccd5d18e1482ec8586",
+   "bytes": 795
+  },
+  {
+   "path": "evidence/host_snapshot.txt",
+   "sha256": "e1971f7f035608fa011b26010be4d450a2641f8d83290e73c77468366499db7b",
+   "bytes": 4235
+  },
+  {
+   "path": "evidence/notes.txt",
+   "sha256": "7d4143f5df9da4f445cea1a3f1e229b0c5e1b9f79dcd2d7ffc708660d52854b4",
+   "bytes": 1920
+  },
+  {
+   "path": "evidence/ollama_env.json",
+   "sha256": "420baad33d5818b8e3954765cb825f2505e1fb7759df3c9de17870e6a5ed1c12",
+   "bytes": 674
+  },
+  {
+   "path": "evidence/ollama_ls_granite4-tiny-h.txt",
+   "sha256": "3eedb70e8bdee28875307d6392798d5b7c1542bcf734c553ddaf3789e4cc05eb",
+   "bytes": 573
+  },
+  {
+   "path": "evidence/ollama_modelfile_granite4-tiny-h.txt",
+   "sha256": "1c20d7c2b21ae46c5ccafb5c50f1fb0e5667f42a50911de62d9165ef0d5b0355",
+   "bytes": 18715
+  },
+  {
+   "path": "evidence/ollama_server_seg1.log",
+   "sha256": "2e6f3f2219e3b7eb89eef174c73168f7aee04fc851cc282c3965d1ca2e9eb495",
+   "bytes": 3316314
+  },
+  {
+   "path": "evidence/ollama_show_granite4-tiny-h.txt",
+   "sha256": "96dc2da104a44ca5291609922ad53a10913d8e200e85e291132f71e65d948170",
+   "bytes": 428
+  },
+  {
+   "path": "evidence/pip_freeze.txt",
+   "sha256": "a5afff0aa0269fb3e8ff061fefe46cec0ff779678514816f5bb6e3bbabe2383f",
+   "bytes": 3176
+  },
+  {
+   "path": "evidence/plan_commits.txt",
+   "sha256": "3e3aca4168d071673064418fa47a7bc136ea9162090c4f5ec593edcb969e3981",
+   "bytes": 430
+  },
+  {
+   "path": "evidence/plan_sha256.txt",
+   "sha256": "0e6c3a2baa19a52248483f08dd815b06b3a289eb757a8ae047e6eee48ba9e02f",
+   "bytes": 118
+  },
+  {
+   "path": "evidence/probe0_granite4-tiny-h.json",
+   "sha256": "d50d0aa3a916d767b85feaa99a3c1c9e0393e76e72544836cdb55795e01851bd",
+   "bytes": 1002
+  },
+  {
+   "path": "evidence/pull_raw.txt",
+   "sha256": "2183229b71803c3c671ecd5c550562f8781f9e75b5ae99a2ddce2ad166fb844d",
+   "bytes": 259819
+  },
+  {
+   "path": "evidence/repo_state.txt",
+   "sha256": "2169aab374e7614a1848bed38f9a6f3d24634d9c1ceda73a94354dd723c3c350",
+   "bytes": 84
+  },
+  {
+   "path": "evidence/selftest_server.log",
+   "sha256": "bb24db6a96f712ea62b63044d85f9c027c4b627df7d0f1f85794eefba355a3c5",
+   "bytes": 22738
+  },
+  {
+   "path": "evidence/truncation_gate.txt",
+   "sha256": "fb74505451929fe2c884e8e0a1c0e37e4dfb4248fbdfd4e357cde418d8027299",
+   "bytes": 291
+  },
+  {
+   "path": "evidence/validator_log.txt",
+   "sha256": "5cb4d2035dd6221dbc28519ef343b8c3cb6acf7610d61728171bd2d4857f8e71",
+   "bytes": 6088
+  },
+  {
+   "path": "evidence/validator_patch.diff",
+   "sha256": "63640e22a9c1e15f43ab1376e096adb3583f535d13d1d9c10e8d1335940b90c9",
+   "bytes": 981
+  },
+  {
+   "path": "evidence/warm_ps_granite4-tiny-h.txt",
+   "sha256": "f84b09627f23dabbb7b2eb50f17805f669c732f17b4ab5cdcc943e8f8a220987",
+   "bytes": 1610
+  },
+  {
+   "path": "g4t_16k_probe.json",
+   "sha256": "96a89c6d70c12cbf24a64d445e2d92cf1c7627ddedec1affd59e680f0d30ef41",
+   "bytes": 5508
+  },
+  {
+   "path": "g4t_16k_r1_shard1.json",
+   "sha256": "e7fc03ae9a8e4eddbf40fe28567882483c7b8beb1bd0e8fd7c71f9a7001853dd",
+   "bytes": 22386
+  },
+  {
+   "path": "g4t_16k_r1_shard2.json",
+   "sha256": "0e4cb06a7508dc8750c473911e6ee5d0d453939793c91c724603e8ad5e7bcf44",
+   "bytes": 23509
+  },
+  {
+   "path": "g4t_16k_r1_shard3.json",
+   "sha256": "59112b8df9ac898419fb4efe2f992bdfd70332ec034fd594f80b7e2a2798db30",
+   "bytes": 19055
+  },
+  {
+   "path": "g4t_16k_r1_shard4.json",
+   "sha256": "ba7b502f9e996bce5b6148edece7f222c36abf7c0200811dfdcf1a2b1200f809",
+   "bytes": 22690
+  },
+  {
+   "path": "g4t_16k_r2_shard1.json",
+   "sha256": "5500cd3f4574db44b8885ef72e8042322ff550636f37e47ade35e68961be183e",
+   "bytes": 23037
+  },
+  {
+   "path": "g4t_16k_r2_shard2.json",
+   "sha256": "f23ac0c26426281a4f75225fc16e8e58d51d43e4767fc5bb7f1c4c059b284f66",
+   "bytes": 24626
+  },
+  {
+   "path": "g4t_16k_r2_shard3.json",
+   "sha256": "098be3a7bb9e4e6ed4c7c9f6c88b6d7eae5b13e1e9403e69c2cfac603c487afd",
+   "bytes": 19177
+  },
+  {
+   "path": "g4t_16k_r2_shard4.json",
+   "sha256": "2af378ca55734cf0f5ad59b6b869fcb0cf41ad50531fed72441b2ec187d12130",
+   "bytes": 21185
+  },
+  {
+   "path": "g4t_16k_r3_shard1.json",
+   "sha256": "4c5ff1328cf0879e7c076b20ff65119e0f9d3193afc4211abbb0be3596cfc6ff",
+   "bytes": 21619
+  },
+  {
+   "path": "g4t_16k_r3_shard2.json",
+   "sha256": "bdb05704279953e5f81104d962e0f11c955d5caa6bd95b1d1abb5ac499d3bfe6",
+   "bytes": 24609
+  },
+  {
+   "path": "g4t_16k_r3_shard3.json",
+   "sha256": "9d4df20ea5dca7ae7c396c5685a96b2c36c2bc6c73531c38dcf6ebeb2d4d2bf7",
+   "bytes": 20854
+  },
+  {
+   "path": "g4t_16k_r3_shard4.json",
+   "sha256": "9435b97d49d4b930499c4b983050eb7bcae2351719c4025c7cfbba7bf8be048a",
+   "bytes": 21850
+  },
+  {
+   "path": "logs/g4t_16k_probe.log",
+   "sha256": "305646d88da4449dfd7d6180ff8d7dfdd3c26c142cbb3cdde492bc13ee8c5caa",
+   "bytes": 13643
+  },
+  {
+   "path": "logs/g4t_16k_probe_g076.log",
+   "sha256": "2c409bc3cdaec60394289d99bf89f6eeb90f7da6d0a74549ba467797e66ae7b9",
+   "bytes": 8822
+  },
+  {
+   "path": "logs/g4t_16k_r1.log",
+   "sha256": "727e72f09870a116c05481b3e6d400fd397aee2a66d8eb1b3e528ee3dd8adee9",
+   "bytes": 128048
+  },
+  {
+   "path": "logs/g4t_16k_r2.log",
+   "sha256": "00d59e7916d0a20079666b7ae90e2d294de560d81d608eec041ad1f712510ae3",
+   "bytes": 131728
+  },
+  {
+   "path": "logs/g4t_16k_r2_rescue.log",
+   "sha256": "445a22aee9c57c9f0b5e3f7bb1710b8ff46d2049204039181ea96dfdf069bedc",
+   "bytes": 10092
+  },
+  {
+   "path": "logs/g4t_16k_r3.log",
+   "sha256": "7ad646f4284e8f9c8f7671ea441d11d2b40a502914cfd3d2637320c044ca603a",
+   "bytes": 132235
+  },
+  {
+   "path": "logs/g4t_16k_r3_rescue.log",
+   "sha256": "a090473fb7d785ce272210d3b5880359288213d9c8afbea42491f7cfc8783b7b",
+   "bytes": 9017
+  },
+  {
+   "path": "merged/g4t_16k_r1_merged.json",
+   "sha256": "04da6da3e709ab3f0d27bebce9534156f799295345bdba40cbef87e4ca369af5",
+   "bytes": 94730
+  },
+  {
+   "path": "merged/g4t_16k_r1_merged.scored.json",
+   "sha256": "c5cd898dcfc15381133c2b8568f643565e9e0b6d15c60edaf3963631574e42a1",
+   "bytes": 28679
+  },
+  {
+   "path": "merged/g4t_16k_r2_merged.json",
+   "sha256": "0be3a43d532bfcf8bc1d0ae482622dbb036689b0eea08c364c2c6a056cc3e4ec",
+   "bytes": 95070
+  },
+  {
+   "path": "merged/g4t_16k_r2_merged.scored.json",
+   "sha256": "55c0a44abc8a85e386e7ade29d8f73d639f0925f4e82b9fd24b9fd590a68a648",
+   "bytes": 30000
+  },
+  {
+   "path": "merged/g4t_16k_r3_merged.json",
+   "sha256": "c21fd1384d084b69747a4520aa812fc7d75486e8dc7f373939e51fdc88a87a94",
+   "bytes": 95900
+  },
+  {
+   "path": "merged/g4t_16k_r3_merged.scored.json",
+   "sha256": "3a683662dd0faf1feb8e12b3c0a595630fe3544c3d804d89b97f05a05e57ecf6",
+   "bytes": 29670
+  },
+  {
+   "path": "merged/probe_merged.json",
+   "sha256": "fe9d911071bf5cdcb3d5d32509ff20c1cb96c84da9bfae79e874de3793186782",
+   "bytes": 6071
+  },
+  {
+   "path": "merged/probe_merged.scored.json",
+   "sha256": "298f79e3d2c481bb0144d992f4b13a57e972243fab2cb4235d4052b8648a6fba",
+   "bytes": 16876
+  },
+  {
+   "path": "rescues/g4t_16k_r2_rescue_G-063.json",
+   "sha256": "5451a46b1986f59da7ffda1e7e69fdeeadf1a023c63bf0e0cba6ce3b6276b1fc",
+   "bytes": 1303
+  },
+  {
+   "path": "rescues/g4t_16k_r3_rescue_G-063.json",
+   "sha256": "fb71bbca8d46d99f5240edc9b0b72c3469626627ce060537e78d183f802c6cf0",
+   "bytes": 1299
+  }
+ ]
+}

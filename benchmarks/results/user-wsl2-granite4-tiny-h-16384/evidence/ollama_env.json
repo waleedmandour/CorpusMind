@@ -1,0 +1,22 @@
+{
+ "utc": "2026-11-28T18:02:00.252017+00:00",
+ "ollama_version": "ollama version is 0.40.13",
+ "install_pin": "0.40.13",
+ "model": "granite4:tiny-h",
+ "config_digest": "566b725534ea",
+ "config_digest_source": "ollama ls (short id)",
+ "full_digest": "566b725534ea0e9824f844abe6a78e1ab6f7357f1efb549be94908cb681513bb",
+ "full_digest_source": "/api/tags",
+ "family": "granitehybrid",
+ "parameter_size": "6.9B",
+ "quantization_level": "Q4_K_M",
+ "capabilities": [
+  "completion",
+  "tools"
+ ],
+ "model_context_length": 1048576,
+ "context": {
+  "OLLAMA_CONTEXT_LENGTH_env": 16384,
+  "note": "v2.0.2 engine does not expose num_ctx; the server-side default governs truncation"
+ }
+}

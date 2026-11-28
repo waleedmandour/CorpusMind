@@ -1,0 +1,17 @@
+  Model
+    architecture        granitehybrid    
+    parameters          6.9B             
+    context length      1048576          
+    embedding length    1536             
+    quantization        Q4_K_M           
+    template source     go_template      
+
+  Capabilities
+    completion    
+    tools         
+
+  License
+    Apache License               
+    Version 2.0, January 2004    
+    ...                          
+
