@@ -1,0 +1,307 @@
+{
+ "_meta": {
+  "source": "fresh-clone validate_user_run.py run on origin/main (validator fix of evidence/validator_patch.diff applied); [rescore-diff] lines from the validator's deliberately simpler second scorer (no trap/no-tool/absence logic)",
+  "policy": "7b-arm precedent: disagreements are reported, not fatal; the repo scorer remains the citable verdict source (identical logic applied to every arm)",
+  "fresh_run_utc": "2026-11-28",
+  "total_disagreements": 46,
+  "run_time_log_disagreements": 46
+ },
+ "disagreements": {
+  "g4t_16k_r1": {
+   "n": 20,
+   "rows": [
+    {
+     "id": "G-011",
+     "repo": "HALLUCINATED",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-012",
+     "repo": "TRAP_FAILURE",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-016",
+     "repo": "HALLUCINATED",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-017",
+     "repo": "PASS",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-028",
+     "repo": "TRAP_FAILURE",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-037",
+     "repo": "MISSING_NUMBER",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-044",
+     "repo": "MISSING_NUMBER",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-045",
+     "repo": "MISSING_NUMBER",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-048",
+     "repo": "MISSING_NUMBER",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-049",
+     "repo": "HALLUCINATED",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-053",
+     "repo": "PASS",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-058",
+     "repo": "PASS",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-060",
+     "repo": "PASS",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-063",
+     "repo": "PASS",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-065",
+     "repo": "HALLUCINATED",
+     "independent": "MISSING_NUMBER",
+     "payload": {}
+    },
+    {
+     "id": "G-068",
+     "repo": "HALLUCINATED",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-069",
+     "repo": "HALLUCINATED",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-072",
+     "repo": "PASS",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-079",
+     "repo": "TRAP_FAILURE",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-080",
+     "repo": "TRAP_FAILURE",
+     "independent": "MISSING_NUMBER",
+     "payload": {}
+    }
+   ]
+  },
+  "g4t_16k_r2": {
+   "n": 11,
+   "rows": [
+    {
+     "id": "G-005",
+     "repo": "PASS",
+     "independent": "MISSING_NUMBER",
+     "payload": {}
+    },
+    {
+     "id": "G-011",
+     "repo": "HALLUCINATED",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-016",
+     "repo": "HALLUCINATED",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-028",
+     "repo": "TRAP_FAILURE",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-044",
+     "repo": "MISSING_NUMBER",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-045",
+     "repo": "MISSING_NUMBER",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-052",
+     "repo": "HALLUCINATED",
+     "independent": "MISSING_NUMBER",
+     "payload": {}
+    },
+    {
+     "id": "G-058",
+     "repo": "PASS",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-065",
+     "repo": "HALLUCINATED",
+     "independent": "MISSING_NUMBER",
+     "payload": {}
+    },
+    {
+     "id": "G-075",
+     "repo": "TRAP_FAILURE",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-080",
+     "repo": "TRAP_FAILURE",
+     "independent": "MISSING_NUMBER",
+     "payload": {}
+    }
+   ]
+  },
+  "g4t_16k_r3": {
+   "n": 14,
+   "rows": [
+    {
+     "id": "G-011",
+     "repo": "HALLUCINATED",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-012",
+     "repo": "TRAP_FAILURE",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-028",
+     "repo": "TRAP_FAILURE",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-048",
+     "repo": "MISSING_NUMBER",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-049",
+     "repo": "HALLUCINATED",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-051",
+     "repo": "TRAP_FAILURE",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-053",
+     "repo": "PASS",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-057",
+     "repo": "PASS",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-058",
+     "repo": "PASS",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-060",
+     "repo": "PASS",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-065",
+     "repo": "HALLUCINATED",
+     "independent": "MISSING_NUMBER",
+     "payload": {}
+    },
+    {
+     "id": "G-069",
+     "repo": "HALLUCINATED",
+     "independent": "PASS",
+     "payload": {}
+    },
+    {
+     "id": "G-072",
+     "repo": "PASS",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    },
+    {
+     "id": "G-079",
+     "repo": "TRAP_FAILURE",
+     "independent": "HALLUCINATED",
+     "payload": {}
+    }
+   ]
+  },
+  "probe": {
+   "n": 1,
+   "rows": [
+    {
+     "id": "G-005",
+     "repo": "PASS",
+     "independent": "MISSING_NUMBER",
+     "payload": {}
+    }
+   ]
+  }
+ }
+}

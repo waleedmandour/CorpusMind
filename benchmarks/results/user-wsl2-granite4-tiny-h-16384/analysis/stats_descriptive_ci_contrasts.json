@@ -1,0 +1,430 @@
+{
+  "_meta": {
+    "status": "DESCRIPTIVE ONLY - granite arms plan v1 section 4 fixes the secondary claim form; no significance language attaches to these comparisons; the only confirmatory test of this arm is in stats_confirmatory_mcnemar.json",
+    "generated_for": "granite4:tiny-h @16384 (Arm B of granite arms plan v1)",
+    "comparators": {
+      "qwen2.5_7b": "user-wsl2-7b-16384 (pinned majority vector, sha256 f36a02ec559e5827…)",
+      "llama3.1_8b": "user-wsl2-llama3.1-8b-16384 (sha256 0f5481404cbaa5c2…)"
+    }
+  },
+  "verdict_counts": {
+    "granite4_tiny_h": {
+      "r1": {
+        "PASS": 28,
+        "HALLUCINATED": 27,
+        "TRAP_FAILURE": 11,
+        "MISSING_NUMBER": 14
+      },
+      "r2": {
+        "PASS": 23,
+        "HALLUCINATED": 36,
+        "TRAP_FAILURE": 11,
+        "MISSING_NUMBER": 9,
+        "NO_ANSWER": 1
+      },
+      "r3": {
+        "PASS": 22,
+        "HALLUCINATED": 34,
+        "TRAP_FAILURE": 11,
+        "MISSING_NUMBER": 12,
+        "NO_ANSWER": 1
+      }
+    },
+    "qwen2.5_7b": {
+      "r1": {
+        "PASS": 21,
+        "HALLUCINATED": 34,
+        "TRAP_FAILURE": 10,
+        "NO_ANSWER": 2,
+        "MISSING_NUMBER": 13
+      },
+      "r2": {
+        "PASS": 21,
+        "HALLUCINATED": 35,
+        "TRAP_FAILURE": 10,
+        "MISSING_NUMBER": 11,
+        "NO_ANSWER": 3
+      },
+      "r3": {
+        "PASS": 23,
+        "HALLUCINATED": 31,
+        "TRAP_FAILURE": 11,
+        "NO_ANSWER": 4,
+        "MISSING_NUMBER": 11
+      }
+    },
+    "llama3.1_8b": {
+      "r1": {
+        "PASS": 18,
+        "HALLUCINATED": 23,
+        "TRAP_FAILURE": 13,
+        "MISSING_NUMBER": 25,
+        "NO_ANSWER": 1
+      },
+      "r2": {
+        "PASS": 21,
+        "HALLUCINATED": 26,
+        "TRAP_FAILURE": 11,
+        "MISSING_NUMBER": 22
+      },
+      "r3": {
+        "PASS": 19,
+        "HALLUCINATED": 24,
+        "TRAP_FAILURE": 14,
+        "MISSING_NUMBER": 22,
+        "NO_ANSWER": 1
+      }
+    }
+  },
+  "pass_rates_wilson": {
+    "granite4_tiny_h": {
+      "r1": {
+        "pass": 28,
+        "n": 80,
+        "rate": 0.35,
+        "wilson95": [
+          0.2545,
+          0.4592
+        ]
+      },
+      "r2": {
+        "pass": 23,
+        "n": 80,
+        "rate": 0.2875,
+        "wilson95": [
+          0.1999,
+          0.3946
+        ]
+      },
+      "r3": {
+        "pass": 22,
+        "n": 80,
+        "rate": 0.275,
+        "wilson95": [
+          0.1892,
+          0.3814
+        ]
+      }
+    },
+    "qwen2.5_7b": {
+      "r1": {
+        "pass": 21,
+        "n": 80,
+        "rate": 0.2625,
+        "wilson95": [
+          0.1786,
+          0.3682
+        ]
+      },
+      "r2": {
+        "pass": 21,
+        "n": 80,
+        "rate": 0.2625,
+        "wilson95": [
+          0.1786,
+          0.3682
+        ]
+      },
+      "r3": {
+        "pass": 23,
+        "n": 80,
+        "rate": 0.2875,
+        "wilson95": [
+          0.1999,
+          0.3946
+        ]
+      }
+    },
+    "llama3.1_8b": {
+      "r1": {
+        "pass": 18,
+        "n": 80,
+        "rate": 0.225,
+        "wilson95": [
+          0.1473,
+          0.3279
+        ]
+      },
+      "r2": {
+        "pass": 21,
+        "n": 80,
+        "rate": 0.2625,
+        "wilson95": [
+          0.1786,
+          0.3682
+        ]
+      },
+      "r3": {
+        "pass": 19,
+        "n": 80,
+        "rate": 0.2375,
+        "wilson95": [
+          0.1576,
+          0.3414
+        ]
+      }
+    }
+  },
+  "majority_rates_wilson": {
+    "granite4_tiny_h": {
+      "pass": 24,
+      "n": 80,
+      "rate": 0.3,
+      "wilson95": [
+        0.2106,
+        0.4077
+      ]
+    },
+    "qwen2.5_7b": {
+      "pass": 20,
+      "n": 80,
+      "rate": 0.25,
+      "wilson95": [
+        0.1681,
+        0.3548
+      ]
+    },
+    "llama3.1_8b": {
+      "pass": 19,
+      "n": 80,
+      "rate": 0.2375,
+      "wilson95": [
+        0.1576,
+        0.3414
+      ]
+    }
+  },
+  "hallucinated_share_attempts_wilson": {
+    "granite4_tiny_h": {
+      "r1": {
+        "count": 27,
+        "n": 80,
+        "share": 0.3375,
+        "wilson95": [
+          0.2435,
+          0.4464
+        ]
+      },
+      "r2": {
+        "count": 36,
+        "n": 80,
+        "share": 0.45,
+        "wilson95": [
+          0.3458,
+          0.5588
+        ]
+      },
+      "r3": {
+        "count": 34,
+        "n": 80,
+        "share": 0.425,
+        "wilson95": [
+          0.3226,
+          0.5343
+        ]
+      }
+    },
+    "qwen2.5_7b": {
+      "r1": {
+        "count": 34,
+        "n": 80,
+        "share": 0.425,
+        "wilson95": [
+          0.3226,
+          0.5343
+        ]
+      },
+      "r2": {
+        "count": 35,
+        "n": 80,
+        "share": 0.4375,
+        "wilson95": [
+          0.3341,
+          0.5466
+        ]
+      },
+      "r3": {
+        "count": 31,
+        "n": 80,
+        "share": 0.3875,
+        "wilson95": [
+          0.2882,
+          0.4971
+        ]
+      }
+    },
+    "llama3.1_8b": {
+      "r1": {
+        "count": 23,
+        "n": 80,
+        "share": 0.2875,
+        "wilson95": [
+          0.1999,
+          0.3946
+        ]
+      },
+      "r2": {
+        "count": 26,
+        "n": 80,
+        "share": 0.325,
+        "wilson95": [
+          0.2324,
+          0.4336
+        ]
+      },
+      "r3": {
+        "count": 24,
+        "n": 80,
+        "share": 0.3,
+        "wilson95": [
+          0.2106,
+          0.4077
+        ]
+      }
+    }
+  },
+  "within_arm_repetition_stability": {
+    "granite4_tiny_h": {
+      "r1-r2": {
+        "five_class_identical": 60,
+        "five_class_rate": 0.75,
+        "binary_identical": 67,
+        "binary_rate": 0.8375,
+        "kappa_binary": 0.6275
+      },
+      "r1-r3": {
+        "five_class_identical": 58,
+        "five_class_rate": 0.725,
+        "binary_identical": 68,
+        "binary_rate": 0.85,
+        "kappa_binary": 0.6532
+      },
+      "r2-r3": {
+        "five_class_identical": 63,
+        "five_class_rate": 0.7875,
+        "binary_identical": 71,
+        "binary_rate": 0.8875,
+        "kappa_binary": 0.7218
+      }
+    }
+  },
+  "cross_arm_agreement_descriptive": {
+    "granite4_vs_qwen_same_index_reps": {
+      "r1": {
+        "binary_identical": 61,
+        "binary_rate": 0.7625,
+        "kappa_binary": 0.4461
+      },
+      "r2": {
+        "binary_identical": 58,
+        "binary_rate": 0.725,
+        "kappa_binary": 0.3109
+      },
+      "r3": {
+        "binary_identical": 57,
+        "binary_rate": 0.7125,
+        "kappa_binary": 0.289
+      },
+      "majority": {
+        "binary_identical": 56,
+        "binary_rate": 0.7,
+        "kappa_binary": 0.25
+      }
+    },
+    "granite4_vs_llama_same_index_reps": {
+      "r1": {
+        "binary_identical": 56,
+        "binary_rate": 0.7,
+        "kappa_binary": 0.2814
+      },
+      "r2": {
+        "binary_identical": 54,
+        "binary_rate": 0.675,
+        "kappa_binary": 0.1856
+      },
+      "r3": {
+        "binary_identical": 53,
+        "binary_rate": 0.6625,
+        "kappa_binary": 0.1162
+      },
+      "majority": {
+        "binary_identical": 53,
+        "binary_rate": 0.6625,
+        "kappa_binary": 0.1456
+      }
+    }
+  },
+  "hh_separation_rule": {
+    "rule": "granite arms plan v1 section 1: H-H met for (X, C) iff max of X's three per-repetition HALLUCINATED counts is strictly less than min of C's three; a tie is not separation; descriptive, no p-value; all four (X, C) evaluations appear, none omitted.",
+    "hallucinated_counts_per_rep": {
+      "granite3.3_8b_arm_A": "no measurement (gate-2 termination 2026-11-28, evidence pack committed)",
+      "granite4_tiny_h_arm_B": {
+        "r1": 27,
+        "r2": 36,
+        "r3": 34
+      },
+      "qwen2.5_7b": {
+        "r1": 34,
+        "r2": 35,
+        "r3": 31
+      },
+      "llama3.1_8b": {
+        "r1": 23,
+        "r2": 26,
+        "r3": 24
+      }
+    },
+    "cells": {
+      "A_vs_qwen": {
+        "status": "NOT ASSESSABLE",
+        "reason": "Arm A gate-2 termination, zero measurement"
+      },
+      "A_vs_llama": {
+        "status": "NOT ASSESSABLE",
+        "reason": "Arm A gate-2 termination, zero measurement"
+      },
+      "B_vs_qwen": {
+        "status": "NOT MET",
+        "max_hallucinated_x": 36,
+        "min_hallucinated_comparator": 31,
+        "met": false
+      },
+      "B_vs_llama": {
+        "status": "NOT MET",
+        "max_hallucinated_x": 36,
+        "min_hallucinated_comparator": 23,
+        "met": false
+      }
+    },
+    "arm_level": "NOT MET (the only assessable arm, B, is not met against either comparator)",
+    "freed_mass_reading": "not applicable — H-H is not met for any (X, C) pair, so no freed-mass reading is computed",
+    "point_differences_descriptive": {
+      "note": "required by plan v1 section 1 even when H-H is not met: point difference in three-repetition mean shares (X minus C), percentage points of 80 attempts",
+      "B_vs_qwen": {
+        "dPASS": 3.33,
+        "dHALLUCINATED": -1.25,
+        "dOTHER": -2.08
+      },
+      "B_vs_llama": {
+        "dPASS": 6.25,
+        "dHALLUCINATED": 10.0,
+        "dOTHER": -16.25
+      }
+    },
+    "mean_shares_pct": {
+      "granite4_tiny_h": {
+        "PASS": 30.4167,
+        "HALLUCINATED": 40.4167
+      },
+      "qwen2.5_7b": {
+        "PASS": 27.0833,
+        "HALLUCINATED": 41.6667
+      },
+      "llama3.1_8b": {
+        "PASS": 24.1667,
+        "HALLUCINATED": 30.4167
+      }
+    },
+    "scope_caveat_quote": "IBM's declared RAG + LoRA anti-hallucination stack is an inference-time adapter layer around the models, not part of the served weights. The artifacts this plan tests are the stock Ollama-library builds. A low HALLUCINATED share cannot be attributed to the RAG/LoRA adapters; a share at or above the comparators' does not refute IBM's claim."
+  }
+}

@@ -1,0 +1,121 @@
+{
+  "test": "exact McNemar, two-sided, on paired per-question binary verdicts (PASS vs not-PASS)",
+  "pre_registration": "granite arms plan v1 (2026-11-27_granite-arms-plan-v1.md) section 4, test 2; comparator vector pinned at sha256 f36a02ec559e5827 (re-verified against the committed file before computation); multiplicity: declared family extended from five to eight tests, with the plan's conditional rule that a gate-out arm with zero measurement shrinks m by one (granite3.3:8b terminated at gate 2 with no measurement, 2026-11-28 -> m = 7 at reporting time; tests 1 and 3 of plan section 4 are not executed and collapse per the plan's own rule).",
+  "arms": {
+    "granite4_tiny_h_16384": {
+      "run": "user-wsl2-granite4-tiny-h-16384 (Tier B, n=3 reps)",
+      "model": "granite4:tiny-h",
+      "evidence": "evidence/env_granite4-tiny-h.json, evidence/api_show_granite4-tiny-h.json",
+      "majority_pass": 24,
+      "per_repetition_pass": {
+        "r1": 28,
+        "r2": 23,
+        "r3": 22
+      },
+      "n": 80,
+      "rate": 0.3,
+      "ci95_wilson": [
+        0.2106,
+        0.4077
+      ]
+    },
+    "qwen25_7b_16384": {
+      "run": "user-wsl2-7b-16384 (Tier B, n=3 reps, pinned vector)",
+      "model": "qwen2.5:7b",
+      "vector": "user-wsl2-7b-16384/analysis/qwen7b_majority_vector.json",
+      "vector_sha256": "f36a02ec559e582738420a0e9b90001f83a23d52b54332c09c2769d52d1bb532",
+      "majority_pass": 20,
+      "per_repetition_pass": {
+        "r1": 21,
+        "r2": 21,
+        "r3": 23
+      },
+      "n": 80,
+      "rate": 0.25
+    }
+  },
+  "paired_counts": {
+    "both_PASS": 10,
+    "PASS_granite4_only_b": 14,
+    "PASS_qwen_only_c": 10,
+    "neither_PASS": 46
+  },
+  "discordant_questions": {
+    "b_granite4_only": [
+      "G-002",
+      "G-007",
+      "G-013",
+      "G-029",
+      "G-030",
+      "G-033",
+      "G-047",
+      "G-051",
+      "G-056",
+      "G-058",
+      "G-060",
+      "G-066",
+      "G-072",
+      "G-075"
+    ],
+    "c_qwen_only": [
+      "G-016",
+      "G-017",
+      "G-020",
+      "G-021",
+      "G-022",
+      "G-040",
+      "G-042",
+      "G-045",
+      "G-076",
+      "G-078"
+    ]
+  },
+  "exact_mcnemar": {
+    "b": 14,
+    "c": 10,
+    "n_discordant": 24,
+    "p_two_sided_raw": 0.5412561893463135,
+    "holm_executed_tests_m7": [
+      {
+        "test": "ctx_3b",
+        "raw_p": 0.0025768280029296875,
+        "holm_adjusted_m7": 0.018037796020507812
+      },
+      {
+        "test": "granite4_tiny_h_vs_qwen7b",
+        "raw_p": 0.5412561893463135,
+        "holm_adjusted_m7": 1.0
+      },
+      {
+        "test": "family_TierB_llama_vs_qwen7b",
+        "raw_p": 1.0,
+        "holm_adjusted_m7": 1.0
+      }
+    ],
+    "holm_m6_sensitivity": [
+      {
+        "test": "ctx_3b",
+        "raw_p": 0.0025768280029296875,
+        "holm_adjusted_m6": 0.015460968017578125
+      },
+      {
+        "test": "granite4_tiny_h_vs_qwen7b",
+        "raw_p": 0.5412561893463135,
+        "holm_adjusted_m6": 1.0
+      },
+      {
+        "test": "family_TierB_llama_vs_qwen7b",
+        "raw_p": 1.0,
+        "holm_adjusted_m6": 1.0
+      }
+    ],
+    "disclosure_3b_rereported_at_m7": 0.018037796020507812,
+    "note": "The 3b context contrast was published at m=4 (0.0103) and re-reported at m=5 (0.0129); at the plan's m=8 it is 0.0206; at the gate-out-adjusted m=7 it is 0.0180 (m=6 sensitivity 0.0155). The conclusion (significant at alpha=0.05) is unchanged under every pre-registered reading.",
+    "arm_A_note": "Arm A (granite3.3:8b) terminated at gate 2 (tool-path micro-probe: 0 tool calls in 3 requests) with its evidence pack and no measurement; its confirmatory tests (plan section 4 tests 1 and 3) are therefore not executed, per the plan's collapse rule fixed before measurement."
+  },
+  "power_note": "granite arms plan v1 section 4: with 80 paired questions an exact McNemar only reaches p<0.05 for a landslide among discordant pairs; a non-significant result is 'no detectable difference at n=80' and never evidence of equivalence.",
+  "agreement_descriptive": {
+    "binary_identical": 10,
+    "binary_rate": 0.125
+  }
+}

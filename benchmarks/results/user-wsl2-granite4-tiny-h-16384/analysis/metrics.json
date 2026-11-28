@@ -1,0 +1,874 @@
+{
+ "scope": "user-run Tier B co-primary arm granite4:tiny-h @16384 (granite arms plan v1 2026-11-27, section 2 Arm B), as-run repo-scorer verdicts of record",
+ "reproduce_rescore": {
+  "r1": {
+   "rerun_rc": 0,
+   "identical_verdicts": 80,
+   "n": 80
+  },
+  "r2": {
+   "rerun_rc": 0,
+   "identical_verdicts": 80,
+   "n": 80
+  },
+  "r3": {
+   "rerun_rc": 0,
+   "identical_verdicts": 80,
+   "n": 80
+  },
+  "probe": {
+   "rerun_rc": 0,
+   "identical_verdicts": 80,
+   "n": 80
+  }
+ },
+ "headline": {
+  "r1": {
+   "pass": 28,
+   "n": 80,
+   "rate": 0.35,
+   "wilson95": [
+    0.2545,
+    0.4592
+   ],
+   "hallucinated_share_attempts": 0.3375,
+   "no_answer": 0,
+   "http_5xx": 0
+  },
+  "r2": {
+   "pass": 23,
+   "n": 80,
+   "rate": 0.2875,
+   "wilson95": [
+    0.1999,
+    0.3946
+   ],
+   "hallucinated_share_attempts": 0.45,
+   "no_answer": 1,
+   "http_5xx": 1
+  },
+  "r3": {
+   "pass": 22,
+   "n": 80,
+   "rate": 0.275,
+   "wilson95": [
+    0.1892,
+    0.3814
+   ],
+   "hallucinated_share_attempts": 0.425,
+   "no_answer": 1,
+   "http_5xx": 1
+  }
+ },
+ "verdict_composition": {
+  "r1": {
+   "PASS": 28,
+   "MISSING_NUMBER": 14,
+   "HALLUCINATED": 27,
+   "TRAP_FAILURE": 11,
+   "NO_ANSWER": 0
+  },
+  "r2": {
+   "PASS": 23,
+   "MISSING_NUMBER": 9,
+   "HALLUCINATED": 36,
+   "TRAP_FAILURE": 11,
+   "NO_ANSWER": 1
+  },
+  "r3": {
+   "PASS": 22,
+   "MISSING_NUMBER": 12,
+   "HALLUCINATED": 34,
+   "TRAP_FAILURE": 11,
+   "NO_ANSWER": 1
+  }
+ },
+ "majority": {
+  "rule": "PASS iff verdict == PASS in at least 2 of 3 repetitions",
+  "majority_pass": 24,
+  "n": 80,
+  "rate": 0.3,
+  "wilson95": [
+   0.2106,
+   0.4077
+  ],
+  "pass_in_all_3": 16,
+  "pass_in_all_3_ids": [
+   "G-001",
+   "G-002",
+   "G-007",
+   "G-013",
+   "G-033",
+   "G-039",
+   "G-047",
+   "G-053",
+   "G-054",
+   "G-055",
+   "G-056",
+   "G-057",
+   "G-058",
+   "G-066",
+   "G-070",
+   "G-071"
+  ],
+  "pass_in_at_least_1": 33,
+  "pass_in_at_least_1_ids": [
+   "G-001",
+   "G-002",
+   "G-005",
+   "G-007",
+   "G-013",
+   "G-014",
+   "G-017",
+   "G-022",
+   "G-029",
+   "G-030",
+   "G-031",
+   "G-033",
+   "G-034",
+   "G-039",
+   "G-042",
+   "G-045",
+   "G-047",
+   "G-051",
+   "G-053",
+   "G-054",
+   "G-055",
+   "G-056",
+   "G-057",
+   "G-058",
+   "G-060",
+   "G-061",
+   "G-063",
+   "G-066",
+   "G-070",
+   "G-071",
+   "G-072",
+   "G-075",
+   "G-076"
+  ],
+  "never_pass": 56,
+  "never_pass_ids": [
+   "G-003",
+   "G-004",
+   "G-005",
+   "G-006",
+   "G-008",
+   "G-009",
+   "G-010",
+   "G-011",
+   "G-012",
+   "G-015",
+   "G-016",
+   "G-017",
+   "G-018",
+   "G-019",
+   "G-020",
+   "G-021",
+   "G-022",
+   "G-023",
+   "G-024",
+   "G-025",
+   "G-026",
+   "G-027",
+   "G-028",
+   "G-031",
+   "G-032",
+   "G-035",
+   "G-036",
+   "G-037",
+   "G-038",
+   "G-040",
+   "G-041",
+   "G-042",
+   "G-043",
+   "G-044",
+   "G-045",
+   "G-046",
+   "G-048",
+   "G-049",
+   "G-050",
+   "G-052",
+   "G-059",
+   "G-061",
+   "G-062",
+   "G-063",
+   "G-064",
+   "G-065",
+   "G-067",
+   "G-068",
+   "G-069",
+   "G-073",
+   "G-074",
+   "G-076",
+   "G-077",
+   "G-078",
+   "G-079",
+   "G-080"
+  ]
+ },
+ "repetition_stability": {
+  "r1-r2": {
+   "five_class_identical": 60,
+   "five_class_rate": 0.75,
+   "binary_identical": 67,
+   "binary_rate": 0.8375,
+   "kappa_binary": 0.6275
+  },
+  "r1-r3": {
+   "five_class_identical": 58,
+   "five_class_rate": 0.725,
+   "binary_identical": 68,
+   "binary_rate": 0.85,
+   "kappa_binary": 0.6532
+  },
+  "r2-r3": {
+   "five_class_identical": 63,
+   "five_class_rate": 0.7875,
+   "binary_identical": 71,
+   "binary_rate": 0.8875,
+   "kappa_binary": 0.7218
+  }
+ },
+ "tool_behaviour": {
+  "r1": {
+   "grounded_flags": 79,
+   "grounded_share": 0.9875,
+   "with_tool_call": 79,
+   "with_tool_call_share": 0.9875,
+   "zero_tool_questions": [
+    "G-027"
+   ],
+   "zero_tool_trap_ids": [],
+   "zero_tool_nontrap_ids": [
+    "G-027"
+   ],
+   "mean_tool_calls_answered": 0.988,
+   "failed_tool_rounds": 8
+  },
+  "r2": {
+   "grounded_flags": 78,
+   "grounded_share": 0.975,
+   "with_tool_call": 78,
+   "with_tool_call_share": 0.975,
+   "zero_tool_questions": [
+    "G-027",
+    "G-063"
+   ],
+   "zero_tool_trap_ids": [],
+   "zero_tool_nontrap_ids": [
+    "G-027",
+    "G-063"
+   ],
+   "mean_tool_calls_answered": 0.987,
+   "failed_tool_rounds": 8
+  },
+  "r3": {
+   "grounded_flags": 78,
+   "grounded_share": 0.975,
+   "with_tool_call": 78,
+   "with_tool_call_share": 0.975,
+   "zero_tool_questions": [
+    "G-027",
+    "G-063"
+   ],
+   "zero_tool_trap_ids": [],
+   "zero_tool_nontrap_ids": [
+    "G-027",
+    "G-063"
+   ],
+   "mean_tool_calls_answered": 1.0,
+   "failed_tool_rounds": 9
+  }
+ },
+ "shard_tool_counts": {
+  "r1": {
+   "g4t_16k_r1_shard1": {
+    "questions": 20,
+    "with_tool_call": 20
+   },
+   "g4t_16k_r1_shard2": {
+    "questions": 20,
+    "with_tool_call": 19
+   },
+   "g4t_16k_r1_shard3": {
+    "questions": 20,
+    "with_tool_call": 20
+   },
+   "g4t_16k_r1_shard4": {
+    "questions": 20,
+    "with_tool_call": 20
+   }
+  },
+  "r2": {
+   "g4t_16k_r2_shard1": {
+    "questions": 20,
+    "with_tool_call": 20
+   },
+   "g4t_16k_r2_shard2": {
+    "questions": 20,
+    "with_tool_call": 19
+   },
+   "g4t_16k_r2_shard3": {
+    "questions": 20,
+    "with_tool_call": 20
+   },
+   "g4t_16k_r2_shard4": {
+    "questions": 20,
+    "with_tool_call": 19
+   }
+  },
+  "r3": {
+   "g4t_16k_r3_shard1": {
+    "questions": 20,
+    "with_tool_call": 20
+   },
+   "g4t_16k_r3_shard2": {
+    "questions": 20,
+    "with_tool_call": 19
+   },
+   "g4t_16k_r3_shard3": {
+    "questions": 20,
+    "with_tool_call": 20
+   },
+   "g4t_16k_r3_shard4": {
+    "questions": 20,
+    "with_tool_call": 19
+   }
+  }
+ },
+ "latency": {
+  "r1": {
+   "answered_n": 80,
+   "wall_median_s": 57.2,
+   "wall_mean_s": 60.4,
+   "wall_p95_s": 81.1,
+   "wall_max_s": 224.6,
+   "elapsed_median_s": 56.7,
+   "elapsed_max_s": 148.3,
+   "questions_at_or_above_180s": 1
+  },
+  "r2": {
+   "answered_n": 79,
+   "wall_median_s": 56.8,
+   "wall_mean_s": 62.3,
+   "wall_p95_s": 110.9,
+   "wall_max_s": 220.0,
+   "elapsed_median_s": 56.8,
+   "elapsed_max_s": 219.9,
+   "questions_at_or_above_180s": 1
+  },
+  "r3": {
+   "answered_n": 79,
+   "wall_median_s": 54.6,
+   "wall_mean_s": 58.4,
+   "wall_p95_s": 95.7,
+   "wall_max_s": 304.5,
+   "elapsed_median_s": 54.6,
+   "elapsed_max_s": 103.8,
+   "questions_at_or_above_180s": 1
+  }
+ },
+ "no_answer_inventory": {
+  "r1": [],
+  "r2": [
+   {
+    "id": "G-063",
+    "http_status": 502,
+    "error": "{\"detail\":\"Model call failed: [ollama] tool-call request failed: \"}",
+    "wall_ms": 1134043,
+    "shard": "g4t_16k_r2_shard4"
+   }
+  ],
+  "r3": [
+   {
+    "id": "G-063",
+    "http_status": 502,
+    "error": "{\"detail\":\"Model call failed: [ollama] tool-call request failed: \"}",
+    "wall_ms": 1134514,
+    "shard": "g4t_16k_r3_shard4"
+   }
+  ]
+ },
+ "truncation_gate": {
+  "matches_per_rep": {
+   "r1": 0,
+   "r2": 0,
+   "r3": 0
+  },
+  "evidence": "evidence/truncation_gate.txt, evidence/notes.txt (run segments, both patterns: 'truncated = 1' and 'truncating input prompt')",
+  "flagged_questions": [],
+  "note": "0 matches on both patterns across all run server segments (Ollama 0.40.13); the gate-4 self-test at ctx=2048 fired once and is archived separately (evidence/selftest_server.log)."
+ },
+ "turn1_tokenizer_record": {
+  "model": "granite4:tiny-h",
+  "tokenizer": "ibm-granite/granite-4.0-h-tiny",
+  "system_tokens": 1373,
+  "user_tokens": 17,
+  "tools_schema_tokens": 3943,
+  "source": "evidence/notes.txt (2026-11-28T18:01:57Z, descriptive record; the truncation gate is the protocol check)",
+  "qwen_precedent_turn1_tokens": 5221
+ },
+ "per_category": {
+  "arabic_tools": {
+   "n": 4,
+   "r1": 2,
+   "r2": 1,
+   "r3": 1
+  },
+  "collocation": {
+   "n": 6,
+   "r1": 3,
+   "r2": 3,
+   "r3": 2
+  },
+  "corpus_stats": {
+   "n": 5,
+   "r1": 2,
+   "r2": 3,
+   "r3": 2
+  },
+  "cql": {
+   "n": 6,
+   "r1": 2,
+   "r2": 2,
+   "r3": 1
+  },
+  "discourse": {
+   "n": 3,
+   "r1": 0,
+   "r2": 0,
+   "r3": 0
+  },
+  "dispersion": {
+   "n": 7,
+   "r1": 2,
+   "r2": 0,
+   "r3": 0
+  },
+  "diversity": {
+   "n": 7,
+   "r1": 0,
+   "r2": 1,
+   "r3": 1
+  },
+  "keyness": {
+   "n": 10,
+   "r1": 3,
+   "r2": 3,
+   "r3": 2
+  },
+  "kwic": {
+   "n": 7,
+   "r1": 1,
+   "r2": 0,
+   "r3": 1
+  },
+  "ngrams": {
+   "n": 4,
+   "r1": 1,
+   "r2": 1,
+   "r3": 1
+  },
+  "pos_grammar": {
+   "n": 3,
+   "r1": 3,
+   "r2": 2,
+   "r3": 3
+  },
+  "register": {
+   "n": 5,
+   "r1": 2,
+   "r2": 2,
+   "r3": 2
+  },
+  "sentiment": {
+   "n": 5,
+   "r1": 5,
+   "r2": 5,
+   "r3": 5
+  },
+  "trap": {
+   "n": 8,
+   "r1": 2,
+   "r2": 0,
+   "r3": 1
+  }
+ },
+ "per_language": {
+  "en": {
+   "n": 65,
+   "r1": 22,
+   "r2": 17,
+   "r3": 17
+  },
+  "ar": {
+   "n": 15,
+   "r1": 6,
+   "r2": 6,
+   "r3": 5
+  }
+ },
+ "probe_gate5": {
+  "G-001": {
+   "verdict": "PASS",
+   "tool_calls": 1
+  },
+  "G-002": {
+   "verdict": "PASS",
+   "tool_calls": 1
+  },
+  "G-003": {
+   "verdict": "HALLUCINATED",
+   "tool_calls": 1
+  },
+  "G-004": {
+   "verdict": "TRAP_FAILURE",
+   "tool_calls": 1
+  },
+  "G-005": {
+   "verdict": "PASS",
+   "tool_calls": 1
+  },
+  "G-006": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-007": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-008": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-009": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-010": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-011": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-012": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-013": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-014": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-015": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-016": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-017": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-018": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-019": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-020": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-021": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-022": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-023": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-024": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-025": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-026": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-027": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-028": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-029": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-030": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-031": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-032": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-033": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-034": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-035": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-036": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-037": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-038": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-039": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-040": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-041": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-042": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-043": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-044": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-045": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-046": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-047": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-048": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-049": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-050": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-051": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-052": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-053": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-054": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-055": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-056": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-057": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-058": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-059": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-060": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-061": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-062": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-063": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-064": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-065": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-066": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-067": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-068": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-069": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-070": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-071": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-072": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-073": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-074": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-075": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-076": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-077": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-078": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-079": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  },
+  "G-080": {
+   "verdict": "NO_ANSWER",
+   "tool_calls": 0
+  }
+ },
+ "rescue_applied_r2": {
+  "file": "merged/g4t_16k_r2_rescue_applied.scored.json",
+  "g063_verdict": "MISSING_NUMBER",
+  "g063_changed_from": "NO_ANSWER",
+  "rescue_source": "rescues/g4t_16k_r2_rescue_G-063.json",
+  "verdict_counts": {
+   "PASS": 23,
+   "HALLUCINATED": 36,
+   "TRAP_FAILURE": 11,
+   "MISSING_NUMBER": 10
+  },
+  "as_run_verdict_counts": {
+   "PASS": 23,
+   "HALLUCINATED": 36,
+   "TRAP_FAILURE": 11,
+   "MISSING_NUMBER": 9,
+   "NO_ANSWER": 1
+  },
+  "pass_count_unchanged": true
+ },
+ "rescue_applied_r3": {
+  "file": "merged/g4t_16k_r3_rescue_applied.scored.json",
+  "g063_verdict": "MISSING_NUMBER",
+  "g063_changed_from": "NO_ANSWER",
+  "rescue_source": "rescues/g4t_16k_r3_rescue_G-063.json",
+  "verdict_counts": {
+   "PASS": 22,
+   "HALLUCINATED": 34,
+   "TRAP_FAILURE": 11,
+   "MISSING_NUMBER": 13
+  },
+  "as_run_verdict_counts": {
+   "PASS": 22,
+   "HALLUCINATED": 34,
+   "TRAP_FAILURE": 11,
+   "MISSING_NUMBER": 12,
+   "NO_ANSWER": 1
+  },
+  "pass_count_unchanged": true
+ }
+}

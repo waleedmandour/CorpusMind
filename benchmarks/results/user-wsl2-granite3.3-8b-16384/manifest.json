@@ -1,0 +1,108 @@
+{
+ "run_url": "local://Waleed-Desktop/WSL2-Ubuntu24.04-tierB-user-run",
+ "commit": "5a5e43fa0c9e6a903dc06f79579b732a9f666bca",
+ "utc": "2026-11-28T20:29:34+00:00",
+ "runner": {
+  "platform": null,
+  "cpu_count": null,
+  "python": null,
+  "camel_tools": null
+ },
+ "files": [
+  {
+   "path": "evidence/api_show_granite3.3-8b.json",
+   "sha256": "96c08a79de2c3e8a2e07ccbd0bd1bae8aa74f702be15780693a74d1828f114bb",
+   "bytes": 39141
+  },
+  {
+   "path": "evidence/api_tags_granite3.3-8b.json",
+   "sha256": "630f1d1eae1dc691744e5dc043b9de34582364f212715071cb7dddc772951e2f",
+   "bytes": 3564
+  },
+  {
+   "path": "evidence/cm_arm.sh",
+   "sha256": "4636442de8261dbeabd1718bab4724c4127d0ce66a838ae5fe6c99785d2c0f99",
+   "bytes": 52939
+  },
+  {
+   "path": "evidence/env_granite3.3-8b.json",
+   "sha256": "f84096745a44e72aea9539b223d2399f7ec76d194f711e2ca5a03a916fc3a992",
+   "bytes": 665
+  },
+  {
+   "path": "evidence/host_snapshot.txt",
+   "sha256": "83240a8961e0daa890bec311c03f18818a1b0c30dbfa2334f0d75a3544dc1421",
+   "bytes": 4091
+  },
+  {
+   "path": "evidence/notes.txt",
+   "sha256": "05ddd8c61c3c26e5cbf0449dc5c28f19ff5438ea135ce7065e4a03dd762d5ee1",
+   "bytes": 577
+  },
+  {
+   "path": "evidence/ollama_env.json",
+   "sha256": "f84096745a44e72aea9539b223d2399f7ec76d194f711e2ca5a03a916fc3a992",
+   "bytes": 665
+  },
+  {
+   "path": "evidence/ollama_ls_granite3.3-8b.txt",
+   "sha256": "1dfa7dc8d036699ae8920ad168683afaf6b98fec9bc34367e1b36a40ae9a66b3",
+   "bytes": 487
+  },
+  {
+   "path": "evidence/ollama_modelfile_granite3.3-8b.txt",
+   "sha256": "bac6f055d19505739949669df085cca50a17ca81b97aed519d73f0cc24b15e5c",
+   "bytes": 18165
+  },
+  {
+   "path": "evidence/ollama_server_seg1.log",
+   "sha256": "746baa9a63ce8a1635c7b87ff4f45ab98c73bd7480591478a02d4649c1f1815b",
+   "bytes": 39224
+  },
+  {
+   "path": "evidence/ollama_show_granite3.3-8b.txt",
+   "sha256": "f73cf7dd38b47ca8b48b06e7133b5e8ba5ab03ef89f9458df26add8017a3a406",
+   "bytes": 416
+  },
+  {
+   "path": "evidence/pip_freeze.txt",
+   "sha256": "a5afff0aa0269fb3e8ff061fefe46cec0ff779678514816f5bb6e3bbabe2383f",
+   "bytes": 3176
+  },
+  {
+   "path": "evidence/plan_commits.txt",
+   "sha256": "3e3aca4168d071673064418fa47a7bc136ea9162090c4f5ec593edcb969e3981",
+   "bytes": 430
+  },
+  {
+   "path": "evidence/plan_sha256.txt",
+   "sha256": "0e6c3a2baa19a52248483f08dd815b06b3a289eb757a8ae047e6eee48ba9e02f",
+   "bytes": 118
+  },
+  {
+   "path": "evidence/probe0_granite3.3-8b.json",
+   "sha256": "0139ba5845f26895f467e1e970a3606ac6ec3aa72711b3c0ebf1dca8158cf962",
+   "bytes": 975
+  },
+  {
+   "path": "evidence/pull_raw.txt",
+   "sha256": "49037a8a48385c5ee2f3ff0aa603fa81cfc38610adaba8ad479e1c95da08c6dd",
+   "bytes": 359326
+  },
+  {
+   "path": "evidence/repo_state.txt",
+   "sha256": "2169aab374e7614a1848bed38f9a6f3d24634d9c1ceda73a94354dd723c3c350",
+   "bytes": 84
+  },
+  {
+   "path": "evidence/selftest_server.log",
+   "sha256": "ae642d02acbc7c2fbdb4d1d4e00b1c2cb8a6eb04c3e62adb839569a75c2a153c",
+   "bytes": 21490
+  },
+  {
+   "path": "evidence/truncation_gate.txt",
+   "sha256": "fb74505451929fe2c884e8e0a1c0e37e4dfb4248fbdfd4e357cde418d8027299",
+   "bytes": 291
+  }
+ ]
+}
