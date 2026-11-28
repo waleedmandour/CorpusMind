@@ -1,0 +1,56 @@
+{
+ "model": "granite3.3:8b",
+ "load_s": 14.4,
+ "engine": [
+  {
+   "wall_s": 22.7,
+   "tool_calls": 0,
+   "completion_tokens": 85,
+   "reasoning_chars": 0,
+   "finish": "stop"
+  },
+  {
+   "wall_s": 21.0,
+   "tool_calls": 0,
+   "completion_tokens": 98,
+   "reasoning_chars": 0,
+   "finish": "stop"
+  },
+  {
+   "wall_s": 48.5,
+   "tool_calls": 0,
+   "completion_tokens": 223,
+   "reasoning_chars": 0,
+   "finish": "stop"
+  }
+ ],
+ "diag_reasoning_effort_none": [
+  {
+   "wall_s": 20.9,
+   "tool_calls": 0,
+   "completion_tokens": 96,
+   "reasoning_chars": 0,
+   "finish": "stop"
+  },
+  {
+   "wall_s": 30.0,
+   "tool_calls": 0,
+   "completion_tokens": 125,
+   "reasoning_chars": 0,
+   "finish": "stop"
+  },
+  {
+   "wall_s": 21.9,
+   "tool_calls": 0,
+   "completion_tokens": 107,
+   "reasoning_chars": 0,
+   "finish": "stop"
+  }
+ ],
+ "gate": {
+  "tool_call_in_>=2_of_3": false,
+  "median_wall_<=45s": true,
+  "median_completion_tokens_<=300": true,
+  "no_reasoning_text": true
+ }
+}
