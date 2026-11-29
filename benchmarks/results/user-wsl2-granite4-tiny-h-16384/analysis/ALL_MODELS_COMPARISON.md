@@ -158,3 +158,84 @@ the small arms.
 - The per-question verdict matrix (`all_models_verdict_matrix.csv`) carries all
   13 measured vectors plus the three diagnostic slices for reviewer-side
   re-analysis.
+
+## 8. Corpus-linguistics reading (all measured arms)
+
+The bank operationalizes the standard corpus-linguistic toolkit as tool calls:
+concordancing (kwic), collocation (association measures), keyness, dispersion
+and range, n-grams, CQL queries, POS/grammar patterns, sentiment lookup,
+register, diversity indices, corpus descriptive statistics, Arabic-specific
+tools, plus no-tool and zero-match traps. Read against that instrument:
+
+1. **The evidentiality gap, not fluency, is the failure mode.** At 16384 the
+   modal failure class is HALLUCINATED on four of five measured arms
+   (qwen 33.3, granite4 32.3, CI 3b 31, CI 1.5b 30 of 80 per run; llama
+   splits 24.3 H / 23.0 MN). The models emit invented statistics in the
+   correct *reporting register* — integers, rates, decimals, the discourse
+   format of a results section — without the citation chain. They have
+   internalized the genre conventions of corpus reporting but not its
+   evidential discipline: fluency outruns fidelity.
+2. **Task-family difficulty is an instrument finding.** Closed-lookup families
+   survive everywhere (sentiment 0.60–1.00, pos_grammar 0.00–0.89), while the
+   compose-and-derive families fail everywhere (cql ≤ 0.28, diversity ≤ 0.14,
+   arabic_tools ≤ 0.33). The more a task requires *formulating* a query or
+   *deriving* a statistic rather than *reading one off* a tool result, the
+   more the LM layer collapses — across families and sizes. For CorpusMind
+   this locates the safe division of labour: the model interprets tool
+   outputs; the engine formulates queries and computes statistics.
+3. **Abstention vs fabrication is a model property, not a size property.**
+   llama shifts failure mass to MISSING_NUMBER (visible, recoverable); qwen
+   and granite4 fabricate; the 1.5b arm at 16384 fabricates at nearly
+   qwen-level share (30/80) at a quarter of the parameters. MISSING_NUMBER is
+   an uninformative query; HALLUCINATED is a false statistic that silently
+   corrupts a linguistic interpretation — the second is strictly worse for a
+   citable workflow.
+4. **Context visibility dominates model choice.** The only statistically
+   significant contrast in the campaign is the pre-registered 3b 4k→16384
+   sign test (17 gains / 3 losses, raw p = 0.0026, Holm m = 8 = 0.0206):
+   pass 5.0% → 22.5% and per-attempt accuracy 10.0% → 30.5% when tool
+   schemas become fully visible; the 4k rows also invert the 1.5b/3b
+   ordering. What binds grounding is whether the model can see its tool
+   schemas and returned frequency tables — an interface property the product
+   controls (`num_ctx`), not a parametric property of the model.
+5. **Category fingerprints are model-specific affordances.** dispersion
+   (qwen 0.57 / llama 0.76 vs granite4 0.10, CI arms 0.14), kwic (qwen-only,
+   0.52), discourse (llama 0.67), register / collocation / corpus_stats
+   (granite4 0.40 / 0.44 / 0.47). No arm is uniformly strong: "which
+   linguistic tasks can this assistant interpret reliably" is a
+   family-specific question, and per-family reliability is the honest way to
+   present assistant capabilities to linguists.
+6. **Two of six families cannot operate the instrument at all.** gemma4:e4b
+   (thinking text on the frozen tool-round path) and granite3.3:8b (zero
+   tool calls in 3/3 probe requests) terminate at the gates: the bank's
+   floor task is participating in the tool protocol itself. Gate outcomes
+   are interface-competence results, disclosed as protocol outcomes and kept
+   out of every capability ranking.
+7. **The cloud reference row is an infrastructure block, not a capability
+   one.** gemini-3.8-flash's five banked slices score 3–4 PASS (G-002, G-040,
+   G-073, plus the caveat-flagged G-001) including a correct no-tool trap
+   decline (G-073) — consistent with a stronger hosted model — but the
+   20-requests/day free tier cannot carry the ~206 upstream calls the bank
+   needs. The local-first, free-resource design constraint of CorpusMind is
+   exactly why the local arms remain the paper's evidence.
+
+**Implication for CorpusMind's two LM roles.** (a) *Interpreting statistical
+results*: the benchmark measures a harder task than the product role (agentic
+retrieval + reporting vs interpreting a table already in context), and the
+context-visibility effect suggests the product role is the *more* favourable
+setting — but the arms that fabricate during retrieval embellish during
+interpretation too, so the quote-guard discipline (numbers constrained to the
+tool payload, raw table displayed beside the interpretation) is what makes
+role (a) citable. (b) *Framework-grounded qualitative analysis*: no row here
+measures framework adherence; the fabrication profile does not transfer
+directly, because the risk shifts from invented numbers to construct
+misattribution and fabricated "corpus evidence" inside qualitative write-ups.
+A separately pre-specified qualitative-framework probe is the honest next
+measurement before trusting any arm in role (b). On the present evidence the
+practical ordering for the product is: granite4:tiny-h for fast interactive
+interpretation (best point estimate, ~3× faster, least repetition-stable, κ
+0.63–0.72), llama3.1:8b where a missing statistic is preferable to a false
+one, qwen2.5:7b only under strict numeric-citation enforcement, the small
+qwens for classroom demonstration at num_ctx ≥ 16384 only, gemma4:e4b and
+granite3.3:8b re-testable only after an engine tool-path fix (new
+pre-specified arms), and hosted models as a non-local reference.
