@@ -21,8 +21,14 @@ same morning with its evidence pack and no measurement — see
   (`RESULTS_SUMMARY.md`, `metrics.json`, `per_question.csv`,
   `g4t_majority_vector.json`, `stats_confirmatory_mcnemar.json`,
   `stats_descriptive_ci_contrasts.json`, `scorer_diff.json`,
-  `FIGURE_CAPTIONS.md`, `figures/fig1..fig7` PNG+PDF). Every number is
-  script-recomputed from the committed artifacts; the repo scorer re-run in the
+  `FIGURE_CAPTIONS.md`, `figures/fig1..fig7` PNG+PDF), plus the 2026-11-29
+  cross-model comparison layer (`CROSS_MODEL_COMPARISON.md`,
+  `FIGURE_CAPTIONS_CROSS_MODEL.md`, `cross_model_summary_table.csv`,
+  `cross_model_majority_vectors.csv`, `cross_model_category_means.csv`,
+  `figures/fig8..fig12` PNG+PDF) comparing this arm against the committed
+  `qwen2.5:7b` and `llama3.1:8b` bundles. Every number is
+  script-recomputed from the committed artifacts with assertion
+  cross-checks against the committed analysis; the repo scorer re-run in the
   analysis environment reproduces all 240 committed verdicts exactly.
 - `evidence/` — gates 1–5 record (`notes.txt`), `/api/show` + `ollama show/ls`
   + modelfile + pull record (digest `566b725534ea` == published tag hash),
@@ -47,6 +53,7 @@ same morning with its evidence pack and no measurement — see
   cells disclosed in `analysis/stats_descriptive_ci_contrasts.json`.
 - Confirmatory exact McNemar vs the pinned qwen2.5:7b majority vector:
   b = 14, c = 10, raw p = 0.541 — no detectable difference at n = 80 (never
-  evidence of equivalence; plan §4).
+  evidence of equivalence; plan §4). Cross-model reading, figures fig8–fig12
+  and the reviewer tables: `analysis/CROSS_MODEL_COMPARISON.md`.
 - Turn-1 prompt ≈ 5,333 tokens (granite-4.0-h-tiny tokenizer) vs the ~5,221
   qwen precedent; truncation gate 0 matches on both patterns in every rep.

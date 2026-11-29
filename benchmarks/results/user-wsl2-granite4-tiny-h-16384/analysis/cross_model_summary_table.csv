@@ -1,0 +1,17 @@
+metric,qwen2.5:7b,llama3.1:8b,granite4:tiny-h
+PASS r1/r2/r3 (of 80),21/21/23,18/21/19,28/23/22
+majority PASS (of 80),20 (25.0%),19 (23.75%),24 (30.0%)
+majority Wilson 95% CI,"[0.168, 0.355]","[0.158, 0.341]","[0.211, 0.408]"
+HALLUCINATED r1/r2/r3,34/35/31,23/26/24,27/36/34
+HALLUCINATED mean share,41.7%,30.4%,40.4%
+MISSING_NUMBER r1/r2/r3,13/11/11,25/22/22,14/9/12
+TRAP_FAILURE r1/r2/r3,10/10/11,13/11/14,11/11/11
+NO_ANSWER total (240 attempts),9,2,2
+answers with >=1 tool call (per rep),79/79/79,78/79/78,79/78/78
+grounded-flag answers (per rep),77/76/75,78/79/78,79/78/78
+median wall s (r1/r2/r3),174.8/171.8/172.1,199.0/191.3/201.8,57.2/56.8/54.6
+within-arm kappa binary (r1-r2/r1-r3/r2-r3),0.81/0.75/0.62,0.83/0.75/0.80,0.63/0.65/0.72
+majority-vector agreement with granite4,56/80 identical (kappa 0.25),53/80 identical (kappa 0.146),-
+discordants vs granite4 (majority),c = 10 qwen-only,c = 11 llama-only,-
+H-H rule vs granite4 (plan §1),comparator: min 31,comparator: min 23,max 36 -> NOT MET vs both
+exact McNemar vs pinned qwen vector,vector of record (f36a02ec…),descriptive only (not pre-registered),"b = 14, c = 10, p = 0.5413, Holm m=7 adj 1.00"
