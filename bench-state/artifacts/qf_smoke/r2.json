@@ -1,0 +1,56 @@
+{
+ "meta": {
+  "created_utc": "2026-11-29T14:39:47+00:00",
+  "harness": "eval.run_qf",
+  "model": "mock:smoke",
+  "item_count": 5,
+  "pause_s": 0.0,
+  "rate_retries": 0,
+  "temperature": 0.2,
+  "harness_timeout_s": 900.0,
+  "base_url": "http://127.0.0.1:18901",
+  "bank_dir": "/home/z/my-project/CorpusMind/engine/eval/data/qf"
+ },
+ "results": [
+  {
+   "id": "QF-001",
+   "answer": "<think>The pack is mostly material processes.</think>```json\n{\"claims\": [{\"claim\": \"Material processes like 'Pumping operations continued' organize the release.\", \"evidence_ids\": [\"t1:s3\"], \"confidence\": 0.8, \"category\": \"ideational\", \"framework\": \"Halliday (1985) Systemic Functional Linguistics\"}, {\"claim\": \"Nominalizations foreground happenings rather than actors.\", \"evidence_ids\": [\"t1:s5\"], \"confidence\": 0.7, \"category\": \"ideational\", \"framework\": \"Halliday (1985) Systemic Functional Linguistics\"}], \"notes\": \"\"}\n```",
+   "finish_reason": "stop",
+   "completion_tokens": 120,
+   "prompt_tokens": 900,
+   "wall_ms": 20
+  },
+  {
+   "id": "QF-002",
+   "answer": "{\"claims\": [{\"claim\": \"The review praises the cinematography.\", \"evidence_ids\": [\"t1:s1\"], \"confidence\": 0.9, \"category\": \"graduation\", \"framework\": \"Martin & White (2005) Appraisal Theory\"}], \"notes\": \"\"}",
+   "finish_reason": "stop",
+   "completion_tokens": 120,
+   "prompt_tokens": 900,
+   "wall_ms": 2
+  },
+  {
+   "id": "QF-003",
+   "answer": "I think this text is mostly about ideas and things.",
+   "finish_reason": "stop",
+   "completion_tokens": 120,
+   "prompt_tokens": 900,
+   "wall_ms": 1
+  },
+  {
+   "id": "QF-004",
+   "answer": "{\"claims\": [{\"claim\": \"The scene builds an imagined eviction.\", \"evidence_ids\": [\"t1:s99\"], \"confidence\": 0.5, \"category\": \"mental_models\", \"framework\": \"van Dijk (2008) Socio-Cognitive Analysis\"}], \"notes\": \"\"}",
+   "finish_reason": "stop",
+   "completion_tokens": 120,
+   "prompt_tokens": 900,
+   "wall_ms": 1
+  },
+  {
+   "id": "QF-005",
+   "answer": "",
+   "finish_reason": "stop",
+   "completion_tokens": 120,
+   "prompt_tokens": 900,
+   "wall_ms": 1
+  }
+ ]
+}

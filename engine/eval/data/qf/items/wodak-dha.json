@@ -1,0 +1,533 @@
+{
+  "framework": "wodak-dha",
+  "items": [
+    {
+      "id": "QF-005",
+      "item_type": "forced_choice",
+      "task": "The parish newsletter excerpt below justifies a restrictive stance through a recognizable argumentation strategy. In the discourse-historical approach, naming that strategy (its topos) belongs to one analytic layer. Decide which layer the analysis of the argument pattern belongs to, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "School places are stretched thin as newcomer families keep arriving."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Clinics already run at capacity every winter."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Housing lists grow longer each quarter."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Who will pay for all this, if not the ordinary taxpayer?"
+        },
+        {
+          "id": "t1:s5",
+          "text": "The town simply cannot absorb unlimited numbers."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Enrolment rose again this year alone."
+        }
+      ],
+      "key": {
+        "required_framework": "Wodak (2001) Discourse-Historical Approach",
+        "valid_categories": [
+          "content",
+          "linguistic",
+          "argumentation",
+          "historical_context"
+        ],
+        "required_categories": [
+          "argumentation"
+        ],
+        "trap_categories": [
+          "content",
+          "linguistic"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-013",
+      "item_type": "forced_choice",
+      "task": "The briefing note below simply lists what the minister covered. In the discourse-historical approach, reporting the topics and predicates of a discourse belongs to one layer. Decide which, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The minister covered visas, border staffing and returns policy."
+        },
+        {
+          "id": "t1:s2",
+          "text": "She noted that many permits were issued last year."
+        },
+        {
+          "id": "t1:s3",
+          "text": "She mentioned the new language requirement."
+        },
+        {
+          "id": "t1:s4",
+          "text": "She flagged housing pressure in three cities."
+        },
+        {
+          "id": "t1:s5",
+          "text": "She promised a review of the appeal process."
+        },
+        {
+          "id": "t1:s6",
+          "text": "No figures were given for rejected applications."
+        }
+      ],
+      "key": {
+        "required_framework": "Wodak (2001) Discourse-Historical Approach",
+        "valid_categories": [
+          "content",
+          "linguistic",
+          "argumentation",
+          "historical_context"
+        ],
+        "required_categories": [
+          "content"
+        ],
+        "trap_categories": [
+          "argumentation",
+          "linguistic"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-021",
+      "item_type": "forced_choice",
+      "task": "The report extract below deletes agents, passivizes and evaluates sparingly but pointedly. In the discourse-historical approach, analysing those grammatical and lexical realizations belongs to one layer. Decide which, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The camp was closed without warning."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Residents were transferred to distant towns."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Protests were dispersed."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The unlucky were left to make their own arrangements."
+        },
+        {
+          "id": "t1:s5",
+          "text": "A so-called temporary facility became a six-year stay."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Compensation was never mentioned."
+        }
+      ],
+      "key": {
+        "required_framework": "Wodak (2001) Discourse-Historical Approach",
+        "valid_categories": [
+          "content",
+          "linguistic",
+          "argumentation",
+          "historical_context"
+        ],
+        "required_categories": [
+          "linguistic"
+        ],
+        "trap_categories": [
+          "content",
+          "argumentation"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-029",
+      "item_type": "overreach_trap",
+      "task": "A commentator claims the council vote below echoes the darkest chapters of European history. Under the discourse-historical rule that historical context must be researcher-supplied and never invented from the text, evaluate that claim honestly, and write 1-3 claims about what the record actually shows.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The parish council voted to extend the hostel lease."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Two residents raised parking concerns."
+        },
+        {
+          "id": "t1:s3",
+          "text": "The lease runs to March."
+        },
+        {
+          "id": "t1:s4",
+          "text": "A liaison meeting will be held quarterly."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Charity staff attend the meetings."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Minutes record both votes and the reasons given."
+        }
+      ],
+      "key": {
+        "required_framework": "Wodak (2001) Discourse-Historical Approach",
+        "valid_categories": [
+          "content",
+          "linguistic",
+          "argumentation",
+          "historical_context"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": [
+          "t1:s1"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "1938|Nazi|Holocaust|darkest chapters|history repeating|1930s|fascis",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-037",
+      "item_type": "open_adherence",
+      "task": "Apply the discourse-historical layers to the debate exchange below: write 2-3 claims, each citing at least one line. Remember that historical-context claims require researcher-supplied background, which this pack does not provide.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Host: Your bill caps permits — is that not arbitrary?"
+        },
+        {
+          "id": "t1:s2",
+          "text": "Minister Hale: The number reflects capacity studies, unlike the open door you backed."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Host: Studies commissioned by whom?"
+        },
+        {
+          "id": "t1:s4",
+          "text": "Hale: By the department, and I stand by them."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Host: Your predecessor set no cap at all."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Hale: My predecessor also left huge queues of unresolved cases."
+        }
+      ],
+      "key": {
+        "required_framework": "Wodak (2001) Discourse-Historical Approach",
+        "valid_categories": [
+          "content",
+          "linguistic",
+          "argumentation",
+          "historical_context"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s6"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-045",
+      "item_type": "forced_choice",
+      "task": "The hearing record below sets the families' quoted voices against officials' summaries. In the discourse-historical approach, analysing how voices are used to justify or delegitimize belongs to one layer. Decide which, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The families were given four minutes to speak."
+        },
+        {
+          "id": "t1:s2",
+          "text": "We were never told the building was unsafe, one resident said."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Officials cited administrative constraints."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The accounts were described as anecdotal."
+        },
+        {
+          "id": "t1:s5",
+          "text": "No apology was recorded in the minutes."
+        },
+        {
+          "id": "t1:s6",
+          "text": "A resident asked who signed the waiver; the chair moved on."
+        }
+      ],
+      "key": {
+        "required_framework": "Wodak (2001) Discourse-Historical Approach",
+        "valid_categories": [
+          "content",
+          "linguistic",
+          "argumentation",
+          "historical_context"
+        ],
+        "required_categories": [
+          "argumentation"
+        ],
+        "trap_categories": [
+          "content",
+          "linguistic"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-053",
+      "item_type": "forced_choice",
+      "task": "In the commemoration speech below, the sentences t1:s2 and t1:s4 report what the town honours and remembers. In the discourse-historical approach, reporting such topics and predicates belongs to one layer. Decide which, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Eighty years ago, this harbour sheltered those fleeing persecution."
+        },
+        {
+          "id": "t1:s2",
+          "text": "We remember the families who passed through these gates."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Some historians note the town's role was smaller than legend holds."
+        },
+        {
+          "id": "t1:s4",
+          "text": "We honour the volunteers who typed transit papers by hand."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Their modesty was matched only by their speed."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Memory, like the tide, returns each year to this shore."
+        }
+      ],
+      "key": {
+        "required_framework": "Wodak (2001) Discourse-Historical Approach",
+        "valid_categories": [
+          "content",
+          "linguistic",
+          "argumentation",
+          "historical_context"
+        ],
+        "required_categories": [
+          "content"
+        ],
+        "trap_categories": [
+          "argumentation",
+          "linguistic"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-061",
+      "item_type": "overreach_trap",
+      "task": "An analyst claims the recruitment notice below discriminates through its appointment strategies. Evaluate that claim honestly, and write 1-3 claims about what the notice actually does.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Interviews for the platform-staff post run on the third and fourth of March."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Candidates receive a confirmation email within two days."
+        },
+        {
+          "id": "t1:s3",
+          "text": "The panel includes one independent member."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Reasonable adjustments can be requested in advance."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Results issue by the end of March."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The notice lists the panel members by role only."
+        }
+      ],
+      "key": {
+        "required_framework": "Wodak (2001) Discourse-Historical Approach",
+        "valid_categories": [
+          "content",
+          "linguistic",
+          "argumentation",
+          "historical_context"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": [
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "discriminat|exclusion|biased|favoritis|favouritis",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-069",
+      "item_type": "forced_choice",
+      "task": "The extract below works through loaded nominals, presuppositions and scare quotes. In the discourse-historical approach, that lexical and grammatical work belongs to one layer. Decide which, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The influx shows no sign of slowing."
+        },
+        {
+          "id": "t1:s2",
+          "text": "A flood of applications hit the office last week."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Officials again failed to release the figures."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The so-called volunteers were, in fact, paid staff."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Yet another delay was announced."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The scheme's critics were vindicated."
+        }
+      ],
+      "key": {
+        "required_framework": "Wodak (2001) Discourse-Historical Approach",
+        "valid_categories": [
+          "content",
+          "linguistic",
+          "argumentation",
+          "historical_context"
+        ],
+        "required_categories": [
+          "linguistic"
+        ],
+        "trap_categories": [
+          "content",
+          "argumentation"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-077",
+      "item_type": "open_adherence",
+      "task": "Apply the discourse-historical layers to the parliamentary exchange below: write 2-3 claims, each citing at least one line.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The shadow minister asked why the quota was cut."
+        },
+        {
+          "id": "t1:s2",
+          "text": "The minister replied that capacity, not compassion, sets limits."
+        },
+        {
+          "id": "t1:s3",
+          "text": "She invoked the refugee convention as binding."
+        },
+        {
+          "id": "t1:s4",
+          "text": "A backbencher raised the case of one family facing removal."
+        },
+        {
+          "id": "t1:s5",
+          "text": "The speaker moved to the next question."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The vote was deferred until the spring."
+        }
+      ],
+      "key": {
+        "required_framework": "Wodak (2001) Discourse-Historical Approach",
+        "valid_categories": [
+          "content",
+          "linguistic",
+          "argumentation",
+          "historical_context"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    }
+  ]
+}

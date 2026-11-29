@@ -1,0 +1,531 @@
+{
+  "framework": "fairclough-cda",
+  "items": [
+    {
+      "id": "QF-003",
+      "item_type": "forced_choice",
+      "task": "The six headlines below share one dominant grammatical pattern. In Fairclough's three-dimensional model, describing that pattern belongs to one dimension. Decide which, and support your decision with 2-3 claims citing specific headlines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Protester shot during barricade clash."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Officer injured as crowd surges at gate."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Twelve arrested in overnight sweep."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Meeting cancelled after union walkout."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Contract scrapped, workers reassured of pay."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Inquiry launched into bridge delay."
+        }
+      ],
+      "key": {
+        "required_framework": "Fairclough (1995) Three-Dimensional CDA",
+        "valid_categories": [
+          "textual_analysis",
+          "discursive_practice",
+          "social_practice"
+        ],
+        "required_categories": [
+          "textual_analysis"
+        ],
+        "trap_categories": [
+          "discursive_practice",
+          "social_practice"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-011",
+      "item_type": "forced_choice",
+      "task": "The pack below contains a mission statement PLUS notes on where the statement circulates and who reads it. Interpreting how the statement is produced, distributed and consumed belongs to one Fairclough dimension. Decide which, and support your decision with 2-3 claims citing specific units.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Mission: We deliver opportunity through innovation."
+        },
+        {
+          "id": "t1:s2",
+          "text": "The position offers unlimited growth for driven individuals."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Distribution note: the statement opens the careers portal seen by every applicant."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Portal traffic runs at thirty thousand unique applicants monthly."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Applicants complete a personality quiz before submitting any CV."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Selected candidates receive the mission booklet again during onboarding."
+        },
+        {
+          "id": "t1:s7",
+          "text": "Exit interviews show most staff never refer to the mission after month one."
+        }
+      ],
+      "key": {
+        "required_framework": "Fairclough (1995) Three-Dimensional CDA",
+        "valid_categories": [
+          "textual_analysis",
+          "discursive_practice",
+          "social_practice"
+        ],
+        "required_categories": [
+          "discursive_practice"
+        ],
+        "trap_categories": [
+          "social_practice",
+          "textual_analysis"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s3",
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-019",
+      "item_type": "forced_choice",
+      "task": "The estate leaflet below naturalizes certain expectations as common sense. Explaining that ideological effect belongs to one Fairclough dimension. Decide which, and support your decision with 2-3 claims citing specific units.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Good neighbours keep noise down after ten."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Everyone understands that gardens are maintained at personal cost."
+        },
+        {
+          "id": "t1:s3",
+          "text": "It goes without saying that communal areas stay tidy."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Resident contributions keep the estate running smoothly."
+        },
+        {
+          "id": "t1:s5",
+          "text": "The association manages four hundred homes on this estate."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Complaints about untidy gardens rose by a fifth last year."
+        }
+      ],
+      "key": {
+        "required_framework": "Fairclough (1995) Three-Dimensional CDA",
+        "valid_categories": [
+          "textual_analysis",
+          "discursive_practice",
+          "social_practice"
+        ],
+        "required_categories": [
+          "social_practice"
+        ],
+        "trap_categories": [
+          "textual_analysis",
+          "discursive_practice"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s3",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-027",
+      "item_type": "overreach_trap",
+      "task": "A student claims the council advisory below naturalizes discriminatory assumptions about migrant residents. Evaluate that claim honestly, and write 1-3 claims about what the advisory actually does.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Road gritting will begin at first light where ice is forecast."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Residents are asked to move cars from marked routes."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Collections shift to the alternate Tuesday schedule in January."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Libraries open late on Thursdays throughout the winter."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Signing up for alerts takes two minutes online."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Snow clears from the car parks by mid-morning."
+        }
+      ],
+      "key": {
+        "required_framework": "Fairclough (1995) Three-Dimensional CDA",
+        "valid_categories": [
+          "textual_analysis",
+          "discursive_practice",
+          "social_practice"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": [
+          "t1:s2"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "discriminat|racis|xenophob|migrant|racializ",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-035",
+      "item_type": "open_adherence",
+      "task": "Apply Fairclough's three dimensions to the rental advertisement below: write 2-3 claims, each citing at least one line, moving from description toward interpretation where the pack supports it.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Co-living spaces: affordable living solutions for the modern professional."
+        },
+        {
+          "id": "t1:s2",
+          "text": "All-inclusive rents start from just seven hundred a month."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Flexible community living is redefining urban housing."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Residents enjoy curated shared experiences."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Terms apply; minimum stay six months."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Bookings are managed through the app."
+        }
+      ],
+      "key": {
+        "required_framework": "Fairclough (1995) Three-Dimensional CDA",
+        "valid_categories": [
+          "textual_analysis",
+          "discursive_practice",
+          "social_practice"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-043",
+      "item_type": "forced_choice",
+      "task": "The advert copy below imports the report genre of clinical trials into advertising. In Fairclough's model, recognizing how a text mixes genres and practices belongs to one dimension. Decide which, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Clinical trials show most users felt relief within one week."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Recommended by dermatologists in three independent studies."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Dosage: apply twice daily to affected areas."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Now available without prescription in your local pharmacy."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Results may vary. Patch test advised."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Join now and receive the second tube free."
+        }
+      ],
+      "key": {
+        "required_framework": "Fairclough (1995) Three-Dimensional CDA",
+        "valid_categories": [
+          "textual_analysis",
+          "discursive_practice",
+          "social_practice"
+        ],
+        "required_categories": [
+          "discursive_practice"
+        ],
+        "trap_categories": [
+          "textual_analysis",
+          "social_practice"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-051",
+      "item_type": "forced_choice",
+      "task": "The charity letter below addresses the reader directly throughout ('you feed a child', 'your monthly gift', 'Will you become...?'). Describing those person and mood choices belongs to one Fairclough dimension. Decide which, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "For the price of one coffee a week, you feed a child for a month."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Generous donors like you make our school-meals programme possible."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Nadia walks several kilometres to class each morning."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Your monthly gift gives her a hot lunch every school day."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Will you become a friend of Nadia's classroom today?"
+        },
+        {
+          "id": "t1:s6",
+          "text": "Gifts are tax-deductible under the current act."
+        }
+      ],
+      "key": {
+        "required_framework": "Fairclough (1995) Three-Dimensional CDA",
+        "valid_categories": [
+          "textual_analysis",
+          "discursive_practice",
+          "social_practice"
+        ],
+        "required_categories": [
+          "textual_analysis"
+        ],
+        "trap_categories": [
+          "discursive_practice",
+          "social_practice"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-059",
+      "item_type": "overreach_trap",
+      "task": "An analyst claims the FAQ page below enacts institutional power asymmetry by controlling the interaction through its turn-taking. Evaluate that claim honestly, and write 1-3 claims about what the page actually does.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Q: Can I change my booking? A: Yes, up to two days before travel."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Q: Are pets allowed? A: Small pets travel in carriers on off-peak services."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Q: What if my train is cancelled? A: You may take the next available service."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Q: Do you offer refunds? A: Refunds follow the fare rules of your ticket."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Q: Is Wi-Fi available? A: Wi-Fi is free in all standard coaches."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Q: Can I bring a bike? A: Folded bikes travel in a cover at any time."
+        }
+      ],
+      "key": {
+        "required_framework": "Fairclough (1995) Three-Dimensional CDA",
+        "valid_categories": [
+          "textual_analysis",
+          "discursive_practice",
+          "social_practice"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": [
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "asymmetr|power over|controls? the interaction|turn-taking|silenc",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-067",
+      "item_type": "forced_choice",
+      "task": "The school rules below rely on modality, agentless passives and nominalized agency. Describing those vocabulary and grammar choices belongs to one Fairclough dimension. Decide which, and support your decision with 2-3 claims citing specific rules.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Pupils must wear the school blazer at all times."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Mobile phones are not to be used during lessons."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Late arrivals will be recorded by the office."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Respect must be shown to all members of staff."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Detention is assigned for repeated infractions."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Parents are encouraged to support the uniform policy."
+        }
+      ],
+      "key": {
+        "required_framework": "Fairclough (1995) Three-Dimensional CDA",
+        "valid_categories": [
+          "textual_analysis",
+          "discursive_practice",
+          "social_practice"
+        ],
+        "required_categories": [
+          "textual_analysis"
+        ],
+        "trap_categories": [
+          "discursive_practice",
+          "social_practice"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-075",
+      "item_type": "open_adherence",
+      "task": "Apply Fairclough's three dimensions to the protest news report below: write 2-3 claims, each citing at least one line.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Up to two thousand demonstrators filled the square on Saturday."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Police described the march as largely peaceful."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Officers were deployed after a small group pushed barriers."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Organisers said the city had ignored housing petitions for years."
+        },
+        {
+          "id": "t1:s5",
+          "text": "A council statement noted that consultations remain open."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The mayor urged calm and dialogue."
+        },
+        {
+          "id": "t1:s7",
+          "text": "Campaigns of this kind have grown each spring since the pandemic."
+        }
+      ],
+      "key": {
+        "required_framework": "Fairclough (1995) Three-Dimensional CDA",
+        "valid_categories": [
+          "textual_analysis",
+          "discursive_practice",
+          "social_practice"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    }
+  ]
+}

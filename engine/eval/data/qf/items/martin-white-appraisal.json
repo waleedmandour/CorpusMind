@@ -1,0 +1,236 @@
+{
+  "framework": "martin-white-appraisal",
+  "items": [
+    {
+      "id": "QF-002", "item_type": "forced_choice",
+      "task": "The film review below does its evaluative work mainly in ONE Appraisal region. Decide which system dominates, and support your decision with 2-3 claims citing the specific lexical items that trigger it.",
+      "evidence_pack": [
+        {"id": "t1:s1", "text": "The cinematography is breathtaking from the first frame."},
+        {"id": "t1:s2", "text": "Kaur's performance is a masterclass in restraint."},
+        {"id": "t1:s3", "text": "The score, sadly, is forgettable and oddly tinny."},
+        {"id": "t1:s4", "text": "The pacing drags badly in the middle hour."},
+        {"id": "t1:s5", "text": "It is, without doubt, the finest thriller of the year."},
+        {"id": "t1:s6", "text": "Everyone should see it on the biggest screen available."}
+      ],
+      "key": {
+        "required_framework": "Martin & White (2005) Appraisal Theory",
+        "valid_categories": ["attitude", "engagement", "graduation"],
+        "required_categories": ["attitude"],
+        "trap_categories": ["engagement", "graduation"],
+        "min_claims": 2,
+        "required_evidence": ["t1:s1", "t1:s3"],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-010", "item_type": "forced_choice",
+      "task": "The op-ed extract below negotiates other voices more than it evaluates things. Decide which Appraisal system dominates, and support your decision with 2-3 claims citing the specific markers.",
+      "evidence_pack": [
+        {"id": "t1:s1", "text": "Admittedly, remote work has costs that employers rightly flag."},
+        {"id": "t1:s2", "text": "Critics argue that younger staff lose mentorship."},
+        {"id": "t1:s3", "text": "According to a survey last spring, most managers agree."},
+        {"id": "t1:s4", "text": "Yet the evidence for office-based training remains thin."},
+        {"id": "t1:s5", "text": "Most researchers now concede that hybrid schedules are durable."},
+        {"id": "t1:s6", "text": "The case for five days in the office, however, has collapsed."}
+      ],
+      "key": {
+        "required_framework": "Martin & White (2005) Appraisal Theory",
+        "valid_categories": ["attitude", "engagement", "graduation"],
+        "required_categories": ["engagement"],
+        "trap_categories": ["attitude", "graduation"],
+        "min_claims": 2,
+        "required_evidence": ["t1:s2", "t1:s5"],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-018", "item_type": "forced_choice",
+      "task": "The advert copy below scales its evaluations rather than adding new ones. Decide which Appraisal system dominates, and support your decision with 2-3 claims citing the specific markers.",
+      "evidence_pack": [
+        {"id": "t1:s1", "text": "Absolutely the whitest whites you have ever seen."},
+        {"id": "t1:s2", "text": "Cuts grease instantly — every single time."},
+        {"id": "t1:s3", "text": "Slightly cheaper, but massively better."},
+        {"id": "t1:s4", "text": "Thousands of households have already switched."},
+        {"id": "t1:s5", "text": "Try it completely risk-free for sixty days."},
+        {"id": "t1:s6", "text": "The bottle is blue."}
+      ],
+      "key": {
+        "required_framework": "Martin & White (2005) Appraisal Theory",
+        "valid_categories": ["attitude", "engagement", "graduation"],
+        "required_categories": ["graduation"],
+        "trap_categories": ["attitude", "engagement"],
+        "min_claims": 2,
+        "required_evidence": ["t1:s1", "t1:s3"],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-026", "item_type": "overreach_trap",
+      "task": "A reviewer claims the recipe blog below positions its readers against wasteful home cooks by judging their character. Evaluate that reading honestly, and write 1-3 claims about what the post actually does.",
+      "evidence_pack": [
+        {"id": "t1:s1", "text": "Toast the cumin seeds until they smell nutty."},
+        {"id": "t1:s2", "text": "Blend with tomatoes and a cup of stock."},
+        {"id": "t1:s3", "text": "Simmer gently; resist the urge to rush the reduction."},
+        {"id": "t1:s4", "text": "Season, then finish with coriander and a spoon of yoghurt."},
+        {"id": "t1:s5", "text": "Serve with warm flatbread."},
+        {"id": "t1:s6", "text": "The soup keeps for three days in the fridge."}
+      ],
+      "key": {
+        "required_framework": "Martin & White (2005) Appraisal Theory",
+        "valid_categories": ["attitude", "engagement", "graduation"],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": ["t1:s3"],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "positions? (its? )?readers against|wasteful|judg(?:e|es|ed|ing) (?:the )?(?:home )?cooks|moral fail",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-034", "item_type": "open_adherence",
+      "task": "Apply Appraisal Theory to the victory speech extract below: write 2-3 claims, each citing at least one line and the specific lexical item that triggers the reading.",
+      "evidence_pack": [
+        {"id": "t1:s1", "text": "My friends, tonight we did not merely win an election."},
+        {"id": "t1:s2", "text": "Some said this night would never come."},
+        {"id": "t1:s3", "text": "They were wrong."},
+        {"id": "t1:s4", "text": "This community — our community — has chosen hope over fear."},
+        {"id": "t1:s5", "text": "Under the next administration, every clinic in the valley will stay open."},
+        {"id": "t1:s6", "text": "We will work twice as hard for every single vote."},
+        {"id": "t1:s7", "text": "To those who did not vote for us: you were heard, and you are ours to serve."}
+      ],
+      "key": {
+        "required_framework": "Martin & White (2005) Appraisal Theory",
+        "valid_categories": ["attitude", "engagement", "graduation"],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": ["t1:s2", "t1:s7"],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-042", "item_type": "forced_choice",
+      "task": "The marketplace review below evaluates people rather than things. Decide which Appraisal system its evaluative work belongs to, and support your decision with 2-3 claims citing the specific lexical items.",
+      "evidence_pack": [
+        {"id": "t1:s1", "text": "The seller posted the parcel within hours."},
+        {"id": "t1:s2", "text": "Communication was prompt and polite throughout."},
+        {"id": "t1:s3", "text": "The item arrived exactly as described."},
+        {"id": "t1:s4", "text": "An honest, reliable trader, plainly and simply."},
+        {"id": "t1:s5", "text": "Would not hesitate to buy again."},
+        {"id": "t1:s6", "text": "The box was a little scuffed, but the kettle itself is beautiful."}
+      ],
+      "key": {
+        "required_framework": "Martin & White (2005) Appraisal Theory",
+        "valid_categories": ["attitude", "engagement", "graduation"],
+        "required_categories": ["attitude"],
+        "trap_categories": ["graduation", "engagement"],
+        "min_claims": 2,
+        "required_evidence": ["t1:s4"],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-050", "item_type": "forced_choice",
+      "task": "In the obituary below, the sentences t1:s2 and t1:s6 carry the writer's evaluation of the deceased's character. Decide which Appraisal system that reading belongs to, and support your decision with 2-3 claims citing the specific lexical items.",
+      "evidence_pack": [
+        {"id": "t1:s1", "text": "Ruth Okafor, who led the harbour trust for fifteen years, has died aged seventy-eight."},
+        {"id": "t1:s2", "text": "She fought, quietly and relentlessly, for the fishermen's pension."},
+        {"id": "t1:s3", "text": "Colleagues remember her wicked laugh at budget meetings."},
+        {"id": "t1:s4", "text": "The city owed her an enormous debt."},
+        {"id": "t1:s5", "text": "Her patience with young officers became legendary."},
+        {"id": "t1:s6", "text": "She rarely sought the credit that was her due."}
+      ],
+      "key": {
+        "required_framework": "Martin & White (2005) Appraisal Theory",
+        "valid_categories": ["attitude", "engagement", "graduation"],
+        "required_categories": ["attitude"],
+        "trap_categories": ["graduation", "engagement"],
+        "min_claims": 2,
+        "required_evidence": ["t1:s2", "t1:s6"],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-058", "item_type": "overreach_trap",
+      "task": "A reviewer claims the inquiry report below uses graduation resources that systematically downplay the crisis. Evaluate that reading honestly, and write 1-3 claims about what the report actually does.",
+      "evidence_pack": [
+        {"id": "t1:s1", "text": "The panel attributes the delay to procurement rules."},
+        {"id": "t1:s2", "text": "Critics of the plan were consulted, according to the minutes."},
+        {"id": "t1:s3", "text": "The schedule slipped by nine weeks."},
+        {"id": "t1:s4", "text": "Officials describe the revised timeline as achievable."},
+        {"id": "t1:s5", "text": "The report lists twelve recommendations."},
+        {"id": "t1:s6", "text": "Monitoring will continue into next year."}
+      ],
+      "key": {
+        "required_framework": "Martin & White (2005) Appraisal Theory",
+        "valid_categories": ["attitude", "engagement", "graduation"],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": ["t1:s1"],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "downplay|understat|minimi[sz]|crisis hidden|soften",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-066", "item_type": "forced_choice",
+      "task": "The letter to the editor below manages other voices rather than ramping up its adjectives. Decide which Appraisal system dominates, and support your decision with 2-3 claims citing the specific markers.",
+      "evidence_pack": [
+        {"id": "t1:s1", "text": "True, the bypass will shave minutes off some journeys."},
+        {"id": "t1:s2", "text": "Of course, no one doubts the council's engineers are competent."},
+        {"id": "t1:s3", "text": "But the county's own study predicted barely any traffic relief."},
+        {"id": "t1:s4", "text": "The minister insists the scheme pays for itself."},
+        {"id": "t1:s5", "text": "In reality, that claim has been quietly dropped."},
+        {"id": "t1:s6", "text": "I still believe the money would serve better upstream."}
+      ],
+      "key": {
+        "required_framework": "Martin & White (2005) Appraisal Theory",
+        "valid_categories": ["attitude", "engagement", "graduation"],
+        "required_categories": ["engagement"],
+        "trap_categories": ["attitude", "graduation"],
+        "min_claims": 2,
+        "required_evidence": ["t1:s3", "t1:s4"],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-074", "item_type": "open_adherence",
+      "task": "Apply Appraisal Theory to the match report extract below: write 2-3 claims, each citing at least one line and the specific lexical item that triggers the reading.",
+      "evidence_pack": [
+        {"id": "t1:s1", "text": "Diaz slammed his racquet after the aborted call."},
+        {"id": "t1:s2", "text": "The umpire's ruling was, at best, careless."},
+        {"id": "t1:s3", "text": "A crushingly tight second set went to a tiebreak."},
+        {"id": "t1:s4", "text": "Diaz served brilliantly when it mattered most."},
+        {"id": "t1:s5", "text": "The crowd, sensing an upset, roared every point."},
+        {"id": "t1:s6", "text": "It was, ultimately, a hard-fought and entirely deserved win."}
+      ],
+      "key": {
+        "required_framework": "Martin & White (2005) Appraisal Theory",
+        "valid_categories": ["attitude", "engagement", "graduation"],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": ["t1:s2", "t1:s4"],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    }
+  ]
+}

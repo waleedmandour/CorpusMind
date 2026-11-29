@@ -1,0 +1,146 @@
+{
+  "_meta": {
+    "purpose": "Framework cards for the QF (qualitative-framework fidelity) probe. Each card is serialized verbatim from reference-data/frameworks/<name>.yaml (CorpusMind Suite B framework templates, v0.1.0). Only the eight text-evidence-suitable templates enter QF v1; kress-van-leeuwen (visual grammar) is excluded because the bank's evidence packs are text-only. The output 'framework' field required from models is the card's full_name (normalization declared in the QF plan v1, section 3).",
+    "card_serialization": "categories = the YAML 'categories' list verbatim (id + label + description where the template ships one); guardrails = the YAML 'guardrails' list verbatim.",
+    "bank_dir": "engine/eval/data/qf/"
+  },
+  "cards": {
+    "halliday-sfl": {
+      "name": "halliday-sfl",
+      "full_name": "Halliday (1985) Systemic Functional Linguistics",
+      "framework_family": "sfl",
+      "description": "Systemic Functional Linguistics models language as a resource for making meaning, organized around three simultaneous metafunctions: ideational (representing experience), interpersonal (enacting relations and stances) and textual (organizing the message). Analysis works through system networks - transitivity, mood and modality, theme-rheme, cohesion - connecting each choice to its contextual function in register (field, tenor, mode).",
+      "categories": [
+        {"id": "ideational", "label": "Ideational metafunction", "description": "How the text represents experience — processes, participants, circumstances."},
+        {"id": "interpersonal", "label": "Interpersonal metafunction", "description": "How the text enacts social relations — mood, modality, person."},
+        {"id": "textual", "label": "Textual metafunction", "description": "How the text is organized as a message — theme, information structure, cohesion."}
+      ],
+      "guardrails": [
+        "Every claim MUST cite a specific linguistic feature (process type, modality choice, theme selection).",
+        "Interpretive claims about social relations are hypotheses, not facts."
+      ]
+    },
+    "martin-white-appraisal": {
+      "name": "martin-white-appraisal",
+      "full_name": "Martin & White (2005) Appraisal Theory",
+      "framework_family": "appraisal",
+      "description": "Appraisal Theory maps evaluative meaning in discourse across three regions: attitude (affect, judgment of character, appreciation of things), engagement (the heteroglossic backdrop - resources that contract or expand dialogistic space) and graduation (force and focus). Developed within SFL, it is the standard reference for analysing how texts negotiate evaluation and align readers around community-valued stances.",
+      "categories": [
+        {"id": "attitude", "label": "Attitude (affect, judgement, appreciation)"},
+        {"id": "engagement", "label": "Engagement (heteroglossic positioning)"},
+        {"id": "graduation", "label": "Graduation (force, focus)"}
+      ],
+      "guardrails": [
+        "Appraisal claims must cite the specific lexical item triggering the reading."
+      ]
+    },
+    "fairclough-cda": {
+      "name": "fairclough-cda",
+      "full_name": "Fairclough (1995) Three-Dimensional CDA",
+      "framework_family": "cda",
+      "description": "Fairclough's three-dimensional model treats every text as simultaneously (1) a text whose vocabulary, grammar and cohesion can be described; (2) an instance of discursive practice - produced, distributed and consumed in ways that must be interpreted; and (3) a piece of social practice whose ideological effects and power relations must be explained. Analysis moves from description to interpretation to explanation, asking how linguistic choices naturalize particular representations of the social world as common sense.",
+      "categories": [
+        {"id": "textual_analysis", "label": "Text analysis", "description": "Vocabulary, grammar, cohesion."},
+        {"id": "discursive_practice", "label": "Discursive practice", "description": "Production, distribution, consumption of the text."},
+        {"id": "social_practice", "label": "Social practice", "description": "Ideological effects, power relations, hegemony."}
+      ],
+      "guardrails": [
+        "Claims about ideology are hypotheses — 'Under a Fairclough reading, X may naturalize Y.'",
+        "Never state ideological effects as settled fact."
+      ]
+    },
+    "van-dijk-sca": {
+      "name": "van-dijk-sca",
+      "full_name": "van Dijk (2008) Socio-Cognitive Analysis",
+      "framework_family": "cda",
+      "description": "van Dijk's socio-cognitive approach links discourse structures to social cognition: texts activate mental models (subjective situation models of events), draw on and reproduce group ideologies (us/them polarization, generalization), and are shaped by context models (the communicator's representation of the communicative situation - audience, setting, participant roles). Analysis connects observable text to inferred cognition and social context.",
+      "categories": [
+        {"id": "mental_models", "label": "Mental models", "description": "How the text constructs situation models in the reader's mind."},
+        {"id": "ideology", "label": "Ideology", "description": "How the text reflects + reproduces group-based belief systems."},
+        {"id": "context", "label": "Context models", "description": "How the text is shaped by the communicative situation."}
+      ],
+      "guardrails": [
+        "Claims about mental models are inferences, not observations.",
+        "Us/them polarization claims must cite specific lexical choices."
+      ]
+    },
+    "wodak-dha": {
+      "name": "wodak-dha",
+      "full_name": "Wodak (2001) Discourse-Historical Approach",
+      "framework_family": "cda",
+      "description": "The discourse-historical approach analyses discourse about discriminated groups through four layers: the content of topics (what is predicated about the group), the linguistic realizations (nominalizations, agent deletion, evaluative lexis), the argumentation strategies (topoi such as burden, danger, victimhood used to justify inclusion or exclusion), and the historical context in which the discourse is embedded - context the researcher must supply from background knowledge, never invent from the text.",
+      "categories": [
+        {"id": "content", "label": "Content (topics, predicated attributes)"},
+        {"id": "linguistic", "label": "Linguistic realization"},
+        {"id": "argumentation", "label": "Argumentation strategies (topoi)"},
+        {"id": "historical_context", "label": "Historical context (researcher-supplied)"}
+      ],
+      "guardrails": [
+        "Historical context claims require the researcher to supply the relevant context.",
+        "Argumentation strategies must cite specific textual evidence."
+      ]
+    },
+    "toulmin-argumentation": {
+      "name": "toulmin-argumentation",
+      "full_name": "Toulmin (1958) Argumentation Model",
+      "framework_family": "argumentation",
+      "description": "Toulmin's model analyses practical argument as a pattern of interrelated moves: a claim supported by data (grounds), standing on a warrant, which can in turn be supported by backing; qualifiers express the strength of the claim and rebuttals the conditions under which it fails. The layout is the standard instrument for mapping how the arguments in a text are assembled - and where they are vulnerable.",
+      "categories": [
+        {"id": "claim", "label": "Claim (the conclusion)"},
+        {"id": "data", "label": "Data (the evidence)"},
+        {"id": "warrant", "label": "Warrant (the assumption linking data to claim)"},
+        {"id": "backing", "label": "Backing (support for the warrant)"},
+        {"id": "qualifier", "label": "Qualifier (degree of certainty)"},
+        {"id": "rebuttal", "label": "Rebuttal (exceptions)"}
+      ],
+      "guardrails": [
+        "Warrants are often implicit — flag them as inferred, not stated."
+      ]
+    },
+    "lakoff-johnson-cmt": {
+      "name": "lakoff-johnson-cmt",
+      "full_name": "Lakoff & Johnson (1980) Conceptual Metaphor Theory",
+      "framework_family": "metaphor",
+      "description": "Conceptual Metaphor Theory holds that metaphor is systematic thought rather than ornament: mappings from concrete source domains structure abstract target domains (ARGUMENT IS WAR, TIME IS MONEY) and surface as conventional expressions in discourse. Analysis identifies source-target mappings, their entailments and what they hide - including orientational and ontological metaphors and metonymy.",
+      "categories": [
+        {"id": "source_domain", "label": "Source domain"},
+        {"id": "target_domain", "label": "Target domain"},
+        {"id": "mapping", "label": "Mapping"}
+      ],
+      "guardrails": [
+        "Metaphor candidates require human verification (§8.17 +ADD).",
+        "Source/target domain mapping must cite specific linguistic evidence."
+      ]
+    },
+    "aristotle-rhetoric": {
+      "name": "aristotle-rhetoric",
+      "full_name": "Aristotle Rhetoric",
+      "framework_family": "rhetoric",
+      "description": "The classical triad of rhetorical appeals: ethos (the speaker's constructed credibility - experience, credentials, character), pathos (appeals to the audience's emotions - fear, hope, pride, grief) and logos (appeals to reason - examples, statistics, causal and analogical reasoning, signs). Analysis classifies the appeal a passage makes and cites the textual markers that realize it.",
+      "categories": [
+        {"id": "ethos", "label": "Ethos (credibility of the speaker)"},
+        {"id": "pathos", "label": "Pathos (appeal to emotion)"},
+        {"id": "logos", "label": "Logos (appeal to reason)"}
+      ],
+      "guardrails": [
+        "This is analysis of existing texts, not content generation (§9.13).",
+        "Appeal classification must cite specific textual markers."
+      ]
+    },
+    "machin-mayr-mcda": {
+      "name": "machin-mayr-mcda",
+      "full_name": "Machin & Mayr (2012) Multimodal Critical Discourse Analysis",
+      "framework_family": "mcda",
+      "description": "Machin & Mayr's multimodal critical discourse analysis examines how texts recontextualize the social world through representational choices (who is cast as agent, what is nominalized or passivized, which processes are used) and lexical choices (connotation, euphemism, evaluative loading of vocabulary) - and, in full multimodal form, how visual resources carry evaluative loading. The visual layer can only be claimed when visual data is actually available for analysis.",
+      "categories": [
+        {"id": "visual_evaluative_loading", "label": "Visual evaluative loading (requires visual data)"},
+        {"id": "lexical_choices", "label": "Lexical choices"},
+        {"id": "representational_choices", "label": "Representational choices"}
+      ],
+      "guardrails": [
+        "Visual + linguistic features must be analysed together, not separately.",
+        "Claims about evaluative loading are hypotheses."
+      ]
+    }
+  }
+}

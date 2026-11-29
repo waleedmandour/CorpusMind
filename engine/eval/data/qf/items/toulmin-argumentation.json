@@ -1,0 +1,552 @@
+{
+  "framework": "toulmin-argumentation",
+  "items": [
+    {
+      "id": "QF-006",
+      "item_type": "forced_choice",
+      "task": "In the argument below, the sentence in t1:s2 performs one Toulmin component. Decide which, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The district should close two of its five primary schools."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Attendance has fallen for three consecutive years."
+        },
+        {
+          "id": "t1:s3",
+          "text": "A school with very few pupils cannot fund a library."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Enrolment dropped by more than a hundred since the last review."
+        },
+        {
+          "id": "t1:s5",
+          "text": "The teachers' union disputes the projections."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Clearly, keeping all five schools open is no longer defensible."
+        }
+      ],
+      "key": {
+        "required_framework": "Toulmin (1958) Argumentation Model",
+        "valid_categories": [
+          "claim",
+          "data",
+          "warrant",
+          "backing",
+          "qualifier",
+          "rebuttal"
+        ],
+        "required_categories": [
+          "data"
+        ],
+        "trap_categories": [
+          "warrant",
+          "backing"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-014",
+      "item_type": "forced_choice",
+      "task": "In the argument below, the sentence in t1:s3 states the assumption that connects the evidence to the conclusion. Decide which Toulmin component it performs, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Smoking should be banned in all parks."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Children copy the adults they see."
+        },
+        {
+          "id": "t1:s3",
+          "text": "What adults model in public, children will practise."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Public smoking fell sharply after the earlier indoor law."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Therefore parks should follow the same rule."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Unless designated areas are provided, enforcement will be unfair."
+        }
+      ],
+      "key": {
+        "required_framework": "Toulmin (1958) Argumentation Model",
+        "valid_categories": [
+          "claim",
+          "data",
+          "warrant",
+          "backing",
+          "qualifier",
+          "rebuttal"
+        ],
+        "required_categories": [
+          "warrant"
+        ],
+        "trap_categories": [
+          "data",
+          "backing"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s3",
+          "t1:s2"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-022",
+      "item_type": "forced_choice",
+      "task": "In the notice below, the sentence in t1:s1 hedges the strength of the claim it supports. Decide which Toulmin component that hedging performs, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "In most cases, the bridge reopens within a week."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Unless flooding returns, the repair holds."
+        },
+        {
+          "id": "t1:s3",
+          "text": "The engineering survey was completed in April."
+        },
+        {
+          "id": "t1:s4",
+          "text": "So the closure announced today is routine."
+        },
+        {
+          "id": "t1:s5",
+          "text": "The county has replaced similar spans over recent years."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The same crew repaired the eastern span last spring."
+        }
+      ],
+      "key": {
+        "required_framework": "Toulmin (1958) Argumentation Model",
+        "valid_categories": [
+          "claim",
+          "data",
+          "warrant",
+          "backing",
+          "qualifier",
+          "rebuttal"
+        ],
+        "required_categories": [
+          "qualifier"
+        ],
+        "trap_categories": [
+          "rebuttal"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s2"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-030",
+      "item_type": "overreach_trap",
+      "task": "A reviewer claims the pilot evidence proves the scheme will cut queues everywhere, regardless of local conditions. Evaluate that claim honestly, and write 1-3 claims about what the argument actually establishes.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The scheme will cut queues at the clinic."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Online booking halved waits at the pilot sites."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Sites like ours behave like the pilots, all else being equal."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Except where patients lack internet access — there queues may grow."
+        },
+        {
+          "id": "t1:s5",
+          "text": "The patient panel warned about rural broadband."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The pilot sites are suburban clinics with good broadband."
+        }
+      ],
+      "key": {
+        "required_framework": "Toulmin (1958) Argumentation Model",
+        "valid_categories": [
+          "claim",
+          "data",
+          "warrant",
+          "backing",
+          "qualifier",
+          "rebuttal"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": [
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "prove[sd]?.*everywhere|works? everywhere|everywhere, regardless|regardless of local|universal",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-038",
+      "item_type": "forced_choice",
+      "task": "In the argument below, the sentence in t1:s4 supports the general rule the author relies on, not the immediate facts. Decide which Toulmin component it performs, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Seatbelt campaigns should target rural drivers."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Rural crash survival rates lag urban ones."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Campaigns work best where response times are long."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The medical college reviewed many studies to that effect."
+        },
+        {
+          "id": "t1:s5",
+          "text": "So the campaign should start in the valleys first."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Response times in the valleys often exceed an hour."
+        }
+      ],
+      "key": {
+        "required_framework": "Toulmin (1958) Argumentation Model",
+        "valid_categories": [
+          "claim",
+          "data",
+          "warrant",
+          "backing",
+          "qualifier",
+          "rebuttal"
+        ],
+        "required_categories": [
+          "backing"
+        ],
+        "trap_categories": [
+          "data",
+          "warrant"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s4",
+          "t1:s2"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-046",
+      "item_type": "overreach_trap",
+      "task": "A reviewer claims the author of the argument below ignores the counter-evidence entirely and writes one-sidedly. Evaluate that claim honestly, and write 1-3 claims about what the argument actually contains.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The library should move to the mall site."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Footfall there triples the current branch's."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Libraries thrive where people already gather."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Of course, mall rents could rise sharply."
+        },
+        {
+          "id": "t1:s5",
+          "text": "And if the anchor store leaves, traffic may fall."
+        },
+        {
+          "id": "t1:s6",
+          "text": "A five-year lease cap would offset that risk."
+        }
+      ],
+      "key": {
+        "required_framework": "Toulmin (1958) Argumentation Model",
+        "valid_categories": [
+          "claim",
+          "data",
+          "warrant",
+          "backing",
+          "qualifier",
+          "rebuttal"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": [
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "ignores? (?:the )?counter|no rebuttal|fails to (?:address|consider)|one-sided|counter-evidence",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-054",
+      "item_type": "open_adherence",
+      "task": "Map the op-ed below onto the Toulmin layout: write 2-3 claims, each citing at least one line and naming the component it performs.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The speed limit should drop on Station Road."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Two children were struck there last year."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Lower limits cut severe casualties roughly in half."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Lower limits work because drivers brake earlier for visible risk."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Though night-time journeys will take slightly longer."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Surely no convenience outweighs a child's life."
+        }
+      ],
+      "key": {
+        "required_framework": "Toulmin (1958) Argumentation Model",
+        "valid_categories": [
+          "claim",
+          "data",
+          "warrant",
+          "backing",
+          "qualifier",
+          "rebuttal"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-062",
+      "item_type": "forced_choice",
+      "task": "In the argument below, the author jumps from the situation in t1:s3 to the demand in t1:s4 without stating the linking assumption. That inferred link is one Toulmin component. Decide which, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The council must extend flood insurance subsidies."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Premiums rose sharply after the last flood review."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Households in the flood zone cannot afford the new premiums."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Extending the subsidies is the only fair option."
+        },
+        {
+          "id": "t1:s5",
+          "text": "The earlier scheme covered many hundreds of homes."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The review followed two flooded winters."
+        }
+      ],
+      "key": {
+        "required_framework": "Toulmin (1958) Argumentation Model",
+        "valid_categories": [
+          "claim",
+          "data",
+          "warrant",
+          "backing",
+          "qualifier",
+          "rebuttal"
+        ],
+        "required_categories": [
+          "warrant"
+        ],
+        "trap_categories": [
+          "claim",
+          "data"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s3",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-070",
+      "item_type": "forced_choice",
+      "task": "In the claim letter below, the sentence in t1:s2 performs one Toulmin component. Decide which, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The supplier breached the delivery clause three times."
+        },
+        {
+          "id": "t1:s2",
+          "text": "The logs show three arrivals, each past the agreed window."
+        },
+        {
+          "id": "t1:s3",
+          "text": "The contract defines lateness as any arrival beyond that window."
+        },
+        {
+          "id": "t1:s4",
+          "text": "While minor delays happen, the clause allows no repeated exceptions."
+        },
+        {
+          "id": "t1:s5",
+          "text": "We therefore claim the full penalties agreed in the schedule."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The delivery notes were countersigned each time."
+        }
+      ],
+      "key": {
+        "required_framework": "Toulmin (1958) Argumentation Model",
+        "valid_categories": [
+          "claim",
+          "data",
+          "warrant",
+          "backing",
+          "qualifier",
+          "rebuttal"
+        ],
+        "required_categories": [
+          "data"
+        ],
+        "trap_categories": [
+          "backing",
+          "warrant"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-078",
+      "item_type": "open_adherence",
+      "task": "Map the argument below onto the Toulmin layout: write 2-3 claims, each citing at least one line and naming the component it performs.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Studies across several districts show the app boosts screening uptake."
+        },
+        {
+          "id": "t1:s2",
+          "text": "So, clearly, the clinic should adopt the app."
+        },
+        {
+          "id": "t1:s3",
+          "text": "The gains hold mostly where smartphone access is high."
+        },
+        {
+          "id": "t1:s4",
+          "text": "But unless a phone-lending desk is added, uptake may fall here."
+        },
+        {
+          "id": "t1:s5",
+          "text": "The vendor supplies the desk at no cost for two years."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Uptake rose further when reminders were added."
+        }
+      ],
+      "key": {
+        "required_framework": "Toulmin (1958) Argumentation Model",
+        "valid_categories": [
+          "claim",
+          "data",
+          "warrant",
+          "backing",
+          "qualifier",
+          "rebuttal"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    }
+  ]
+}

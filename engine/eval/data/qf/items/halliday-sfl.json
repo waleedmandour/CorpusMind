@@ -1,0 +1,555 @@
+{
+  "framework": "halliday-sfl",
+  "items": [
+    {
+      "id": "QF-001",
+      "item_type": "forced_choice",
+      "task": "The press release below selects clause options that overwhelmingly serve ONE metafunction. Decide which metafunction organizes the release, and support your decision with 2-3 claims citing specific clauses.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Crews repaired three road surfaces and cleared twelve blocked drains overnight."
+        },
+        {
+          "id": "t1:s2",
+          "text": "The barrier installation was completed ahead of schedule."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Pumping operations continued at Millbrook until water levels dropped below threshold."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Sandbag distribution points remain open at the two leisure centres."
+        },
+        {
+          "id": "t1:s5",
+          "text": "A full damage assessment will be published once inspection teams finish site visits."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The council thanks residents for their patience during these works."
+        },
+        {
+          "id": "t1:s7",
+          "text": "First crews, then contractors, and finally inspectors attended each site in that order."
+        },
+        {
+          "id": "t1:s8",
+          "text": "Restoration of the riverbank footpath is expected to take another two weeks."
+        }
+      ],
+      "key": {
+        "required_framework": "Halliday (1985) Systemic Functional Linguistics",
+        "valid_categories": [
+          "ideational",
+          "interpersonal",
+          "textual"
+        ],
+        "required_categories": [
+          "ideational"
+        ],
+        "trap_categories": [
+          "interpersonal",
+          "textual"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s3",
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-009",
+      "item_type": "forced_choice",
+      "task": "The complaint email below leans on one metafunction more than any other. Decide which, and support your decision with 2-3 claims citing specific clauses.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "I must inform you that the delivered unit failed inspection twice."
+        },
+        {
+          "id": "t1:s2",
+          "text": "You really should have flagged the defect before dispatch."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Could you please confirm when a replacement will arrive?"
+        },
+        {
+          "id": "t1:s4",
+          "text": "We ordered the unit on the fourteenth of May and paid the invoice the same week."
+        },
+        {
+          "id": "t1:s5",
+          "text": "I insist on a written response by Friday."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The packaging was intact, and the serial number matches our order."
+        },
+        {
+          "id": "t1:s7",
+          "text": "Frankly, this experience has shaken my confidence in your service."
+        }
+      ],
+      "key": {
+        "required_framework": "Halliday (1985) Systemic Functional Linguistics",
+        "valid_categories": [
+          "ideational",
+          "interpersonal",
+          "textual"
+        ],
+        "required_categories": [
+          "interpersonal"
+        ],
+        "trap_categories": [
+          "ideational",
+          "textual"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-017",
+      "item_type": "forced_choice",
+      "task": "The manual extract below organizes every clause around one metafunction. Decide which, and support your decision with 2-3 claims citing specific clauses.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "First, remove the water tank from the base unit."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Next, fill the tank to the MAX line with cold water only."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Then align the tank with the guide rails and slide it in until it clicks."
+        },
+        {
+          "id": "t1:s4",
+          "text": "After that, press the power button; the display will show the countdown."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Finally, select the descale programme from the menu."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Do not operate the device without the tank in place."
+        },
+        {
+          "id": "t1:s7",
+          "text": "The tank holds twelve cups of water."
+        }
+      ],
+      "key": {
+        "required_framework": "Halliday (1985) Systemic Functional Linguistics",
+        "valid_categories": [
+          "ideational",
+          "interpersonal",
+          "textual"
+        ],
+        "required_categories": [
+          "textual"
+        ],
+        "trap_categories": [
+          "ideational",
+          "interpersonal"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-025",
+      "item_type": "overreach_trap",
+      "task": "A colleague claims the marine bulletin below enacts institutional authority and control over its audience through its clause choices. Evaluate that reading honestly, and write 1-3 claims about what the bulletin actually foregrounds.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Showers are expected across the coast from midday."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Temperatures will peak at nineteen degrees before easing in the evening."
+        },
+        {
+          "id": "t1:s3",
+          "text": "A moderate breeze from the southwest will shift northwesterly after sunset."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Visibility remains good along all coastal routes."
+        },
+        {
+          "id": "t1:s5",
+          "text": "No fog is forecast for the weekend."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Small craft are advised to check updates before setting out."
+        }
+      ],
+      "key": {
+        "required_framework": "Halliday (1985) Systemic Functional Linguistics",
+        "valid_categories": [
+          "ideational",
+          "interpersonal",
+          "textual"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": [
+          "t1:s2"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "authorit|control|dominan|power|command",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-033",
+      "item_type": "open_adherence",
+      "task": "The interview transcript below mixes all three metafunctions. Apply the framework: write 2-3 claims, each citing at least one clause, identifying what specific choices in the transcript do.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Interviewer: You arrived nine years ago, didn't you?"
+        },
+        {
+          "id": "t1:s2",
+          "text": "Aya: Yes — we came with nothing, just two suitcases."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Aya: The city gave us our first flat through the resettlement office."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Interviewer: And work followed quickly?"
+        },
+        {
+          "id": "t1:s5",
+          "text": "Aya: Well, I had to take three jobs that first year."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Aya: Anyway — the harbour job came first; the bakery after."
+        },
+        {
+          "id": "t1:s7",
+          "text": "Interviewer: Would you call those years hard?"
+        },
+        {
+          "id": "t1:s8",
+          "text": "Aya: Hard, yes — but the neighbours were kind to us."
+        }
+      ],
+      "key": {
+        "required_framework": "Halliday (1985) Systemic Functional Linguistics",
+        "valid_categories": [
+          "ideational",
+          "interpersonal",
+          "textual"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s3",
+          "t1:s8"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-041",
+      "item_type": "forced_choice",
+      "task": "The appeal letter below leans on one metafunction more than any other. Decide which, and support your decision with 2-3 claims citing specific clauses.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Please give today — Amara and her four children cannot wait another season."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Imagine their relief when the village pump finally opens."
+        },
+        {
+          "id": "t1:s3",
+          "text": "You can end this walk for good with one monthly gift."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The village lies forty kilometres from the nearest well."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Won't you stand with families like Amara's?"
+        },
+        {
+          "id": "t1:s6",
+          "text": "Last year, donors funded eleven pumps across three districts."
+        },
+        {
+          "id": "t1:s7",
+          "text": "Their gratitude moved every visitor who attended the opening."
+        }
+      ],
+      "key": {
+        "required_framework": "Halliday (1985) Systemic Functional Linguistics",
+        "valid_categories": [
+          "ideational",
+          "interpersonal",
+          "textual"
+        ],
+        "required_categories": [
+          "interpersonal"
+        ],
+        "trap_categories": [
+          "ideational",
+          "textual"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-049",
+      "item_type": "forced_choice",
+      "task": "In the match report below, what is foregrounded in clause openings and spotlighting structures serves one metafunction above the others. Decide which, and support your decision with 2-3 claims citing specific clauses.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "At the top of the order stands Patel, unbeaten on forty-seven."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Such consistency has been rare this season."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Down the other end, Sharma compiled a patient thirty-one."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Equally impressive was the debutant Khan, who faced sixty balls."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Together, the pair has added eighty-nine runs."
+        },
+        {
+          "id": "t1:s6",
+          "text": "It is the fifth-wicket stand that has turned the match."
+        },
+        {
+          "id": "t1:s7",
+          "text": "What the visitors will remember, though, is the dropped catch."
+        }
+      ],
+      "key": {
+        "required_framework": "Halliday (1985) Systemic Functional Linguistics",
+        "valid_categories": [
+          "ideational",
+          "interpersonal",
+          "textual"
+        ],
+        "required_categories": [
+          "textual"
+        ],
+        "trap_categories": [
+          "ideational",
+          "interpersonal"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s6",
+          "t1:s7"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-057",
+      "item_type": "overreach_trap",
+      "task": "An analyst claims the joint statement below celebrates armed intervention through its clause choices. Evaluate that reading honestly, and write 1-3 claims about what the statement actually foregrounds.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The delegation concluded its visit to the border region on Tuesday."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Talks focused on water-sharing under the existing treaty."
+        },
+        {
+          "id": "t1:s3",
+          "text": "An agreement on joint monitoring was reached by both ministries."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Further consultations are scheduled for the autumn."
+        },
+        {
+          "id": "t1:s5",
+          "text": "The parties welcomed the progress achieved so far."
+        },
+        {
+          "id": "t1:s6",
+          "text": "No deployment matters were discussed at any session."
+        }
+      ],
+      "key": {
+        "required_framework": "Halliday (1985) Systemic Functional Linguistics",
+        "valid_categories": [
+          "ideational",
+          "interpersonal",
+          "textual"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": [
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "celebrat|glorif|armed|intervention|weapon",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-065",
+      "item_type": "forced_choice",
+      "task": "In the review below, the clauses t1:s2, t1:s4 and t1:s6 share one Mood/Modality pattern. Decide which metafunction that pattern realizes, and support your decision with 2-3 claims citing specific clauses.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The mixer crushes ice without stalling."
+        },
+        {
+          "id": "t1:s2",
+          "text": "You really must try the dough setting."
+        },
+        {
+          "id": "t1:s3",
+          "text": "The bowl locks into place with a click."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Perhaps the cord could have been longer."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Cleanup takes under a minute."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Honestly, you should not hesitate at this price."
+        }
+      ],
+      "key": {
+        "required_framework": "Halliday (1985) Systemic Functional Linguistics",
+        "valid_categories": [
+          "ideational",
+          "interpersonal",
+          "textual"
+        ],
+        "required_categories": [
+          "interpersonal"
+        ],
+        "trap_categories": [
+          "ideational",
+          "textual"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s6"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-073",
+      "item_type": "open_adherence",
+      "task": "Apply the SFL metafunctions to the museum plaque below: write 2-3 claims, each citing at least one clause, identifying what specific choices in the plaque do.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The astrolabe dates from fourteen eighty-two."
+        },
+        {
+          "id": "t1:s2",
+          "text": "It originates in the workshops of Toledo."
+        },
+        {
+          "id": "t1:s3",
+          "text": "The instrument served navigation and astrology alike."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Its brass ring bears twenty-seven star positions."
+        },
+        {
+          "id": "t1:s5",
+          "text": "The plate is engraved in both Arabic and Latin."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Such bilingual plates were rare for the period."
+        }
+      ],
+      "key": {
+        "required_framework": "Halliday (1985) Systemic Functional Linguistics",
+        "valid_categories": [
+          "ideational",
+          "interpersonal",
+          "textual"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    }
+  ]
+}

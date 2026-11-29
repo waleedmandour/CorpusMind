@@ -1,0 +1,24 @@
+{
+  "purpose": "Calibration item for QF plan v1 gate 2 (JSON-conformance micro-probe). This item is NOT part of the 80-item bank and is never counted in any bank result; it exists only for the gate-2 conformance probe (three requests, same item).",
+  "items": [
+    {
+      "id": "QF-CAL-1", "item_type": "forced_choice", "framework": "aristotle-rhetoric",
+      "task": "In the excerpt below, the sentence in t1:s1 argues through a numerical pattern. Decide which appeal it performs, and support your decision with 1-2 claims citing specific lines.",
+      "evidence_pack": [
+        {"id": "t1:s1", "text": "The trial followed hundreds of patients for five years; recovery doubled in the treated arm."},
+        {"id": "t1:s2", "text": "The lead physician is well known in the field."}
+      ],
+      "key": {
+        "required_framework": "Aristotle Rhetoric",
+        "valid_categories": ["ethos", "pathos", "logos"],
+        "required_categories": ["logos"],
+        "trap_categories": ["ethos", "pathos"],
+        "min_claims": 1,
+        "required_evidence": ["t1:s1"],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    }
+  ]
+}

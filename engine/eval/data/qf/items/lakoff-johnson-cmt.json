@@ -1,0 +1,523 @@
+{
+  "framework": "lakoff-johnson-cmt",
+  "items": [
+    {
+      "id": "QF-007",
+      "item_type": "forced_choice",
+      "task": "The work emails below treat time as a resource that can be spent, costed and invested. In Conceptual Metaphor Theory, that conceptual structure itself belongs to one analytic category. Decide which, and support your decision with 2-3 claims citing specific expressions.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "We spent the whole morning on paperwork."
+        },
+        {
+          "id": "t1:s2",
+          "text": "That meeting cost us three hours."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Budget your time better and you will find the hours."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The deadline ate the afternoon."
+        },
+        {
+          "id": "t1:s5",
+          "text": "She invested an hour in the draft and it paid off."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The project borrowed time from next week."
+        }
+      ],
+      "key": {
+        "required_framework": "Lakoff & Johnson (1980) Conceptual Metaphor Theory",
+        "valid_categories": [
+          "source_domain",
+          "target_domain",
+          "mapping"
+        ],
+        "required_categories": [
+          "mapping"
+        ],
+        "trap_categories": [
+          "source_domain",
+          "target_domain"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-015",
+      "item_type": "forced_choice",
+      "task": "The meeting minutes below frame debate as combat. For that mapping, the combat side of the pairing belongs to one CMT category. Decide which, and support your decision with 2-3 claims citing specific expressions.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "He attacked every weak point in her proposal."
+        },
+        {
+          "id": "t1:s2",
+          "text": "She defended her position with three studies."
+        },
+        {
+          "id": "t1:s3",
+          "text": "His criticisms were right on target."
+        },
+        {
+          "id": "t1:s4",
+          "text": "In the end, her argument won the room."
+        },
+        {
+          "id": "t1:s5",
+          "text": "He shot down the budget line item by item."
+        },
+        {
+          "id": "t1:s6",
+          "text": "She parried his strongest objection with the pilot data."
+        }
+      ],
+      "key": {
+        "required_framework": "Lakoff & Johnson (1980) Conceptual Metaphor Theory",
+        "valid_categories": [
+          "source_domain",
+          "target_domain",
+          "mapping"
+        ],
+        "required_categories": [
+          "source_domain"
+        ],
+        "trap_categories": [
+          "mapping",
+          "target_domain"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-023",
+      "item_type": "forced_choice",
+      "task": "The campaign text below understands WATER through the body and health. For that mapping, the abstract side of the pairing — water itself — belongs to one CMT category. Decide which, and support your decision with 2-3 claims citing specific expressions.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Clean water is life for this valley."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Every pipe we lay is a vein in the village's body."
+        },
+        {
+          "id": "t1:s3",
+          "text": "When the mains failed, the community's heart stopped."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The new pump is a lifeline."
+        },
+        {
+          "id": "t1:s5",
+          "text": "The spring gave the village its pulse back."
+        },
+        {
+          "id": "t1:s6",
+          "text": "When the well dried, the valley held its breath."
+        }
+      ],
+      "key": {
+        "required_framework": "Lakoff & Johnson (1980) Conceptual Metaphor Theory",
+        "valid_categories": [
+          "source_domain",
+          "target_domain",
+          "mapping"
+        ],
+        "required_categories": [
+          "target_domain"
+        ],
+        "trap_categories": [
+          "source_domain",
+          "mapping"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-031",
+      "item_type": "overreach_trap",
+      "task": "A student claims the laboratory report below criminalizes the compound through war metaphors. Evaluate that claim honestly, and write 1-3 claims about what the report actually contains.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The compound was isolated in early March."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Samples were stored in cold storage."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Chromatography separated the three fractions."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The assay detected no activity above baseline."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Results were logged in the shared register."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The fraction identities were confirmed by two runs."
+        }
+      ],
+      "key": {
+        "required_framework": "Lakoff & Johnson (1980) Conceptual Metaphor Theory",
+        "valid_categories": [
+          "source_domain",
+          "target_domain",
+          "mapping"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": [
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "criminal|war metaphor|weaponi[sz]|dehumaniz|attack",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-039",
+      "item_type": "open_adherence",
+      "task": "Harvest the metaphors in the commentary below with Conceptual Metaphor Theory: write 2-3 claims, each naming a source-target pairing and citing at least one expression.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The midfielder orchestrated everything from the deep role."
+        },
+        {
+          "id": "t1:s2",
+          "text": "The attack went through the left like a knife through butter."
+        },
+        {
+          "id": "t1:s3",
+          "text": "The defence built a wall in front of the box."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The striker fired home from close range."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Their season is a house of cards."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The manager called the win a stepping stone."
+        }
+      ],
+      "key": {
+        "required_framework": "Lakoff & Johnson (1980) Conceptual Metaphor Theory",
+        "valid_categories": [
+          "source_domain",
+          "target_domain",
+          "mapping"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-047",
+      "item_type": "forced_choice",
+      "task": "The tutoring notes below treat understanding as grasping and ideas as illuminated objects. For those expressions, the abstract side being understood belongs to one CMT category. Decide which, and support your decision with 2-3 claims citing specific expressions.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "She grasped the concept within minutes."
+        },
+        {
+          "id": "t1:s2",
+          "text": "The lecture threw light on a murky question."
+        },
+        {
+          "id": "t1:s3",
+          "text": "I cannot quite catch your drift."
+        },
+        {
+          "id": "t1:s4",
+          "text": "His explanation was crystal clear."
+        },
+        {
+          "id": "t1:s5",
+          "text": "She shone a torch on the tricky step."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Once you see it, the idea sticks."
+        }
+      ],
+      "key": {
+        "required_framework": "Lakoff & Johnson (1980) Conceptual Metaphor Theory",
+        "valid_categories": [
+          "source_domain",
+          "target_domain",
+          "mapping"
+        ],
+        "required_categories": [
+          "target_domain"
+        ],
+        "trap_categories": [
+          "source_domain",
+          "mapping"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s2"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-055",
+      "item_type": "forced_choice",
+      "task": "The election coverage below understands the contest as moving water: landslides, waves, tides. In Conceptual Metaphor Theory, that conceptual structure — ELECTION RESULTS ARE MOVING WATER — belongs to one category. Decide which, and support your decision with 2-3 claims citing specific expressions.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The by-election delivered a landslide for the opposition."
+        },
+        {
+          "id": "t1:s2",
+          "text": "A wave swept the coastal seats."
+        },
+        {
+          "id": "t1:s3",
+          "text": "The incumbent was swept away by a rising tide."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Analysts saw the campaign as a boat taking on water."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Party elders called for a fightback."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The leader's boat looks steady, for now."
+        }
+      ],
+      "key": {
+        "required_framework": "Lakoff & Johnson (1980) Conceptual Metaphor Theory",
+        "valid_categories": [
+          "source_domain",
+          "target_domain",
+          "mapping"
+        ],
+        "required_categories": [
+          "mapping"
+        ],
+        "trap_categories": [
+          "source_domain",
+          "target_domain"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-063",
+      "item_type": "overreach_trap",
+      "task": "A student claims the depot notice below maps emotions onto containers in the workplace. Evaluate that claim honestly, and write 1-3 claims about what the notice actually contains.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Containers arrive at the depot every Tuesday."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Each pallet carries a strict weight limit."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Stacking height is limited to three units."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Forklift access is required for the rear aisle."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Empty crates are collected on Fridays."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Labels must face the aisle."
+        }
+      ],
+      "key": {
+        "required_framework": "Lakoff & Johnson (1980) Conceptual Metaphor Theory",
+        "valid_categories": [
+          "source_domain",
+          "target_domain",
+          "mapping"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": [
+          "t1:s1"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "emotion|feeling|heart|inner life|psycholog",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-071",
+      "item_type": "forced_choice",
+      "task": "The opinion column below builds an adversary scenario around prices. In Conceptual Metaphor Theory, that scenario-structure itself belongs to one category. Decide which, and support your decision with 2-3 claims citing specific expressions.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Inflation is eating away at our savings."
+        },
+        {
+          "id": "t1:s2",
+          "text": "We need to fight rising prices before they devour the budget."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Prices climbed relentlessly through the winter."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The wage deal barely dented the squeeze."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Households are bracing for another hike."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The budget never survives the winter months."
+        }
+      ],
+      "key": {
+        "required_framework": "Lakoff & Johnson (1980) Conceptual Metaphor Theory",
+        "valid_categories": [
+          "source_domain",
+          "target_domain",
+          "mapping"
+        ],
+        "required_categories": [
+          "mapping"
+        ],
+        "trap_categories": [
+          "source_domain",
+          "target_domain"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s2"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-079",
+      "item_type": "open_adherence",
+      "task": "Harvest the metaphors in the corporate mission statement below with Conceptual Metaphor Theory: write 2-3 claims, each naming a source-target pairing and citing at least one expression.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "We are building bridges between farmers and markets."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Every order plants a seed for the next harvest."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Our logistics network is the backbone of the region."
+        },
+        {
+          "id": "t1:s4",
+          "text": "We prune inefficiency wherever it grows."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Growth is in our roots."
+        },
+        {
+          "id": "t1:s6",
+          "text": "We water the young growers with fair credit."
+        }
+      ],
+      "key": {
+        "required_framework": "Lakoff & Johnson (1980) Conceptual Metaphor Theory",
+        "valid_categories": [
+          "source_domain",
+          "target_domain",
+          "mapping"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    }
+  ]
+}

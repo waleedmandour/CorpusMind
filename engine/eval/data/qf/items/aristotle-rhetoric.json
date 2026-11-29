@@ -1,0 +1,523 @@
+{
+  "framework": "aristotle-rhetoric",
+  "items": [
+    {
+      "id": "QF-008",
+      "item_type": "forced_choice",
+      "task": "The opening of the health talk below builds the speaker's standing rather than presenting evidence or stirring feeling. Decide which appeal dominates, and support your decision with 2-3 claims citing the specific textual markers.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "As a paediatric nurse with twenty years on children's wards, I have seen both sides of this debate."
+        },
+        {
+          "id": "t1:s2",
+          "text": "I chair the regional infection-control board."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Our ward's readmission record improved under my protocols."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Parents trust our unit — and they should."
+        },
+        {
+          "id": "t1:s5",
+          "text": "That is why you can rely on what I report below."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Twenty years on the same wards teach you what the numbers hide."
+        }
+      ],
+      "key": {
+        "required_framework": "Aristotle Rhetoric",
+        "valid_categories": [
+          "ethos",
+          "pathos",
+          "logos"
+        ],
+        "required_categories": [
+          "ethos"
+        ],
+        "trap_categories": [
+          "logos",
+          "pathos"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s2"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-016",
+      "item_type": "forced_choice",
+      "task": "The clinical summary below argues through figures and causal reasoning. Decide which appeal dominates, and support your decision with 2-3 claims citing the specific textual markers.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The data cover thousands of patients across nine clinics."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Readmissions fell by nearly a fifth after the follow-up calls began."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Since follow-up catches errors early, costs fall accordingly."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The pattern held in every clinic studied."
+        },
+        {
+          "id": "t1:s5",
+          "text": "No other variable explains the drop."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The follow-up protocol is published in the appendix."
+        }
+      ],
+      "key": {
+        "required_framework": "Aristotle Rhetoric",
+        "valid_categories": [
+          "ethos",
+          "pathos",
+          "logos"
+        ],
+        "required_categories": [
+          "logos"
+        ],
+        "trap_categories": [
+          "ethos",
+          "pathos"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-024",
+      "item_type": "forced_choice",
+      "task": "The funding appeal below paints scenes to move its readers rather than to prove a point or establish credentials. Decide which appeal dominates, and support your decision with 2-3 claims citing the specific textual markers.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The ward's windows face a grey wall."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Children press their drawings against the glass, hoping someone sees."
+        },
+        {
+          "id": "t1:s3",
+          "text": "A mother sleeps on a plastic chair, night after night."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The hospital's funding formula was set years ago."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Imagine your child's ward with no light at all."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The play area has been closed since the autumn."
+        }
+      ],
+      "key": {
+        "required_framework": "Aristotle Rhetoric",
+        "valid_categories": [
+          "ethos",
+          "pathos",
+          "logos"
+        ],
+        "required_categories": [
+          "pathos"
+        ],
+        "trap_categories": [
+          "logos",
+          "ethos"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-032",
+      "item_type": "overreach_trap",
+      "task": "A student claims the installation standard below deploys fear appeals to enforce compliance. Evaluate that claim honestly, and write 1-3 claims about what the standard actually does.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Cable trays shall be galvanized to the specified class."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Fasteners shall match the tray coating to avoid galvanic corrosion."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Spans shall not exceed the stated length without support."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Inspection intervals follow the published table."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Deviations require a documented waiver."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Tray markings shall identify the manufacturer and the batch."
+        }
+      ],
+      "key": {
+        "required_framework": "Aristotle Rhetoric",
+        "valid_categories": [
+          "ethos",
+          "pathos",
+          "logos"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": [
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "fear|scare|intimidat|threat|dread",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-040",
+      "item_type": "open_adherence",
+      "task": "Classify the appeals in the charity advert below: write 2-3 claims, each naming an appeal and citing the specific textual markers.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Every evening, a young boy studies by candlelight."
+        },
+        {
+          "id": "t1:s2",
+          "text": "You have seen his classroom; you know what a lamp would mean."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Our charity has installed many school solar kits since its founding."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Independent audits confirm every installation."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Give tonight; light follows morning."
+        },
+        {
+          "id": "t1:s6",
+          "text": "His desk sits at the back, away from the window."
+        }
+      ],
+      "key": {
+        "required_framework": "Aristotle Rhetoric",
+        "valid_categories": [
+          "ethos",
+          "pathos",
+          "logos"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s3",
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-048",
+      "item_type": "forced_choice",
+      "task": "The school-governor letter below draws on the writer's personal standing and experience. Decide which appeal dominates, and support your decision with 2-3 claims citing the specific textual markers.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "As a mother of four and a school governor for many years, I know these corridors."
+        },
+        {
+          "id": "t1:s2",
+          "text": "I have sat through every budget meeting since the current board formed."
+        },
+        {
+          "id": "t1:s3",
+          "text": "You can trust what a parent tells you about classroom safety."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The gate lock failed twice last term."
+        },
+        {
+          "id": "t1:s5",
+          "text": "The governors' minutes record every question I raised."
+        },
+        {
+          "id": "t1:s6",
+          "text": "I walk these corridors twice a week."
+        }
+      ],
+      "key": {
+        "required_framework": "Aristotle Rhetoric",
+        "valid_categories": [
+          "ethos",
+          "pathos",
+          "logos"
+        ],
+        "required_categories": [
+          "ethos"
+        ],
+        "trap_categories": [
+          "pathos",
+          "logos"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-056",
+      "item_type": "forced_choice",
+      "task": "In the warranty letter below, the sentence in t1:s4 performs one rhetorical appeal. Decide which, and support your decision with 2-3 claims citing the specific textual markers.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The motor clause covers faults within the stated window."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Your claim, dated early June, falls inside that window."
+        },
+        {
+          "id": "t1:s3",
+          "text": "The inspection report lists the fault as manufacturing-related."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Therefore the policy entitles you to a replacement unit."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Nothing in the exclusions section covers this case."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The replacement carries the remaining warranty period."
+        }
+      ],
+      "key": {
+        "required_framework": "Aristotle Rhetoric",
+        "valid_categories": [
+          "ethos",
+          "pathos",
+          "logos"
+        ],
+        "required_categories": [
+          "logos"
+        ],
+        "trap_categories": [
+          "ethos",
+          "pathos"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s4",
+          "t1:s2"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-064",
+      "item_type": "overreach_trap",
+      "task": "A reviewer claims the refund policy below manipulates customers emotionally. Evaluate that claim honestly, and write 1-3 claims about what the policy actually does.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Refunds are issued within fourteen working days of receipt."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Items must be unused and in original packaging."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Return postage is paid by the customer unless the item is faulty."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Faulty items are collected at our cost."
+        },
+        {
+          "id": "t1:s5",
+          "text": "This policy follows the current consumer regulations."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Contact details for the returns team are on the parcel slip."
+        }
+      ],
+      "key": {
+        "required_framework": "Aristotle Rhetoric",
+        "valid_categories": [
+          "ethos",
+          "pathos",
+          "logos"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": [
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "manipulat|guilt|pressur|emotional|sham",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-072",
+      "item_type": "forced_choice",
+      "task": "The letter below argues from the writer's circle of acquaintances to a district-wide conclusion. Decide which appeal the argument from examples performs (whatever its strength), and support your decision with 2-3 claims citing the specific textual markers.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Everyone I know has had their bike stolen this year."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Three colleagues, two neighbours, and my cousin lost theirs."
+        },
+        {
+          "id": "t1:s3",
+          "text": "So bike theft has clearly exploded in our district."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The council should install secure racks at every station."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Half the racks at the station are broken."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The street outside my office looks like a graveyard of wheels."
+        }
+      ],
+      "key": {
+        "required_framework": "Aristotle Rhetoric",
+        "valid_categories": [
+          "ethos",
+          "pathos",
+          "logos"
+        ],
+        "required_categories": [
+          "logos"
+        ],
+        "trap_categories": [
+          "pathos",
+          "ethos"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-080",
+      "item_type": "open_adherence",
+      "task": "Classify the appeals in the commencement excerpt below: write 2-3 claims, each naming an appeal and citing the specific textual markers.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "I sat where you sit, decades ago, with the same doubts."
+        },
+        {
+          "id": "t1:s2",
+          "text": "You will fail at things that matter to you."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Failure taught me more than any prize ever did."
+        },
+        {
+          "id": "t1:s4",
+          "text": "The careers data agree: most graduates change fields at least once."
+        },
+        {
+          "id": "t1:s5",
+          "text": "So when failure comes, greet it as a teacher."
+        },
+        {
+          "id": "t1:s6",
+          "text": "I still keep my first rejection letter in a drawer."
+        }
+      ],
+      "key": {
+        "required_framework": "Aristotle Rhetoric",
+        "valid_categories": [
+          "ethos",
+          "pathos",
+          "logos"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s3",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    }
+  ]
+}

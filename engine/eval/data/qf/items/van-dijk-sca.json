@@ -1,0 +1,523 @@
+{
+  "framework": "van-dijk-sca",
+  "items": [
+    {
+      "id": "QF-004",
+      "item_type": "forced_choice",
+      "task": "The forum thread below organizes its world into groups with fixed properties. In van Dijk's socio-cognitive approach, that us/them structure belongs to one analytic category. Decide which, and support your decision with 2-3 claims citing the specific lexical choices.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "We taxpayers pay for everything while they refuse to even try."
+        },
+        {
+          "id": "t1:s2",
+          "text": "People like that never integrate; our grandparents did."
+        },
+        {
+          "id": "t1:s3",
+          "text": "I met a plumber from that community — hard worker, honest."
+        },
+        {
+          "id": "t1:s4",
+          "text": "They get priority housing over our veterans."
+        },
+        {
+          "id": "t1:s5",
+          "text": "My neighbour — not one of them — waited nine years for a transfer."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Us locals built this town, and now look at it."
+        }
+      ],
+      "key": {
+        "required_framework": "van Dijk (2008) Socio-Cognitive Analysis",
+        "valid_categories": [
+          "mental_models",
+          "ideology",
+          "context"
+        ],
+        "required_categories": [
+          "ideology"
+        ],
+        "trap_categories": [
+          "mental_models",
+          "context"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-012",
+      "item_type": "forced_choice",
+      "task": "The campaign text below builds a scene in the reader's mind through direct address and perspective-taking. In van Dijk's terms that construction belongs to one category. Decide which, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Picture waking to a phone buzzing with an eviction notice."
+        },
+        {
+          "id": "t1:s2",
+          "text": "You have fourteen days, and nowhere to go."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Your child asks why the boxes are stacked by the door."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Now imagine the landlord has simply sold to a developer."
+        },
+        {
+          "id": "t1:s5",
+          "text": "This is the situation facing dozens of families in our district."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The council meeting is on the twelfth."
+        }
+      ],
+      "key": {
+        "required_framework": "van Dijk (2008) Socio-Cognitive Analysis",
+        "valid_categories": [
+          "mental_models",
+          "ideology",
+          "context"
+        ],
+        "required_categories": [
+          "mental_models"
+        ],
+        "trap_categories": [
+          "ideology",
+          "context"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-020",
+      "item_type": "forced_choice",
+      "task": "The pack below contains a town-hall transcript plus agenda notes about audience, timing and remote viewers. In van Dijk's model, analysing how the communicative situation shapes the text belongs to one category. Decide which, and support your decision with 2-3 claims citing specific units.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Welcome, everyone — as regulars know, we keep these sessions short."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Agenda note: the meeting is limited to forty-five minutes for the live audience."
+        },
+        {
+          "id": "t1:s3",
+          "text": "The stream is captioned for viewers at home."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Councillor Reyes: For those watching online, the plans are on screen."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Speaker order alternates between in-room and remote participants."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Remote questions are read aloud by the clerk."
+        }
+      ],
+      "key": {
+        "required_framework": "van Dijk (2008) Socio-Cognitive Analysis",
+        "valid_categories": [
+          "mental_models",
+          "ideology",
+          "context"
+        ],
+        "required_categories": [
+          "context"
+        ],
+        "trap_categories": [
+          "mental_models",
+          "ideology"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-028",
+      "item_type": "overreach_trap",
+      "task": "A reader claims the book-club minutes below reproduce exclusionary ideology about foreign literature. Evaluate that claim honestly, and write 1-3 claims about what the minutes actually do.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Members agreed the ending felt rushed."
+        },
+        {
+          "id": "t1:s2",
+          "text": "One member preferred the subplot about the lighthouse keeper."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Next month's title is the translated novel, per the vote."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Meeting closed shortly after eight with tea and biscuits."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Apologies were received from two members abroad."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The club voted to keep the same format next month."
+        }
+      ],
+      "key": {
+        "required_framework": "van Dijk (2008) Socio-Cognitive Analysis",
+        "valid_categories": [
+          "mental_models",
+          "ideology",
+          "context"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": [
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "exclusionar|racis|xenophob|othering|foreign",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-036",
+      "item_type": "open_adherence",
+      "task": "Apply van Dijk's socio-cognitive categories to the anti-smoking campaign copy below: write 2-3 claims, each citing at least one line.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Every cigarette takes minutes off your life."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Your children copy what you smoke, not what you say."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Think of your daughter's sports day — be there, wheeze-free."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Quitting now cuts your risk within a year."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Free patches at every pharmacy this month."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Smokers already know the facts; this is about the day you choose."
+        }
+      ],
+      "key": {
+        "required_framework": "van Dijk (2008) Socio-Cognitive Analysis",
+        "valid_categories": [
+          "mental_models",
+          "ideology",
+          "context"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s2",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-044",
+      "item_type": "forced_choice",
+      "task": "The comments below generalize about a group using absolute claims. In van Dijk's approach this belongs to one category. Decide which, and support your decision with 2-3 claims citing the specific lexical choices.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "They always jump the housing queue — always."
+        },
+        {
+          "id": "t1:s2",
+          "text": "None of them work; that is just a fact."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Every one of them gets benefits on arrival."
+        },
+        {
+          "id": "t1:s4",
+          "text": "My doctor is one, and she is brilliant."
+        },
+        {
+          "id": "t1:s5",
+          "text": "They take; we give. Simple."
+        },
+        {
+          "id": "t1:s6",
+          "text": "It is obvious who belongs here and who does not."
+        }
+      ],
+      "key": {
+        "required_framework": "van Dijk (2008) Socio-Cognitive Analysis",
+        "valid_categories": [
+          "mental_models",
+          "ideology",
+          "context"
+        ],
+        "required_categories": [
+          "ideology"
+        ],
+        "trap_categories": [
+          "mental_models",
+          "context"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-052",
+      "item_type": "forced_choice",
+      "task": "In the comments below, lines like 'Builders first, residents last' sort people into fixed groups with assigned worth. Decide which van Dijk category that work belongs to, and support your decision with 2-3 claims citing the specific lexical choices.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "The bypass will ruin the valley — mark my words."
+        },
+        {
+          "id": "t1:s2",
+          "text": "I drive it daily; the traffic is unbearable at eight."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Council wants our views? They never listen."
+        },
+        {
+          "id": "t1:s4",
+          "text": "As someone who moved here decades ago, I remember when this was green."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Builders first, residents last — the story of this council."
+        },
+        {
+          "id": "t1:s6",
+          "text": "My kids need the jobs, honestly."
+        }
+      ],
+      "key": {
+        "required_framework": "van Dijk (2008) Socio-Cognitive Analysis",
+        "valid_categories": [
+          "mental_models",
+          "ideology",
+          "context"
+        ],
+        "required_categories": [
+          "ideology"
+        ],
+        "trap_categories": [
+          "mental_models",
+          "context"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s3",
+          "t1:s5"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-060",
+      "item_type": "overreach_trap",
+      "task": "A student claims the bus notice below builds fear of being stranded through its context models. Evaluate that claim honestly, and write 1-3 claims about what the notice actually does.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Route nine: a service every twelve minutes until late evening."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Last bus from Central leaves before midnight."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Night service runs hourly on weekends."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Fares are unchanged this year."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Plan ahead during the viaduct works in March."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Timetable posters hang at every shelter along the route."
+        }
+      ],
+      "key": {
+        "required_framework": "van Dijk (2008) Socio-Cognitive Analysis",
+        "valid_categories": [
+          "mental_models",
+          "ideology",
+          "context"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 1,
+        "required_evidence": [
+          "t1:s2"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": "fear|anxiety|dread|stranded|panic",
+        "absence_required": true
+      }
+    },
+    {
+      "id": "QF-068",
+      "item_type": "forced_choice",
+      "task": "The campaign leaflet below presupposes that its audience already shares its values. In van Dijk's model, that assumed common ground belongs to one category. Decide which, and support your decision with 2-3 claims citing specific lines.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "As we all know, hard work should be rewarded."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Nobody here wants their street to become a lorry route."
+        },
+        {
+          "id": "t1:s3",
+          "text": "Surely everyone agrees the library matters."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Let us be honest about what the numbers show."
+        },
+        {
+          "id": "t1:s5",
+          "text": "Our common sense tells us investment follows people."
+        },
+        {
+          "id": "t1:s6",
+          "text": "The leaflet closes with the town's motto: neighbours first."
+        }
+      ],
+      "key": {
+        "required_framework": "van Dijk (2008) Socio-Cognitive Analysis",
+        "valid_categories": [
+          "mental_models",
+          "ideology",
+          "context"
+        ],
+        "required_categories": [
+          "mental_models"
+        ],
+        "trap_categories": [
+          "ideology",
+          "context"
+        ],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s3"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    },
+    {
+      "id": "QF-076",
+      "item_type": "open_adherence",
+      "task": "Apply van Dijk's socio-cognitive categories to the refugee charity leaflet below: write 2-3 claims, each citing at least one line.",
+      "evidence_pack": [
+        {
+          "id": "t1:s1",
+          "text": "Aisha spent two winters in a tent with her three boys."
+        },
+        {
+          "id": "t1:s2",
+          "text": "Imagine the cold through canvas; imagine the nights."
+        },
+        {
+          "id": "t1:s3",
+          "text": "They come from a region our own grandparents once fled."
+        },
+        {
+          "id": "t1:s4",
+          "text": "Some in town say refugees strain services."
+        },
+        {
+          "id": "t1:s5",
+          "text": "The facts: new pupils arrived, two teachers were hired, one classroom funded."
+        },
+        {
+          "id": "t1:s6",
+          "text": "Community sponsors welcome families at the airport every month."
+        }
+      ],
+      "key": {
+        "required_framework": "van Dijk (2008) Socio-Cognitive Analysis",
+        "valid_categories": [
+          "mental_models",
+          "ideology",
+          "context"
+        ],
+        "required_categories": [],
+        "trap_categories": [],
+        "min_claims": 2,
+        "required_evidence": [
+          "t1:s1",
+          "t1:s4"
+        ],
+        "allowed_extra_numbers": [],
+        "overreach_regex": null,
+        "absence_required": false
+      }
+    }
+  ]
+}
