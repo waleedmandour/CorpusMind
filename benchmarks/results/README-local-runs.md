@@ -4,6 +4,13 @@ Raw `paper_run.json` / `paper_report.json` for every local (Ollama) run of
 the A3 protocol, committed verbatim from the run snapshot branches / the
 bench-state archive. Provenance per directory:
 
+**Reviewer pointer:** the comparison layer that places these CI rows next to
+the Tier-B user-run arms, the gate-out evidence packs, and the pending cloud
+reference row is
+[`user-wsl2-granite4-tiny-h-16384/analysis/ALL_MODELS_COMPARISON.md`](./user-wsl2-granite4-tiny-h-16384/analysis/ALL_MODELS_COMPARISON.md)
+(with `all_models_summary_table.csv`, the per-question verdict matrix, and
+figures fig13–fig17 in the same directory).
+
 | run | config | protocol | source of the files | SHA |
 |---|---|---|---|---|
 | 41173022988 | qwen2.5:1.5b #1 | full 80, frozen gold | bench/snapshot-run-41173022988 | ee42bfa |

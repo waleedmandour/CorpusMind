@@ -26,7 +26,14 @@ same morning with its evidence pack and no measurement — see
   `FIGURE_CAPTIONS_CROSS_MODEL.md`, `cross_model_summary_table.csv`,
   `cross_model_majority_vectors.csv`, `cross_model_category_means.csv`,
   `figures/fig8..fig12` PNG+PDF) comparing this arm against the committed
-  `qwen2.5:7b` and `llama3.1:8b` bundles. Every number is
+  `qwen2.5:7b` and `llama3.1:8b` bundles, plus the 2026-11-29 all-models
+  layer (`ALL_MODELS_COMPARISON.md`, `FIGURE_CAPTIONS_ALL_MODELS.md`,
+  `all_models_summary_table.csv`, `all_models_verdict_matrix.csv`,
+  `all_models_category_means_16384.csv`, `figures/fig13..fig17` PNG+PDF)
+  covering every LM artifact in the campaign — the CI qwen2.5:3b/1.5b rows
+  (@16384 and TRUNCATED-CONTEXT @4k), the granite3.3:8b and gemma4:e4b
+  gate-out evidence, and the pending gemini-3.8-flash reference row
+  (5/80 banked). Every number is
   script-recomputed from the committed artifacts with assertion
   cross-checks against the committed analysis; the repo scorer re-run in the
   analysis environment reproduces all 240 committed verdicts exactly.

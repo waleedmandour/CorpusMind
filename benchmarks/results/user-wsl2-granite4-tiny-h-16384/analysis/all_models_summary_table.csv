@@ -1,0 +1,14 @@
+arm,tier,context,deadline_s,reps,status,runs,pass_r1,pass_r2,pass_r3,pass_majority,wilson,hall_r1,hall_r2,hall_r3,mn_r1,mn_r2,mn_r3,tf_r1,tf_r2,tf_r3,no_answer_total,wall_median_s,wall_mean_s,slug
+qwen2.5:7b,"Tier-B user run (WSL2, CPU)",16384,900,3,measured (3 reps),committed bundle,21,21,23,20,"[0.1681, 0.3548]",34,35,31,13,11,11,10,10,11,9,"[174.8, 171.8, 172.1]",,user-wsl2-7b-16384
+llama3.1:8b,"Tier-B user run (WSL2, CPU)",16384,900,3,measured (3 reps),committed bundle,18,21,19,19,"[0.1576, 0.3414]",23,26,24,25,22,22,13,11,14,2,"[199.0, 191.3, 201.8]",,user-wsl2-llama3.1-8b-16384
+granite4:tiny-h,"Tier-B user run (WSL2, CPU)",16384,900,3,measured (3 reps),committed bundle,28,23,22,24,"[0.2106, 0.4077]",27,36,34,14,9,12,11,11,11,2,"[57.2, 56.8, 54.6]",,user-wsl2-granite4-tiny-h-16384
+qwen2.5:3b,"CI runner (ubuntu-latest, CPU)",16384,300,1,"measured (n=1, CI runner)",run-41306203484,18,,,18,"[0.1473, 0.3279]",31,,,18,,,13,,,0,146.2,139.4,run-41306203484
+qwen2.5:1.5b,"CI runner (ubuntu-latest, CPU)",16384,300,1,"measured (n=1, CI runner)",run-41306208341,15,,,15,"[0.1171, 0.2866]",30,,,21,,,14,,,0,74.3,72.4,run-41306208341
+qwen2.5:3b,"CI runner (ubuntu-latest, CPU)",4096,300,1,"measured (n=1, TRUNCATED-CONTEXT)",run-41306198564,4,,,4,"[0.0196, 0.1216]",29,,,33,,,14,,,0,48.2,65.2,run-41306198564
+qwen2.5:3b,"CI runner (ubuntu-latest, CPU)",4096,300,1,"measured (n=1, TRUNCATED-CONTEXT)",run-41296669898,4,,,4,"[0.0196, 0.1216]",26,,,37,,,13,,,0,38.3,44.4,run-41296669898
+qwen2.5:1.5b,"CI runner (ubuntu-latest, CPU)",4096,300,1,"measured (n=1, TRUNCATED-CONTEXT)",run-41173022988,13,,,13,"[0.0975, 0.2584]",39,,,14,,,14,,,0,21.4,21.2,run-41173022988
+qwen2.5:1.5b,"CI runner (ubuntu-latest, CPU)",4096,300,1,"measured (n=1, TRUNCATED-CONTEXT)",run-41185282664,12,,,12,"[0.0879, 0.2441]",44,,,11,,,13,,,0,36.7,45.0,run-41185282664
+qwen2.5:1.5b,"CI runner (ubuntu-latest, CPU)",4096,300,1,"measured (n=1, TRUNCATED-CONTEXT)",run-41189716613,12,,,12,"[0.0879, 0.2441]",43,,,12,,,13,,,0,47.7,54.3,run-41189716613
+qwen2.5:3b,"CI runner (ubuntu-latest, CPU)",4096,300,1,"measured (n=1, TRUNCATED-CONTEXT)",run-41176056150,6,,,6,"[0.0348, 0.1541]",23,,,37,,,14,,,0,44.2,60.7,run-41176056150
+qwen2.5:3b,"CI runner (ubuntu-latest, CPU)",4096,300,1,"measured (n=1, TRUNCATED-CONTEXT)",run-41194918539,6,,,6,"[0.0348, 0.1541]",24,,,36,,,14,,,0,,,run-41194918539
+qwen2.5:3b,"CI runner (ubuntu-latest, CPU)",4096,300,1,"measured (n=1, TRUNCATED-CONTEXT)",run-41202610042,5,,,5,"[0.027, 0.1381]",30,,,31,,,14,,,0,,,run-41202610042

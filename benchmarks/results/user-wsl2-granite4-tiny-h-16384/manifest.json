@@ -1,7 +1,7 @@
 {
  "run_url": "local://Waleed-Desktop/WSL2-Ubuntu24.04-tierB-user-run",
  "commit": "5a5e43fa0c9e6a903dc06f79579b732a9f666bca",
- "utc": "2026-11-29T09:30:30+00:00",
+ "utc": "2026-11-29T10:34:51+00:00",
  "runner": {
   "platform": null,
   "cpu_count": null,
@@ -11,8 +11,13 @@
  "files": [
   {
    "path": "README.md",
-   "sha256": "66b7c164a331e7dc22cf833e9f7b81539cd9fb0846a35d23f0bd87763bae324c",
-   "bytes": 3724
+   "sha256": "3ba0885ee258ba29100a872b58287c7ae7340c2335ef353da3c7da533710a875",
+   "bytes": 4198
+  },
+  {
+   "path": "analysis/ALL_MODELS_COMPARISON.md",
+   "sha256": "5d1d43b5e95540186e82357243e524e9ec437aedd50b7bab072a4c33df19ca4c",
+   "bytes": 10528
   },
   {
    "path": "analysis/CROSS_MODEL_COMPARISON.md",
@@ -25,6 +30,11 @@
    "bytes": 3036
   },
   {
+   "path": "analysis/FIGURE_CAPTIONS_ALL_MODELS.md",
+   "sha256": "09ce644b83988a58da32a78db6ac47e0549c9c4874be3aae5ca76f2b403c9eff",
+   "bytes": 2779
+  },
+  {
    "path": "analysis/FIGURE_CAPTIONS_CROSS_MODEL.md",
    "sha256": "5222bb355a434e49204273b81199da145eab245f1306fe97cc38042d13f0d6b0",
    "bytes": 2435
@@ -33,6 +43,21 @@
    "path": "analysis/RESULTS_SUMMARY.md",
    "sha256": "5176a9b94100d1b46251d57fd92bbeaf6193cb52a8245c6dee67d318efcc4478",
    "bytes": 14287
+  },
+  {
+   "path": "analysis/all_models_category_means_16384.csv",
+   "sha256": "5de8e834d9886400dc402824d86b28e440a161228df65e3fcb03a67ab53dc133",
+   "bytes": 652
+  },
+  {
+   "path": "analysis/all_models_summary_table.csv",
+   "sha256": "cb042c34303171829c2fbf5b87a6714b2c5149d1872ad2b65146c30ab0a95d51",
+   "bytes": 2550
+  },
+  {
+   "path": "analysis/all_models_verdict_matrix.csv",
+   "sha256": "13744253abf2dc15fe11adfdebdb36097e0f2e6a4f5903089f737119fb65a17a",
+   "bytes": 13171
   },
   {
    "path": "analysis/cross_model_category_means.csv",
@@ -78,6 +103,56 @@
    "path": "analysis/figures/fig12_category_cross_model.png",
    "sha256": "db8e4db82d001cde4e611258309aa18cc89bba8b77e9dcca18e9a5a5f6e7b12b",
    "bytes": 110679
+  },
+  {
+   "path": "analysis/figures/fig13_all_models_pass_rates.pdf",
+   "sha256": "9fdeb674382b1ddbf2f46f4765490af765b06bd3dcbc55f6a44fb61a0fe78804",
+   "bytes": 46386
+  },
+  {
+   "path": "analysis/figures/fig13_all_models_pass_rates.png",
+   "sha256": "c292e8eb63811a47cd748a1017a4266f64f4e3a81dc0dd2e2866d1117ff67137",
+   "bytes": 269438
+  },
+  {
+   "path": "analysis/figures/fig14_all_models_halluc_16384.pdf",
+   "sha256": "32931e0ae3fdaae56d8b353acf9032ec38efff823bff0133c91fcc5b6ec0a29d",
+   "bytes": 27159
+  },
+  {
+   "path": "analysis/figures/fig14_all_models_halluc_16384.png",
+   "sha256": "0188a65dd0078516518e3570062414b4ba5f2911c46809b8690ed341c60c41e1",
+   "bytes": 104278
+  },
+  {
+   "path": "analysis/figures/fig15_all_models_composition_contexts.pdf",
+   "sha256": "43418f564317ea37691089206af0012d22a7daa258b090efc787ebb0de0caa60",
+   "bytes": 29661
+  },
+  {
+   "path": "analysis/figures/fig15_all_models_composition_contexts.png",
+   "sha256": "a28f6a42fabfaddfbe2977de1bf2f08d4dc4d63e7f5a751c927358157033b1cf",
+   "bytes": 186573
+  },
+  {
+   "path": "analysis/figures/fig16_all_models_evidence_map.pdf",
+   "sha256": "7a9d56fb08cad6e1b2dfc1c64480d912ccc60b0b37c5f8438bc5641242eb688c",
+   "bytes": 34723
+  },
+  {
+   "path": "analysis/figures/fig16_all_models_evidence_map.png",
+   "sha256": "48de527062a7461709db11fd66c31bb48f1a20f380111d296eb39da400fa1973",
+   "bytes": 156801
+  },
+  {
+   "path": "analysis/figures/fig17_all_models_category_16384.pdf",
+   "sha256": "636b275c7c898b7b0fa1ed8b9d96d621cc46c58a15033f8f2bfc5e01543fd5ee",
+   "bytes": 28326
+  },
+  {
+   "path": "analysis/figures/fig17_all_models_category_16384.png",
+   "sha256": "b85a53bb0ba050ed07d15925bbb864f3cc6dcfa2a489d79b326c73d5b3299662",
+   "bytes": 187749
   },
   {
    "path": "analysis/figures/fig1_verdict_composition.pdf",
