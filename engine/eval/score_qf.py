@@ -344,7 +344,7 @@ def wilson(k: int, n: int) -> tuple[float, float]:
 
 def majority(docs: list[dict[str, Any]], label: str) -> dict[str, Any]:
     bank = {q["id"]: q for q in load_bank()}
-    per_rep: dict[str, dict[str, str]] = []
+    per_rep: list[dict[str, str]] = []
     for d in docs:
         by_id = {e["id"]: e for e in d.get("results", [])}
         rep = {}
@@ -431,8 +431,8 @@ def main() -> None:
         print(json.dumps(res, indent=1))
         return
     if args.holm is not None:
-        res = holm(args.holm)
-        print(json.dumps(res, indent=1))
+        holm_res = holm(args.holm)
+        print(json.dumps(holm_res, indent=1))
         return
     if not args.runs:
         raise SystemExit("provide run JSON(s)")
