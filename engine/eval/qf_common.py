@@ -30,7 +30,8 @@ SYSTEM_TEMPLATE = (
 
 def load_cards() -> dict[str, dict[str, Any]]:
     doc = json.loads((BANK_DIR / "cards.json").read_text(encoding="utf-8"))
-    return doc["cards"]
+    cards: dict[str, dict[str, Any]] = doc["cards"]
+    return cards
 
 
 def _load_item_file(path: Path) -> list[dict[str, Any]]:
@@ -55,7 +56,8 @@ def load_bank() -> list[dict[str, Any]]:
 
 def load_calibration() -> list[dict[str, Any]]:
     doc = json.loads((BANK_DIR / "calibration.json").read_text(encoding="utf-8"))
-    return doc["items"]
+    items: list[dict[str, Any]] = doc["items"]
+    return items
 
 
 def get_item(item_id: str) -> dict[str, Any]:
@@ -82,7 +84,7 @@ def user_message(item: dict[str, Any], card: dict[str, Any]) -> str:
         if c.get("description"):
             line += f" — {c['description']}"
         cats.append(line)
-    fw = card["full_name"]
+    fw: str = card["full_name"]
     return (
         f"TASK: {item['task']}\n\n"
         f"EVIDENCE PACK:\n{pack}\n\n"
