@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net" agent="fig1 faithful redraw with README pending-fix correction (RTL fonts), 2026-11-30" version="24.7.7">
+  <diagram id="fig1-corrected" name="fig1-corrected (draw.io source, corrected 2026-11-30)">
+    <mxGraphModel dx="1540" dy="1400" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1560" pageHeight="1180" math="0" shadow="0" background="#FFFFFF">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="band1" value="" style="rounded=1;arcSize=2;fillColor=#EAF3FB;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="70" y="60" width="1080" height="300" as="geometry" />
+        </mxCell>
+        <mxCell id="band1_bar" value="" style="rounded=0;fillColor=#0072B2;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="94" y="82" width="6" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="band1_title" value="&lt;b style=&quot;font-size:17px;&quot;&gt;Presentation layer&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;One interface, two shells — identical analysis surface&lt;/font&gt;&lt;br/&gt;&lt;b style=&quot;font-size:11px;&quot; color=&quot;#64748B&quot;&gt;TIER 1&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=middle;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="108" y="76" width="1000" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="c_tauri" value="&lt;b style=&quot;font-size:13.5px;&quot;&gt;Tauri 2 desktop shell&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;Windows · macOS (Intel &amp; Apple silicon) · Linux&lt;/font&gt;" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0072B2;strokeWidth=2;align=left;verticalAlign=top;spacing=12;spacingTop=10;spacingLeft=14;spacingRight=12;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="95" y="140" width="510" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="c_webui" value="&lt;b style=&quot;font-size:13.5px;&quot;&gt;Web UI — React + TypeScript&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;Vite single-page app served by the shell or hosted&lt;/font&gt;" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0072B2;strokeWidth=2;align=left;verticalAlign=top;spacing=12;spacingTop=10;spacingLeft=14;spacingRight=12;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="625" y="140" width="510" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="c_sigma" value="&lt;b style=&quot;font-size:13.5px;&quot;&gt;Network views — Sigma.js&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;WebGL renderer with automatic 2D-canvas fallback&lt;/font&gt;" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0072B2;strokeWidth=2;align=left;verticalAlign=top;spacing=12;spacingTop=10;spacingLeft=14;spacingRight=12;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="95" y="244" width="510" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="c_rtl" value="&lt;b style=&quot;font-size:13.5px;&quot;&gt;Full RTL interface mirroring&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;Arabic and Urdu right-to-left UI, Inter/Segoe UI + Noto Sans Arabic + Noto Nastaliq Urdu fonts&lt;/font&gt;" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#0072B2;strokeWidth=2;align=left;verticalAlign=top;spacing=12;spacingTop=10;spacingLeft=14;spacingRight=12;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="625" y="244" width="510" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="conn1_u" value="▼" style="text;html=1;align=center;verticalAlign=middle;fontSize=12;fontColor=#94A3B8;" vertex="1" parent="1">
+          <mxGeometry x="598" y="366" width="24" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="conn1" value="JSON over localhost — the UI never touches Python directly" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#E2E8F0;align=center;verticalAlign=middle;fontSize=12;fontColor=#475569;" vertex="1" parent="1">
+          <mxGeometry x="380" y="382" width="460" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="conn1_d" value="▼" style="text;html=1;align=center;verticalAlign=middle;fontSize=12;fontColor=#94A3B8;" vertex="1" parent="1">
+          <mxGeometry x="598" y="410" width="24" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="band2" value="" style="rounded=1;arcSize=2;fillColor=#E8F5F0;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="70" y="424" width="1080" height="300" as="geometry" />
+        </mxCell>
+        <mxCell id="band2_bar" value="" style="rounded=0;fillColor=#009E73;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="94" y="446" width="6" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="band2_title" value="&lt;b style=&quot;font-size:17px;&quot;&gt;Analysis engine&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;Local-first: nothing leaves the researcher's machine&lt;/font&gt;&lt;br/&gt;&lt;b style=&quot;font-size:11px;&quot; color=&quot;#64748B&quot;&gt;TIER 2&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=middle;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="108" y="440" width="1000" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="c_fastapi" value="&lt;b style=&quot;font-size:13.5px;&quot;&gt;FastAPI application server&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;REST API over localhost; ships as a packaged sidecar with the desktop app&lt;/font&gt;" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#009E73;strokeWidth=2;align=left;verticalAlign=top;spacing=12;spacingTop=10;spacingLeft=14;spacingRight=12;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="95" y="504" width="510" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="c_sqlite" value="&lt;b style=&quot;font-size:13.5px;&quot;&gt;SQLite project storage&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;Corpora, documents, vector cache, saved queries, provenance&lt;/font&gt;" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#009E73;strokeWidth=2;align=left;verticalAlign=top;spacing=12;spacingTop=10;spacingLeft=14;spacingRight=12;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="625" y="504" width="510" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="c_jobs" value="&lt;b style=&quot;font-size:13.5px;&quot;&gt;Background job runner&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;Chunked, cancellable bulk jobs with progress; one bulk job at a time&lt;/font&gt;" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#009E73;strokeWidth=2;align=left;verticalAlign=top;spacing=12;spacingTop=10;spacingLeft=14;spacingRight=12;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="95" y="608" width="510" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="c_trouble" value="&lt;b style=&quot;font-size:13.5px;&quot;&gt;Smart Troubleshooting&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;Built-in diagnostics for models, resources and engine health&lt;/font&gt;" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#009E73;strokeWidth=2;align=left;verticalAlign=top;spacing=12;spacingTop=10;spacingLeft=14;spacingRight=12;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="625" y="608" width="510" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="conn2_u" value="▼" style="text;html=1;align=center;verticalAlign=middle;fontSize=12;fontColor=#94A3B8;" vertex="1" parent="1">
+          <mxGeometry x="598" y="730" width="24" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="conn2" value="in-process calls to model libraries — no subprocess per query" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;fillColor=#F1F5F9;strokeColor=#E2E8F0;align=center;verticalAlign=middle;fontSize=12;fontColor=#475569;" vertex="1" parent="1">
+          <mxGeometry x="360" y="746" width="500" height="26" as="geometry" />
+        </mxCell>
+        <mxCell id="conn2_d" value="▼" style="text;html=1;align=center;verticalAlign=middle;fontSize=12;fontColor=#94A3B8;" vertex="1" parent="1">
+          <mxGeometry x="598" y="774" width="24" height="14" as="geometry" />
+        </mxCell>
+        <mxCell id="band3" value="" style="rounded=1;arcSize=2;fillColor=#FDF1E6;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="70" y="788" width="1080" height="300" as="geometry" />
+        </mxCell>
+        <mxCell id="band3_bar" value="" style="rounded=0;fillColor=#D55E00;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="94" y="810" width="6" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="band3_title" value="&lt;b style=&quot;font-size:17px;&quot;&gt;NLP &amp; AI layer&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;Deterministic NLP first; language models only where they earn their place&lt;/font&gt;&lt;br/&gt;&lt;b style=&quot;font-size:11px;&quot; color=&quot;#64748B&quot;&gt;TIER 3&lt;/b&gt;" style="text;html=1;align=left;verticalAlign=middle;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="108" y="804" width="1000" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="c_spacy" value="&lt;b style=&quot;font-size:13.5px;&quot;&gt;spaCy pipelines × 5 languages&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;English, Arabic, Urdu, Hindi, Persian — POS, dependency, sentences&lt;/font&gt;" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D55E00;strokeWidth=2;align=left;verticalAlign=top;spacing=12;spacingTop=10;spacingLeft=14;spacingRight=12;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="95" y="868" width="510" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="c_camel" value="&lt;b style=&quot;font-size:13.5px;&quot;&gt;CAMeL Tools (Arabic)&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;Morphology: root, pattern, lemma, stem; dialect &amp; register identification&lt;/font&gt;" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D55E00;strokeWidth=2;align=left;verticalAlign=top;spacing=12;spacingTop=10;spacingLeft=14;spacingRight=12;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="625" y="868" width="510" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="c_bge" value="&lt;b style=&quot;font-size:13.5px;&quot;&gt;Vector search — bge-m3&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;Multilingual embeddings via Ollama; cached locally in SQLite&lt;/font&gt;" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D55E00;strokeWidth=2;align=left;verticalAlign=top;spacing=12;spacingTop=10;spacingLeft=14;spacingRight=12;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="95" y="972" width="510" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="c_agent" value="&lt;b style=&quot;font-size:13.5px;&quot;&gt;Grounded AI agent&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;27 registered tools; local Ollama or cloud OpenAI / Anthropic&lt;/font&gt;" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D55E00;strokeWidth=2;align=left;verticalAlign=top;spacing=12;spacingTop=10;spacingLeft=14;spacingRight=12;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="625" y="972" width="510" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="sidecar" value="" style="rounded=1;arcSize=4;fillColor=#FDF6E7;strokeColor=#E69F00;strokeWidth=2;dashed=1;dashPattern=6 4;" vertex="1" parent="1">
+          <mxGeometry x="1190" y="60" width="310" height="480" as="geometry" />
+        </mxCell>
+        <mxCell id="side_title" value="&lt;b style=&quot;font-size:15px;&quot;&gt;Student Mode&lt;/b&gt;&lt;br/&gt;&lt;font style=&quot;font-size:12px;&quot; color=&quot;#64748B&quot;&gt;Optional classroom layer: the teacher's device acts as the classroom server.&lt;/font&gt;" style="text;html=1;align=left;verticalAlign=middle;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="1206" y="74" width="278" height="64" as="geometry" />
+        </mxCell>
+        <mxCell id="sc1" value="Read-only classroom site over the local network, served by a Caddy sidecar" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#E69F00;strokeWidth=1.5;align=left;verticalAlign=middle;spacing=10;spacingLeft=12;spacingRight=10;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="1206" y="148" width="278" height="92" as="geometry" />
+        </mxCell>
+        <mxCell id="sc2" value="Concurrent seats capped by device and LM resources" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#E69F00;strokeWidth=1.5;align=left;verticalAlign=middle;spacing=10;spacingLeft=12;spacingRight=10;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="1206" y="250" width="278" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="sc3" value="Anonymous audit log: every query + answer, no IPs, tokens or session IDs" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#E69F00;strokeWidth=1.5;align=left;verticalAlign=middle;spacing=10;spacingLeft=12;spacingRight=10;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="1206" y="340" width="278" height="96" as="geometry" />
+        </mxCell>
+        <mxCell id="sc4" value="Students join by URL or QR code; browser only" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#E69F00;strokeWidth=1.5;align=left;verticalAlign=middle;spacing=10;spacingLeft=12;spacingRight=10;fontSize=12;fontColor=#1F2937;" vertex="1" parent="1">
+          <mxGeometry x="1206" y="446" width="278" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="footer" value="All processing is local; the only optional network calls are user-configured AI providers (Ollama, OpenAI, Anthropic)." style="text;html=1;align=center;verticalAlign=middle;fontSize=12;fontColor=#94A3B8;fontStyle=2;" vertex="1" parent="1">
+          <mxGeometry x="70" y="1120" width="1430" height="30" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
