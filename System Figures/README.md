@@ -60,7 +60,7 @@ draw.io plugin to review and adjust manually, then re-export PNG/PDF/SVG
    on consumer hardware; synthetic stress runs reach 10M tokens; production
    scale (millions of tokens) is a stated roadmap item.
 
-### Pending fixes (flagged in the 2026-11-05 review, not yet applied)
+### Pending fixes (flagged in the 2026-11-05 review; the fig1 and fig2 items are applied in the new .drawio sources as of 2026-11-30 — see the next section; the exported PNG/PDF/SVG still show the old text until re-exported, and the fig3 items remain fully open)
 
 - **fig1**: the RTL card says "Cairo/Segoe fonts" — the web UI ships
   Inter/Segoe UI + Noto Sans Arabic + Noto Nastaliq Urdu (no Cairo).
@@ -70,6 +70,23 @@ draw.io plugin to review and adjust manually, then re-export PNG/PDF/SVG
   tsv/txt/json + network SVG/PNG + Methods PDF).
 - **fig3**: drop the internal "(r4)" reference; the dialect list may add
   Classical (pipeline supports MSA, Egyptian, Gulf, Levantine, Classical).
+
+## Corrections (2026-11-30) — fig1/fig2 draw.io sources added
+
+`fig1_system_architecture.drawio` and `fig2_analysis_workflow.drawio` (new) are
+the editable draw.io sources of fig1 and fig2, redrawn faithfully in the fig0
+style with the fig1/fig2 pending fixes above applied:
+
+1. **fig1** — the RTL card now lists the fonts the web UI actually ships:
+   Inter/Segoe UI + Noto Sans Arabic + Noto Nastaliq Urdu (no Cairo).
+2. **fig2** — item 8 now reads "12 YAML framework lenses + 8 vision-LM
+   discourse routes (Kress & van Leeuwen)"; item 11 now lists the exports
+   that exist: xlsx, csv, tsv, txt, json tables + collocation-network
+   SVG/PNG (methods.pdf remains item 12).
+
+As with fig0, open the .drawio in diagrams.net or the VS Code draw.io plugin
+to review and adjust manually, then re-export PNG/PDF/SVG — the current
+raster/vector exports still show the pre-correction text.
 
 ## Design tokens
 
