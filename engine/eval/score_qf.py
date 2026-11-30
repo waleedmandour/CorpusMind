@@ -43,11 +43,10 @@ import json
 import math
 import random
 import re
-import sys
 from pathlib import Path
 from typing import Any
 
-from eval.qf_common import load_bank, load_calibration, load_cards
+from eval.qf_common import load_bank, load_calibration
 
 # --- number extraction (mirrors eval/score.py semantics) ---------------------
 _NUM_RE = re.compile(r"(?<![\w:.:-])-?\d+(?:\.\d+)?%?")
