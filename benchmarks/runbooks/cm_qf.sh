@@ -62,7 +62,7 @@ TAG="${TAG:-q7_qf16k}"
 
 CTX=16384
 OLLAMA_PIN="0.40.13"
-QF_PLAN="benchmarks/plans/2026-11-29_qf-framework-fidelity-plan-v1.md"
+QF_PLAN="benchmarks/plans/2026-11-29_qf-framework-fidelity-plan-v1.md benchmarks/plans/2026-11-29_qf-framework-fidelity-plan-v1-addendum-1.md benchmarks/plans/2026-11-30_qf-framework-fidelity-plan-v1-addendum-2.md"
 RAW_BASE="${RAW_BASE:-https://raw.githubusercontent.com/waleedmandour/CorpusMind/main}"
 SELFTEST_PORT=11435
 TIMEOUT_S=900
@@ -182,8 +182,9 @@ step_prep() {
   local head; head=$(git -C "$REPO" rev-parse HEAD)
   ok "engine checkout HEAD: $head"
   # engine-diff gate: production engine untouched since the v2.0.2 freeze
-  local d; d=$(git -C "$REPO" diff ee42bfa HEAD -- engine ':!engine/eval' | wc -l)
-  [ "$d" = 0 ] || bad "engine-diff gate: $d lines changed vs ee42bfa outside engine/eval (must be 0)"
+  # (base cf5fafe per plan addendum-2; ee42bfa predates the 2.0.2 bump + mypy config fix)
+  local d; d=$(git -C "$REPO" diff cf5fafe HEAD -- engine ':!engine/eval' | wc -l)
+  [ "$d" = 0 ] || bad "engine-diff gate: $d lines changed vs cf5fafe outside engine/eval (must be 0; addendum-2)"
   # frozen grounding artifacts untouched
   gh=$(sha256sum "$REPO/engine/eval/data/gold/grounding_gold.json" | cut -c1-8)
   [ "$gh" = "480f5230" ] || bad "grounding gold sha256 prefix $gh != 480f5230"
