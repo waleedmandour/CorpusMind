@@ -116,7 +116,7 @@ async def run(
                         "completion_tokens": (body.get("usage") or {}).get("completion_tokens"),
                         "prompt_tokens": (body.get("usage") or {}).get("prompt_tokens"),
                     }
-            except Exception as exc:  # noqa: BLE001 - harness records everything
+            except Exception as exc:  # harness records everything
                 entry = {"id": item["id"], "answer": "",
                          "error": f"{type(exc).__name__}: {exc}"}
             entry["wall_ms"] = int((time.monotonic() - t0) * 1000)
