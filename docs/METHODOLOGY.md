@@ -380,9 +380,22 @@ token at a time; O(n) via an incremental window counter.
 
 ### MTLD — McCarthy & Jarvis (2010) — new in v1.0.1
 
-The number of sequential factor-runs (TTR falling to 0.72) per token count,
-averaged over the forward and backward pass; partial final factors are linearly
-interpolated. Higher = more diverse.
+The number of sequential factor-runs (TTR falling to 0.72) per token count;
+partial final factors are linearly interpolated. Higher = more diverse.
+
+Two aggregation forms exist and differ:
+- **Published form (McCarthy & Jarvis 2010; lexicalrichness):** the mean of the
+  two directional MTLD scores, len/factors_forward and len/factors_backward.
+- **Engine v1.0.1-v2.0.2 (deviation, correction scheduled):**
+  len(tokens)/mean(forward_factors, backward_factors) - the harmonic mean of the
+  two directional scores, which coincides with the published form only when both
+  passes find the same factor count and is otherwise systematically lower (up to
+  2.87% on the parity battery; `bench-state/artifacts/a6_parity.json`). By the
+  project standard that a wrong constant is a validity bug, this is a defect
+  against the published definition, not a neutral convention: the correction
+  (three lines plus tests) is scheduled for the next freeze with a full battery
+  re-run, and until then MTLD values are computed with the alternate aggregation
+  and disclosed as such. No frozen gold value quotes MTLD.
 
 ### Guiraud's Root TTR — new in v1.0.1
 
@@ -390,7 +403,7 @@ $$\text{Guiraud} = \frac{|\text{types}|}{\sqrt{|\text{tokens}|}}$$
 
 - **Use:** a one-number size-robust index, common in L2/child-language research
 
-All five indices (TTR, STTR, MATTR, MTLD, Guiraud) are returned together in
+All six indices (TTR, STTR, MATTR, MTLD, HD-D, Guiraud) are returned together in
 the frequency result's `lexical_diversity` object.
 
 ## Reproducibility
