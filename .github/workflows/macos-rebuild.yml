@@ -49,7 +49,12 @@ jobs:
   # ──────────────────────────────────────────────────────────────────────
   macos-arm64:
     name: macOS (Apple Silicon) — sealed
-    runs-on: macos-14
+    # v2.0.3 rebuild: macos-14 (arm64, us-default) started rejecting every
+    # dispatch with "The configuration 'macos-14-arm64-us-default' is not
+    # supported" (same outage release.yml §macos-arm64 documents); this
+    # mirror workflow was still pinned to it and would cancel at start.
+    # macos-15 is the same arm64 pool on the newer image.
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       CM_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
