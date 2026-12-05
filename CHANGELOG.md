@@ -6,6 +6,70 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
+## [2.0.3] — 2026-12-05 (pre-release)
+
+Pre-release rebuild of the 2.0.2 code base with the 1.6 GB RTF upload failure
+fixed and the corpus pipeline hardened. Field report: a 1.6 GB corpus of RTF
+files selected through the desktop uploader died during ingest with
+"✗ Upload failed: Invalid array length". Root-caused to the bundled
+@tauri-apps/plugin-http 2.5.9 guest code, which built a per-byte JavaScript
+array of the request body (`Array.from(new Uint8Array(buffer))` — a
+RangeError once the body reaches ~400 MB). The upstream fix landed in
+plugin-http 2.9.0 (2026-11-10, after the v2.0.2 build resolved ^2.5.9 to
+2.8.3), so the shipped app carried the defect through no fault of its own
+code.
+
+### Fixed
+
+- **Upload crash ("Invalid array length")**: `@tauri-apps/plugin-http`
+  bumped ^2.5.9 → ^2.10.0 — request bodies now cross the IPC as raw bytes
+  with no per-byte array. Fixes large uploads on every path that uses
+  plugin-http (dropzone, image batches, exports).
+- **Bilingual alignment (Arabic Tools)**: sentence tokens were grouped by
+  `sentence_idx` alone, discarding `document_id`, so multi-document parallel
+  corpora merged every document's sentence 0 into chimeric pseudo-sentences
+  that were then aligned against the English side. Grouping is now
+  (document_id, sentence_idx); `AlignedPair` carries real document ids and
+  line ids include the document.
+- **Broken-plural detection**: the no-pattern fallback in
+  `CamelBackend.analyze` tested the whole submitted text's ending
+  (`text.endswith`) instead of the token under analysis (`tok_text`).
+- **dediacritize flag honored**: the `dediacritize` parameter of the Arabic
+  analysis was accepted but never read; when set, lemma and stem are now
+  dediacritized (surface text, root and Buckwalter untouched).
+- **Format contract**: the frontend accept lists advertised .tsv/.json/
+  .log/.srt/.vert/.vrt, which the engine never parsed. The dropzone accept
+  attribute, format labels and native picker filters now match
+  `engine/ingestion/parsing.py` exactly.
+
+### Added
+
+- **Convert to low-size format (RTF → TXT)**: a local desktop command
+  (`convert_corpus_files`) strips RTF into clean UTF-8 .txt next to the
+  originals — no HTTP round trip — and re-selects the outputs for upload.
+  Arabic RTF is converted faithfully: `\'hh` byte runs are decoded with the
+  document's declared code page (`\ansicpg`, 1256 Windows Arabic included)
+  and `\uN` escapes map directly. Both uploaders show the action when RTF
+  files are selected and report the size saving.
+- **Engine-side .rtf ingestion**: `parse_rtf` in `engine/ingestion/parsing.py`
+  mirrors the desktop converter (same fixtures, no new dependency), so
+  browser/PWA clients can ingest .rtf directly too.
+- **Per-file corpus upload with progress**: the native-picker Rust command
+  now sends one POST per file instead of one giant multipart request — peak
+  memory is the largest single file, a bad file fails alone, per-file
+  deadlines scale with size (120 s + 8 s/MB, capped 1800 s), files over the
+  engine's 50 MB cap are skipped up front with an actionable message, and
+  `corpus-upload-progress` events drive a "Uploading k/N: file" readout.
+  The dropzone opens the native picker in desktop mode and drag-and-drop
+  carries real file paths via the Tauri drag-drop event.
+
+### Tests
+
+- 17 new engine tests for the RTF parser (`tests/test_rtf_parsing.py`).
+- 13 Rust unit tests for the RTF converter (in `lib.rs`, `cargo test`).
+- 59 web vitest suites pass unchanged; web typecheck and production build
+  green.
+
 ## [2.0.2] — 2026-11-01
 
 Release-what-was-measured: the engine code in v2.0.2 is identical to the
