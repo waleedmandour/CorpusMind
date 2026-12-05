@@ -2061,7 +2061,7 @@ async fn convert_corpus_files(
 ) -> String {
     use tauri::Emitter;
 
-    #[derive(serde::Serialize)]
+    #[derive(Clone, serde::Serialize)]
     struct ConvertProgress {
         done: usize,
         total: usize,
@@ -2103,7 +2103,7 @@ async fn convert_corpus_files(
         let filename = std::path::Path::new(path_str)
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path_str.clone());
+            .unwrap_or_else(|| path_str.to_string());
         let _ = app.emit(
             "corpus-convert-progress",
             ConvertProgress {

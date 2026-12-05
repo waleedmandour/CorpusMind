@@ -18,6 +18,7 @@ from __future__ import annotations
 import csv
 import io
 from pathlib import Path
+from typing import Any
 
 from bs4 import BeautifulSoup
 from charset_normalizer import from_bytes
@@ -300,7 +301,7 @@ _RTF_CODEPAGES: dict[int, str] = {
 def parse_rtf(raw: bytes) -> str:
     """Convert raw RTF bytes to plain text (mirror of the desktop converter)."""
     out: list[str] = []
-    group_stack: list[list] = []  # [skip_group, starred, first_control_word]
+    group_stack: list[list[Any]] = []  # [skip_group, starred, first_control_word]
     codepage = "cp1252"
     uc_n = 1
     skip_pending = 0
