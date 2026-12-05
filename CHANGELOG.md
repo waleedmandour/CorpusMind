@@ -6,18 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
-## [2.0.3] — 2026-12-05 (pre-release)
+## [2.0.3] — 2026-12-05 (pre-release, rebuilt)
 
 Pre-release rebuild of the 2.0.2 code base with the 1.6 GB RTF upload failure
 fixed and the corpus pipeline hardened. Field report: a 1.6 GB corpus of RTF
 files selected through the desktop uploader died during ingest with
 "✗ Upload failed: Invalid array length". Root-caused to the bundled
-@tauri-apps/plugin-http 2.5.9 guest code, which built a per-byte JavaScript
+@tauri-apps/plugin-http guest code, which built a per-byte JavaScript
 array of the request body (`Array.from(new Uint8Array(buffer))` — a
-RangeError once the body reaches ~400 MB). The upstream fix landed in
-plugin-http 2.9.0 (2026-11-10, after the v2.0.2 build resolved ^2.5.9 to
-2.8.3), so the shipped app carried the defect through no fault of its own
-code.
+RangeError on large bodies; the exact threshold is engine-dependent,
+measured at ~120 MiB on Node 22, WebView2 may differ). The upstream fix
+landed in plugin-http 2.9.0; the v2.0.2 lockfile pinned 2.5.9 (an earlier
+revision of this entry said 2.8.3 — that was wrong), which predates the
+fix, so the shipped app carried the defect through no fault of its own
+code. The path that produced the error was the dropzone's file input (the
+OS dialog — what the field report calls the "native picker"): its File
+objects went into ONE giant multipart POST through plugin-http fetch. The
+Tauri-dialog path that only sends path strings to Rust existed too but was
+not the one that crashed.
 
 ### Fixed
 
@@ -25,6 +31,47 @@ code.
   bumped ^2.5.9 → ^2.10.0 — request bodies now cross the IPC as raw bytes
   with no per-byte array. Fixes large uploads on every path that uses
   plugin-http (dropzone, image batches, exports).
+- **Drag-and-drop upload dead on arrival (rebuild)**: dropped files carry
+  real paths, but only the file dialog ever populated the recent-picks
+  allowlist, so `validate_upload_path` rejected every dropped file with
+  "was not recently picked via the file dialog". New `register_dropped_paths`
+  command; the view registers paths the moment `onDragDropEvent` delivers
+  them. The sensitive-path denylist still gates every read.
+- **RTF `\uN` escapes ≥ U+8000 corrupted (rebuild)**: RTF writes such code
+  points as the negative equivalent (`\u-28706` for U+8FDE 连), but both the
+  engine parser and the desktop converter skipped the minus sign, so the
+  already-present negative-value handling was unreachable dead code and
+  ﷲ / CJK / Word bullets decoded to unrelated characters. The sign stays
+  inside the parsed span now (`int()` and `i32::parse` both accept a
+  leading `-`).
+- **Emoji and astral-plane characters dropped/crashing (rebuild)**: RTF
+  encodes code points above U+FFFF as UTF-16 surrogate halves. The Rust
+  converter hit `char::from_u32 → None` and silently dropped them; the
+  Python parser emitted lone surrogates, which crash UTF-8 encoding at DB
+  write. Surrogate halves are now combined (unresolved ones become U+FFFD,
+  never a lone surrogate).
+- **List-bullet noise (rebuild)**: Word writes list bullets in unstarred
+  `{\pntext ...}` compatibility groups, missing from both skip tables —
+  every list item grew a bullet prefix in parsed/converted text. `pntext`
+  added to both destination tables.
+- **Files over 1,000,000 characters failed with cryptic spaCy E088
+  (rebuild)**: documents are now processed in paragraph-bounded chunks of
+  ≤ 900,000 chars via `nlp.pipe` — sentence indices stay continuous, the
+  document remains one analysis unit, and a pathological chunk still gets
+  an actionable error instead of "E088".
+- **RTF parsing blocked the engine event loop (rebuild)**: `parse_file` ran
+  directly inside the async ingest path (~15 s event-loop freeze for a
+  50 MB RTF); it now runs via `asyncio.to_thread`, matching the existing
+  `parse_document` handling.
+- **Bilingual alignment paired the wrong documents (rebuild)**: sentence
+  order followed `Document.id` — `uuid4().hex[:16]` regenerated at every
+  ingest, so the two sides of a parallel corpus sorted differently and
+  lockstep alignment paired unrelated documents. Sentences are now ordered
+  by document FILENAME, which is stable and identical across parallel
+  sides.
+- **Path-allowlist lookup was O(n²) (rebuild)**: the recent-picks registry
+  was a `Vec` scanned per validated file — minutes for a 20,000-file
+  corpus in debug builds. It is now a `HashMap` with O(1) lookups.
 - **Bilingual alignment (Arabic Tools)**: sentence tokens were grouped by
   `sentence_idx` alone, discarding `document_id`, so multi-document parallel
   corpora merged every document's sentence 0 into chimeric pseudo-sentences
@@ -62,13 +109,43 @@ code.
   `corpus-upload-progress` events drive a "Uploading k/N: file" readout.
   The dropzone opens the native picker in desktop mode and drag-and-drop
   carries real file paths via the Tauri drag-drop event.
+- **"All files" filter first (rebuild)**: the corpus picker opened with
+  "Text files" as the default filter, greying out .rtf/.docx/.pdf until the
+  dropdown was switched manually. "All files" is now the first (default)
+  filter, with the specific format filters still available.
+- **`Cargo.lock` tracked (rebuild)**: the desktop lockfile was never
+  committed although the ignore rule is commented out ("Issue 26: Cargo
+  .lock MUST be tracked") — desktop builds were not reproducible. Generated
+  and committed.
+- **CI runs the Rust tests (rebuild)**: CI only ran `cargo check`, so the
+  Rust RTF unit tests were never exercised anywhere. `cargo test` now runs
+  in the desktop CI job; the macOS rebuild workflow's arm64 job also moves
+  macos-14 → macos-15 (macos-14 arm64 started rejecting every dispatch —
+  see release.yml).
 
 ### Tests
 
-- 17 new engine tests for the RTF parser (`tests/test_rtf_parsing.py`).
-- 13 Rust unit tests for the RTF converter (in `lib.rs`, `cargo test`).
+- 23 engine tests for the RTF parser (`tests/test_rtf_parsing.py`),
+  including negative `\uN`, surrogate pairs, lone-surrogate safety and
+  `pntext` skipping.
+- 19 Rust unit tests for the RTF converter (in `lib.rs`, `cargo test`),
+  mirroring the engine fixtures.
+- 2 engine tests pinning bilingual filename ordering
+  (`tests/test_v203_bilingual_ordering.py`); both fail on the pre-rebuild
+  code and pass after.
+- 5 engine tests for the spaCy chunking (`tests/test_v203_spacy_chunking.py`).
 - 59 web vitest suites pass unchanged; web typecheck and production build
   green.
+
+### Benchmark provenance
+
+The frozen benchmark commit for the measured rows is `ee42bfa`. After that
+freeze the engine source diverged in `ingestion/parsing.py` (RTF parser),
+`nlp/arabic/bilingual.py` (grouping + filename ordering),
+`nlp/arabic/pipeline.py` (broken-plural fallback, dediacritize) and the QF
+/eval tooling (commit history records each change). The benchmark report
+does not reference any of these code paths in its measured rows; the
+divergence is recorded here for full transparency.
 
 ## [2.0.2] — 2026-11-01
 
