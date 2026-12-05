@@ -421,18 +421,33 @@ class CamelBackend:
                 if pat and not any(pat.startswith(sp[:3]) for sp in sound_plural_patterns):
                     is_broken_plural = True
                 # Also check the surface form as a fallback
+                # v2.0.3 bug fix: this checked the WHOLE input text's ending
+                # (`text.endswith`) instead of the token's — with `text` the
+                # verdict came from whatever sentence-final word happened to
+                # close the submission, not from the token under analysis.
                 elif not pat:
-                    if not (text.endswith("ون") or text.endswith("ين") or text.endswith("ات")):
+                    if not (tok_text.endswith("ون") or tok_text.endswith("ين") or tok_text.endswith("ات")):
                         is_broken_plural = True
+
+            # v2.0.3: honor the documented `dediacritize` flag. It was accepted
+            # but never read — a caller setting dediacritize=True got lemmas
+            # and stems still carrying full تشكيل. The surface text, root and
+            # Buckwalter columns are intentionally untouched: roots do not
+            # carry diacritics and Buckwalter is its own transliteration.
+            token_lemma = a.get("lex", tok_text)
+            token_stem = a.get("stem", tok_text)
+            if dediacritize:
+                token_lemma = dediac_ar(token_lemma)
+                token_stem = dediac_ar(token_stem)
 
             arabic_tokens.append(
                 ArabicToken(
                     text=tok_text,
-                    lemma=a.get("lex", tok_text),
+                    lemma=token_lemma,
                     root=a.get("root", ""),
                     pattern=a.get("pattern", ""),
                     pos=a.get("pos", "x"),
-                    stem=a.get("stem", tok_text),
+                    stem=token_stem,
                     buckwalter=self._bw_mapper.map_string(tok_text),
                     dediacritized=dediac_ar(tok_text),
                     dialect=self._default_dialect,

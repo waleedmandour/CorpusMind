@@ -51,8 +51,17 @@ class AlignmentResult:
     method: str = "Gale-Church 1993 length-based"
 
 
-async def _get_sentences(session: AsyncSession, corpus_id: str) -> list[tuple[int, str]]:
-    """Return sentences as (sentence_idx, joined_text) for a corpus."""
+async def _get_sentences(session: AsyncSession, corpus_id: str) -> list[tuple[str, int, str]]:
+    """Return sentences as (document_id, sentence_idx, joined_text).
+
+    v2.0.3 bug fix: the query previously grouped tokens by sentence_idx
+    ALONE, discarding document_id even though it was selected and ordered
+    by. sentence_idx restarts at 0 in every document, so with more than one
+    document per corpus the "sentence 0" of the whole corpus was a chimera
+    of every document's sentence 0 joined together — and alignment then
+    paired those chimeras with the English side. Group by
+    (document_id, sentence_idx) so each sentence stays inside its document.
+    """
     vid = await _latest_version_id_safe(session, corpus_id)
     if not vid:
         return []
@@ -62,10 +71,13 @@ async def _get_sentences(session: AsyncSession, corpus_id: str) -> list[tuple[in
         .order_by(Token.document_id, Token.sentence_idx, Token.token_idx)
     )
     rows = (await session.execute(stmt)).all()
-    sentences: dict[int, list[str]] = {}
-    for sent_idx, text, _doc_id in rows:
-        sentences.setdefault(sent_idx, []).append(text)
-    return [(idx, " ".join(words)) for idx, words in sorted(sentences.items())]
+    sentences: dict[tuple[str, int], list[str]] = {}
+    for sent_idx, text, doc_id in rows:
+        sentences.setdefault((doc_id, sent_idx), []).append(text)
+    return [
+        (doc_id, sent_idx, " ".join(words))
+        for (doc_id, sent_idx), words in sorted(sentences.items())
+    ]
 
 
 async def _latest_version_id_safe(session: AsyncSession, corpus_id: str) -> str | None:
@@ -118,19 +130,21 @@ async def align_parallel_corpora(
     if not ar_sents or not en_sents:
         return AlignmentResult(pairs=[], ar_doc_count=0, en_doc_count=0)
 
-    ar_text_only = [s for _, s in ar_sents]
-    en_text_only = [s for _, s in en_sents]
+    ar_text_only = [s for _, _, s in ar_sents]
+    en_text_only = [s for _, _, s in en_sents]
     pairs_idx = _gale_church_align(ar_text_only, en_text_only)
 
     pairs: list[AlignedPair] = []
     for ar_i, en_i, conf in pairs_idx:
-        ar_idx, ar_text = ar_sents[ar_i]
-        en_idx, en_text = en_sents[en_i]
+        ar_doc_id, ar_idx, ar_text = ar_sents[ar_i]
+        en_doc_id, en_idx, en_text = en_sents[en_i]
         pairs.append(AlignedPair(
             ar_sentence=ar_text,
             en_sentence=en_text,
-            ar_doc_id=ar_corpus_id,
-            en_doc_id=en_corpus_id,
+            # v2.0.3: real document ids (these were filled with the corpus
+            # ids before, which made the per-document provenance unusable)
+            ar_doc_id=ar_doc_id,
+            en_doc_id=en_doc_id,
             ar_sent_idx=ar_idx,
             en_sent_idx=en_idx,
             confidence=round(conf, 3),
@@ -138,8 +152,8 @@ async def align_parallel_corpora(
 
     return AlignmentResult(
         pairs=pairs,
-        ar_doc_count=1,  # Phase 3: per-corpus; Phase 4 will track per-doc
-        en_doc_count=1,
+        ar_doc_count=len({s[0] for s in ar_sents}),
+        en_doc_count=len({s[0] for s in en_sents}),
     )
 
 
@@ -172,13 +186,15 @@ async def parallel_concordance(
 
     # Get alignment (which loads the English sentences internally)
     alignment = await align_parallel_corpora(session, ar_corpus_id, en_corpus_id)
-    align_map = {p.ar_sent_idx: p for p in alignment.pairs}
+    # v2.0.3: keyed by (document_id, sentence_idx) — sentence_idx alone is
+    # ambiguous the moment a corpus has more than one document.
+    align_map = {(p.ar_doc_id, p.ar_sent_idx): p for p in alignment.pairs}
 
     query_lower = query.lower()
     pairs_out: list[dict] = []
     total = 0
 
-    for sent_idx, sent_text in ar_sents:
+    for doc_id, sent_idx, sent_text in ar_sents:
         tokens = sent_text.split()
         for tok_idx, tok in enumerate(tokens):
             match = False
@@ -190,17 +206,22 @@ async def parallel_concordance(
             if not match:
                 continue
             total += 1
-            aligned = align_map.get(sent_idx)
+            aligned = align_map.get((doc_id, sent_idx))
             left = " ".join(tokens[max(0, tok_idx - window):tok_idx])
             right = " ".join(tokens[tok_idx + 1:tok_idx + 1 + window])
             pairs_out.append({
-                "ar_line_id": f"{ar_corpus_id}:{sent_idx}:{tok_idx}",
+                # line ids now carry the document so two documents that both
+                # have a sentence 0 can never collide
+                "ar_line_id": f"{ar_corpus_id}:{doc_id}:{sent_idx}:{tok_idx}",
                 "ar_left": left,
                 "ar_node": tok,
                 "ar_right": right,
                 "ar_sentence": sent_text,
                 "en_sentence": aligned.en_sentence if aligned else "",
-                "en_line_id": f"{en_corpus_id}:{aligned.en_sent_idx}" if aligned else "",
+                "en_line_id": (
+                    f"{en_corpus_id}:{aligned.en_doc_id}:{aligned.en_sent_idx}"
+                    if aligned else ""
+                ),
                 "confidence": aligned.confidence if aligned else 0.0,
             })
             if len(pairs_out) >= limit:

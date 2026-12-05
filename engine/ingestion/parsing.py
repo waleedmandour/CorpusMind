@@ -9,6 +9,9 @@ Each parser returns the cleaned plain text. Supported formats:
   - .xml   (lxml — text content extracted)
   - .csv   (one column or a 'text' column)
   - .md    (treated as text after stripping simple markdown)
+  - .rtf   (v2.0.3: hand-rolled RTF stripper — the frontend has always
+            advertised .rtf in its accept lists; without this parser every
+            .rtf upload died with "Unsupported file format: .rtf")
 """
 from __future__ import annotations
 
@@ -24,7 +27,7 @@ from app.logging import get_logger
 log = get_logger(__name__)
 
 
-SUPPORTED_FORMATS = {"txt", "docx", "pdf", "html", "htm", "xml", "csv", "md"}
+SUPPORTED_FORMATS = {"txt", "docx", "pdf", "html", "htm", "xml", "csv", "md", "rtf"}
 
 
 def detect_format(filename: str) -> str:
@@ -260,6 +263,233 @@ def parse_csv(raw: bytes) -> str:
     return _clean_text("\n".join(parts))
 
 
+# --------------------------------------------------------------------------- #
+# v2.0.3: RTF parser (.rtf) — the frontend accept lists have always included
+# .rtf ("Documents" filter in the native picker, dropzone accept, format
+# labels), but the engine never shipped a parser, so every RTF upload failed
+# with "Unsupported file format: .rtf". This is the same hand-rolled RTF
+# stripper the desktop shell uses for its "Convert to TXT" feature (a Rust
+# mirror lives in desktop/src-tauri/src/lib.rs), so both paths produce
+# identical text. No third-party dependency (striprtf etc.) is introduced.
+#
+# Coverage: group nesting + skip-destination groups (fonttbl/colortbl/
+# stylesheet/info/pict/object/header/footer/footnote/...), {\*\...} optional
+# destinations, \uN unicode escapes honoring \ucN fallback skipping, \'hh
+# hex byte runs decoded with the document code page (\ansicpg — 1256 Windows
+# Arabic included), \par/\line/\tab/\cell/\row, common symbolic escapes.
+# --------------------------------------------------------------------------- #
+
+_RTF_SKIP_DESTINATIONS = frozenset({
+    "fonttbl", "colortbl", "stylesheet", "info", "pict", "object", "header", "headerl",
+    "headerr", "headerf", "footer", "footerl", "footerr", "footerf", "footnote", "revtbl",
+    "listtable", "listsheet", "listoverridetable", "latentstyles", "rsidtbl", "generator",
+    "xmlnstbl", "themedata", "colorschememapping", "datastore", "fchars", "lchars",
+    "pgdsctbl", "panose", "wgrffmtfilter", "fldinst", "nonetables", "defchp", "defchpftn",
+    "filetbl", "bkmkstart", "bkmkend", "atnid", "atnauthor", "atnref", "atntime",
+    "atnrefstart", "shpinst", "nonshppict", "mmathPr", "objdata", "objclass", "objname",
+    "result", "do", "docvar", "bcryptver", "passwordhash", "protusertbl", "upr",
+})
+
+_RTF_CODEPAGES: dict[int, str] = {
+    874: "cp874", 932: "cp932", 936: "gbk", 949: "cp949", 950: "big5",
+    10000: "mac_roman", 1250: "cp1250", 1251: "cp1251", 1253: "cp1253",
+    1254: "cp1254", 1255: "cp1255", 1256: "cp1256", 1257: "cp1257", 1258: "cp1258",
+}
+
+
+def parse_rtf(raw: bytes) -> str:
+    """Convert raw RTF bytes to plain text (mirror of the desktop converter)."""
+    out: list[str] = []
+    group_stack: list[list] = []  # [skip_group, starred, first_control_word]
+    codepage = "cp1252"
+    uc_n = 1
+    skip_pending = 0
+    pending = bytearray()
+    n = len(raw)
+    i = 0
+
+    def flush() -> None:
+        nonlocal pending
+        if pending:
+            out.append(pending.decode(codepage, errors="replace"))
+            pending = bytearray()
+
+    while i < n:
+        b = raw[i]
+        if b == 0x7B:  # {
+            flush()
+            group_stack.append([False, False, ""])
+            i += 1
+            continue
+        if b == 0x7D:  # }
+            flush()
+            if group_stack:
+                group_stack.pop()
+            i += 1
+            continue
+        in_skip = any(g[0] for g in group_stack)
+        if b != 0x5C:  # literal byte
+            if in_skip:
+                i += 1
+                continue
+            if skip_pending > 0:
+                skip_pending -= 1
+            else:
+                flush()
+                out.append(chr(b))
+            i += 1
+            continue
+        i += 1
+        if i >= n:
+            break
+        c = chr(raw[i])
+        if in_skip:
+            # consume control words for correct brace tracking
+            if c.isascii() and c.isalpha():
+                while i < n and chr(raw[i]).isascii() and chr(raw[i]).isalpha():
+                    i += 1
+                if i < n and raw[i] in (0x2D, 0x2B):
+                    i += 1
+                while i < n and chr(raw[i]).isascii() and chr(raw[i]).isdigit():
+                    i += 1
+                if i < n and raw[i] == 0x20:
+                    i += 1
+            else:
+                i += 1
+            continue
+        if c in "\\{}":
+            if skip_pending > 0:
+                skip_pending -= 1
+            else:
+                flush()
+                out.append(c)
+            i += 1
+            continue
+        if c == "~":
+            if skip_pending > 0:
+                skip_pending -= 1
+            else:
+                flush()
+                out.append("\u00a0")
+            i += 1
+            continue
+        if c == "*":  # optional-destination marker
+            if group_stack:
+                group_stack[-1][1] = True
+            i += 1
+            continue
+        if c == "'":  # \'hh — one hex byte in the document code page
+            if i + 2 < n:
+                try:
+                    pending.append(int(raw[i + 1:i + 3].decode("ascii"), 16))
+                    if skip_pending > 0:
+                        skip_pending -= 1
+                        pending.pop()
+                    i += 3
+                    continue
+                except ValueError:
+                    pass
+            i += 1
+            continue
+        if c in "|-:\n\r":
+            if c == "-":
+                if skip_pending > 0:
+                    skip_pending -= 1
+                else:
+                    flush()
+                    out.append("\u00ad")
+            elif c in "\n\r":
+                flush()
+                out.append("\n\n")
+            i += 1
+            continue
+        if not (c.isascii() and c.isalpha()):
+            i += 1
+            continue
+        # control word: letters + optional signed integer + optional space
+        start = i
+        while i < n and chr(raw[i]).isascii() and chr(raw[i]).isalpha():
+            i += 1
+        word = raw[start:i].decode("ascii")
+        num: int | None = None
+        num_start = i
+        if i < n and raw[i] in (0x2D, 0x2B):
+            num_start += 1
+            i += 1
+        digits_start = i
+        while i < n and chr(raw[i]).isascii() and chr(raw[i]).isdigit():
+            i += 1
+        if i > digits_start:
+            try:
+                num = int(raw[num_start:i].decode("ascii"))
+            except ValueError:
+                num = None
+        if i < n and raw[i] == 0x20:
+            i += 1  # delimiter consumed
+
+        if group_stack:
+            g = group_stack[-1]
+            if g[2]:
+                g[2] = ""  # second control word in the group: stop tracking
+            else:
+                g[2] = word
+                if g[1] or word in _RTF_SKIP_DESTINATIONS:
+                    g[0] = True
+                    pending = bytearray()
+                    continue
+
+        if word in ("par", "sect", "page"):
+            flush()
+            out.append("\n\n")
+        elif word in ("line", "row", "softline", "column"):
+            flush()
+            out.append("\n")
+        elif word in ("tab", "cell"):
+            flush()
+            out.append("\t")
+        elif word in ("u", "uN"):
+            flush()
+            if num is not None:
+                code = num + 65536 if num < 0 else num
+                if 0 <= code <= 0x10FFFF:
+                    if skip_pending > 0:
+                        skip_pending -= 1
+                    else:
+                        out.append(chr(code))
+            skip_pending = max(uc_n, 0)
+        elif word == "uc":
+            uc_n = num if num is not None else 1
+        elif word == "ansicpg":
+            if num is not None and num > 0:
+                codepage = _RTF_CODEPAGES.get(num, "cp1252")
+        elif word == "emdash":
+            flush()
+            out.append("\u2014")
+        elif word == "endash":
+            flush()
+            out.append("\u2013")
+        elif word == "bullet":
+            flush()
+            out.append("\u2022")
+        elif word == "lquote":
+            flush()
+            out.append("\u2018")
+        elif word == "rquote":
+            flush()
+            out.append("\u2019")
+        elif word == "ldblquote":
+            flush()
+            out.append("\u201c")
+        elif word == "rdblquote":
+            flush()
+            out.append("\u201d")
+        elif word == "bin":
+            if num is not None:
+                i = min(i + max(num, 0), n)
+    flush()
+    return "".join(out)
+
+
 _PARSERS = {
     "txt": parse_txt,
     "md": parse_md,
@@ -268,6 +498,7 @@ _PARSERS = {
     "html": parse_html,
     "xml": parse_xml,
     "csv": parse_csv,
+    "rtf": parse_rtf,
 }
 
 

@@ -557,15 +557,35 @@ export async function nativeReadFile(path: string): Promise<File> {
 /**
  * Upload corpus files directly via Rust (bypasses the webview's FormData
  * limitation). Reads files from disk by path and POSTs them to the engine
- * via reqwest multipart. This is the reliable upload path inside Tauri.
- *
- * Returns the parsed Document[] list from the engine, or throws on error.
+ * via reqwest multipart — one request PER FILE (v2.0.3): peak memory is the
+ * largest single file, per-file errors stay isolated, and the engine's
+ * synchronous tag+parse bounds each request so a 1.6 GB corpus can no longer
+ * die behind one 5-minute deadline. Progress for long uploads arrives via
+ * the `corpus-upload-progress` event (see CORPUS_UPLOAD_PROGRESS_EVENT).
  */
-export async function nativeUploadCorpusFiles(
+export const CORPUS_UPLOAD_PROGRESS_EVENT = "corpus-upload-progress";
+
+export interface CorpusUploadProgress {
+  done: number;
+  total: number;
+  uploaded: number;
+  failed: number;
+  current_file: string;
+}
+
+export interface NativeUploadDetailed {
+  docs: Document[];
+  uploaded: number;
+  selected: number;
+  errors: string[];
+  skipped: string[];
+}
+
+export async function nativeUploadCorpusFilesDetailed(
   cid: string,
   paths: string[],
   language?: string,
-): Promise<Document[]> {
+): Promise<NativeUploadDetailed> {
   if (!isTauriRuntime()) {
     throw new Error("Direct upload is only available in the desktop app.");
   }
@@ -581,18 +601,80 @@ export async function nativeUploadCorpusFiles(
     body?: string;
     error?: string;
     files_uploaded?: number;
+    files_selected?: number;
     errors?: string[];
+    skipped?: string[];
   };
   if (!result.ok) {
-    const errMsg = result.error || result.errors?.join("; ") || "Upload failed";
-    throw new Error(errMsg);
+    const detail = result.error
+      || (result.errors && result.errors.length > 0 ? result.errors.join("\n") : "")
+      || "Upload failed";
+    throw new Error(detail);
   }
   // The engine returns a JSON array of Document objects in result.body
+  let docs: Document[] = [];
   try {
-    return JSON.parse(result.body || "[]") as Document[];
+    docs = JSON.parse(result.body || "[]") as Document[];
   } catch {
-    return [];
+    docs = [];
   }
+  return {
+    docs,
+    uploaded: result.files_uploaded ?? 0,
+    selected: result.files_selected ?? paths.length,
+    errors: result.errors ?? [],
+    skipped: result.skipped ?? [],
+  };
+}
+
+/**
+ * Back-compat wrapper (previous signature): returns the parsed Document[]
+ * list and reports the per-file errors/skips v2.0.3 now surfaces through
+ * the optional callback. Throws when nothing could be uploaded.
+ */
+export async function nativeUploadCorpusFiles(
+  cid: string,
+  paths: string[],
+  language?: string,
+  onDetail?: (detail: NativeUploadDetailed) => void,
+): Promise<Document[]> {
+  const detail = await nativeUploadCorpusFilesDetailed(cid, paths, language);
+  onDetail?.(detail);
+  return detail.docs;
+}
+
+// ─── Convert to low-size format (RTF → TXT) ────────────────────────
+// v2.0.3: RTF markup is 5-15x the size of its text and single RTF files
+// routinely blow the engine's 50 MB per-file ingest cap. This Rust command
+// strips RTF locally (no HTTP round trip) and writes clean UTF-8 .txt files
+// next to the originals; the outputs are auto-registered so the very next
+// "Upload & Tag" accepts them without re-picking. Arabic RTF is handled
+// faithfully: \'hh byte runs are decoded with the document's declared code
+// page (\ansicpg — 1256 = Windows Arabic) and \uN escapes map directly.
+
+export interface NativeConvertResult {
+  ok: boolean;
+  converted: Array<{ src: string; dst: string; bytes_in: number; bytes_out: number }>;
+  converted_paths: string[];
+  bytes_in: number;
+  bytes_out: number;
+  errors: string[];
+  skipped: string[];
+}
+
+export async function nativeConvertCorpusFiles(
+  paths: string[],
+  outDir?: string,
+): Promise<NativeConvertResult> {
+  if (!isTauriRuntime()) {
+    throw new Error("RTF conversion is only available in the desktop app.");
+  }
+  const invoke = await getInvoke();
+  const raw = (await invoke("convert_corpus_files", {
+    paths,
+    outDir: outDir ?? null,
+  })) as string;
+  return JSON.parse(raw) as NativeConvertResult;
 }
 
 export interface ChatRequest {

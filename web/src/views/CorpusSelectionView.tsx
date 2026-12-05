@@ -23,7 +23,7 @@
  *     - Upload (file picker for reference files)
  *     - Bundled (pre-built frequency lists: BE06, AmE06, etc.)
  */
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useTroubleshoot } from "@/store/troubleshooting";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
@@ -36,9 +36,12 @@ import {
   downloadBlob,
   isTauriRuntime,
   nativePickCorpusFiles,
-  nativeUploadCorpusFiles,
+  nativeUploadCorpusFilesDetailed,
+  nativeConvertCorpusFiles,
+  CORPUS_UPLOAD_PROGRESS_EVENT,
   type HubSearchResult,
   type CleaningOptions,
+  type CorpusUploadProgress,
 } from "@/lib/api";
 import { useApp } from "@/store/app";
 import { useUI } from "@/store/ui";
@@ -46,8 +49,13 @@ import { t } from "@/lib/i18n";
 
 type CorpusMode = "target" | "reference";
 
-const SUPPORTED_FORMATS = ".txt,.md,.docx,.pdf,.html,.htm,.xml,.csv,.tsv,.json,.rtf,.log,.srt,.vert,.vrt";
-const FORMAT_LABELS = ".txt · .md · .docx · .pdf · .html · .xml · .csv · .tsv · .json · .rtf · .vert";
+// v2.0.3: aligned with what the engine actually parses (ingestion/parsing.py
+// SUPPORTED_FORMATS + the new .rtf parser). .tsv/.json/.log/.srt/.vert/.vrt
+// were advertised here but NEVER parseable by the engine — selecting them
+// only produced a confusing HTTP 400 ("Unsupported file format") at upload
+// time, so they are no longer offered.
+const SUPPORTED_FORMATS = ".txt,.md,.docx,.pdf,.html,.htm,.xml,.csv,.rtf";
+const FORMAT_LABELS = ".txt · .md · .docx · .pdf · .html · .xml · .csv · .rtf";
 
 export function CorpusSelectionView({ mode }: { mode: CorpusMode }) {
   const isReference = mode === "reference";
@@ -1130,31 +1138,116 @@ function DocumentUploader({ cid }: { cid: string }) {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [nativePaths, setNativePaths] = useState<string[]>([]);
   const [uploadStatus, setUploadStatus] = useState<string>("");
+  // v2.0.3: per-file upload progress from the Rust side (one request per
+  // file, so a 200-file / 1.6 GB corpus shows "file 12/200: report.rtf").
+  const [progress, setProgress] = useState<CorpusUploadProgress | null>(null);
+  // v2.0.3: per-file problems that did NOT abort the upload (skipped empty
+  // files, oversize files, individual HTTP failures) shown after success.
+  const [uploadIssues, setUploadIssues] = useState<string[]>([]);
+
+  // v2.0.3 (desktop): drag-drop in the webview does not carry usable File
+  // objects through FormData safely for large corpora — the Tauri drag-drop
+  // event carries REAL file paths, which route through the per-file Rust
+  // upload path (memory-bounded, per-file errors, progress events).
+  useEffect(() => {
+    if (!isTauri) return;
+    let unlisten: (() => void) | null = null;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+        const stop = await getCurrentWebview().onDragDropEvent((event) => {
+          if (event.payload.type === "drop") {
+            const paths = event.payload.paths ?? [];
+            if (paths.length > 0) {
+              setNativePaths(paths);
+              setSelectedFiles([]);
+              setUploadStatus(`${paths.length} file(s) dropped. Click "Upload & Tag" to ingest.`);
+            }
+          }
+        });
+        if (cancelled) stop();
+        else unlisten = stop as unknown as () => void;
+      } catch {
+        // older @tauri-apps/api without onDragDropEvent — HTML5 drop still works
+      }
+    })();
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [isTauri]);
+
+  // Listen to the Rust-side per-file progress while an upload runs.
+  useEffect(() => {
+    if (!isTauri) return;
+    let unlisten: (() => void) | null = null;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { listen } = await import("@tauri-apps/api/event");
+        const stop = await listen<CorpusUploadProgress>(CORPUS_UPLOAD_PROGRESS_EVENT, (e) => {
+          setProgress(e.payload);
+        });
+        if (cancelled) stop();
+        else unlisten = stop as unknown as () => void;
+      } catch {
+        // events unavailable — the upload still works, just without progress
+      }
+    })();
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [isTauri]);
 
   const upload = useMutation({
     mutationFn: async () => {
       const lang = language === "auto" ? undefined : language;
       if (isTauri && nativePaths.length > 0) {
-        return await nativeUploadCorpusFiles(cid, nativePaths, lang);
+        // v2.0.3: per-file Rust upload with progress + isolated errors
+        return await nativeUploadCorpusFilesDetailed(cid, nativePaths, lang);
       } else {
-        return await api.uploadDocuments(cid, selectedFiles, lang);
+        const docs = await api.uploadDocuments(cid, selectedFiles, lang);
+        return { docs, uploaded: docs.length, selected: docs.length, errors: [], skipped: [] };
       }
     },
-    onSuccess: (docs) => {
+    onSuccess: (detail) => {
       qc.invalidateQueries({ queryKey: ["documents", cid] });
       qc.invalidateQueries({ queryKey: ["corpora"] });
       qc.invalidateQueries({ queryKey: ["corpus", cid] });
-      setUploadStatus(`✓ ${docs.length} document(s) ingested, cleaned, tagged, and parsed`);
+      const issues = [...detail.errors, ...detail.skipped];
+      setUploadIssues(issues);
+      setUploadStatus(
+        `✓ ${detail.uploaded} file(s) ingested, cleaned, tagged, and parsed`
+        + (detail.selected - detail.uploaded - issues.length > 0
+          ? ` (${detail.selected - detail.uploaded} total)`
+          : ""),
+      );
       setSelectedFiles([]);
       setNativePaths([]);
-      setTimeout(() => setUploadStatus(""), 6000);
+      setProgress(null);
+      setTimeout(() => setUploadStatus(""), 8000);
     },
     onError: (e: Error) => {
+      setUploadIssues([]);
+      setProgress(null);
       setUploadStatus(`✗ Upload failed: ${e.message}`);
     },
   });
 
-  const openFilePicker = () => fileInputRef.current?.click();
+  const openFilePicker = () => {
+    // v2.0.3 (desktop): the dropzone opens the NATIVE picker in the desktop
+    // app, so every corpus upload goes through the per-file Rust path. In
+    // Tauri the HTML <input type="file"> would silently fall into the
+    // plugin-http FormData path — the one that produced
+    // "RangeError: Invalid array length" on large bodies before the 2.10 fix.
+    if (isTauri) {
+      browseNative();
+      return;
+    }
+    fileInputRef.current?.click();
+  };
 
   const browseNative = async () => {
     try {
@@ -1178,6 +1271,38 @@ function DocumentUploader({ cid }: { cid: string }) {
     }
   };
 
+  // v2.0.3: "Convert to low-size format" — RTF markup is 5-15x the size of
+  // its text and single RTF files can exceed the engine's 50 MB per-file
+  // ingest cap. Conversion runs locally in the desktop shell (Rust), writes
+  // UTF-8 .txt files next to the originals, and re-selects them for upload.
+  const rtfPaths = nativePaths.filter((p) => p.toLowerCase().endsWith(".rtf"));
+  const [converting, setConverting] = useState(false);
+  const doConvert = async () => {
+    if (rtfPaths.length === 0 || converting) return;
+    setConverting(true);
+    try {
+      const result = await nativeConvertCorpusFiles(rtfPaths);
+      const saved =
+        result.bytes_in > 0
+          ? ` (${(result.bytes_in / 1024 / 1024).toFixed(1)} MB → ${(result.bytes_out / 1024 / 1024).toFixed(1)} MB)`
+          : "";
+      const other = nativePaths.filter((p) => !p.toLowerCase().endsWith(".rtf"));
+      const nextPaths = [...result.converted_paths, ...other];
+      setNativePaths(nextPaths);
+      const msgs: string[] = [];
+      if (result.converted.length > 0) {
+        msgs.push(`✓ Converted ${result.converted.length} RTF file(s) to TXT${saved} — now selected for upload.`);
+      }
+      for (const s of result.skipped) msgs.push(`Skipped: ${s}`);
+      for (const e of result.errors) msgs.push(`Error: ${e}`);
+      setUploadStatus(msgs.join(" "));
+    } catch (e: any) {
+      setUploadStatus(`✗ Conversion failed: ${e?.message || String(e)}`);
+    } finally {
+      setConverting(false);
+    }
+  };
+
   const doUpload = () => {
     if (selectedFiles.length === 0 && nativePaths.length === 0) return;
     upload.mutate();
@@ -1185,6 +1310,7 @@ function DocumentUploader({ cid }: { cid: string }) {
 
   const hasFiles = selectedFiles.length > 0 || nativePaths.length > 0;
   const fileCount = Math.max(selectedFiles.length, nativePaths.length);
+  const isUploading = upload.isPending;
 
   return (
     <div className="document-uploader">
@@ -1215,7 +1341,10 @@ function DocumentUploader({ cid }: { cid: string }) {
         onDrop={(e) => {
           e.preventDefault();
           e.currentTarget.classList.remove("drag-over");
-          onInputChange(e.dataTransfer.files);
+          // v2.0.3 (desktop): real drag-drop arrives via the Tauri
+          // onDragDropEvent listener (native paths, robust Rust upload).
+          // This HTML5 handler only handles browser mode.
+          if (!isTauri) onInputChange(e.dataTransfer.files);
         }}
         role="button"
         tabIndex={0}
@@ -1235,10 +1364,15 @@ function DocumentUploader({ cid }: { cid: string }) {
         <div className="dropzone-formats">{FORMAT_LABELS}</div>
       </div>
 
-      {isTauri && (
-        <div className="uploader-native-picker">
-          <button className="btn-secondary uploader-browse-btn" onClick={browseNative}>
-            {"\u25CF"} Browse files... (native picker)
+      {isTauri && rtfPaths.length > 0 && (
+        <div className="uploader-native-picker" style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+          <button
+            className="btn-secondary uploader-browse-btn"
+            onClick={() => void doConvert()}
+            disabled={converting || isUploading}
+            title="Strip RTF markup into plain UTF-8 .txt files next to the originals. RTF is 5-15x larger than its text, and single RTF files over 50 MB cannot be ingested — converting first shrinks the corpus and avoids the per-file limit. Arabic RTF is converted faithfully (cp1256)."
+          >
+            {"\u25CF"} {converting ? "Converting..." : `Convert ${rtfPaths.length} RTF file(s) → TXT (recommended)`}
           </button>
         </div>
       )}
@@ -1272,17 +1406,31 @@ function DocumentUploader({ cid }: { cid: string }) {
             <button
               className="btn-primary"
               onClick={doUpload}
-              disabled={upload.isPending}
+              disabled={isUploading}
             >
-              {upload.isPending ? "Uploading & processing..." : "Upload & Tag"}
+              {isUploading ? "Uploading & processing..." : "Upload & Tag"}
             </button>
           </div>
+          {/* v2.0.3: per-file progress — the engine tags+parses each file
+              synchronously, so a large corpus legitimately takes a while. */}
+          {isUploading && progress && progress.total > 1 && (
+            <div className="uploader-status info" role="status">
+              Uploading {Math.min(progress.done + 1, progress.total)}/{progress.total}: {progress.current_file || "…"}
+            </div>
+          )}
         </div>
       )}
 
       {uploadStatus && (
         <div className={clsx("uploader-status", upload.isError ? "error" : upload.isSuccess ? "success" : "info")}>
           {uploadStatus}
+        </div>
+      )}
+
+      {/* v2.0.3: per-file problems that did NOT abort the whole upload */}
+      {uploadIssues.length > 0 && (
+        <div className="uploader-status error" role="alert" style={{ whiteSpace: "pre-wrap" }}>
+          {uploadIssues.join("\n")}
         </div>
       )}
 
@@ -1766,22 +1914,28 @@ function ReferenceUpload() {
     mutationFn: async ({ name, lang }: { name: string; lang: string }) => {
       if (!activeProjectId) throw new Error("No active project");
       const corpus = await api.createCorpus(activeProjectId, name, lang);
+      let issues: string[] = [];
       if (nativePaths.length > 0) {
-        await nativeUploadCorpusFiles(corpus.id, nativePaths, lang);
+        // v2.0.3: per-file Rust upload — surface skipped/failed files
+        const detail = await nativeUploadCorpusFilesDetailed(corpus.id, nativePaths, lang);
+        issues = [...detail.errors, ...detail.skipped];
       } else if (selectedFiles.length > 0) {
         await api.uploadDocuments(corpus.id, selectedFiles, lang);
       }
-      return corpus;
+      return { corpus, issues };
     },
-    onSuccess: (corpus) => {
+    onSuccess: ({ corpus, issues }) => {
       setActive(corpus.id);
       qc.invalidateQueries({ queryKey: ["corpora"] });
       setShowNewCorpus(false);
       setNewCorpusName("");
       setSelectedFiles([]);
       setNativePaths([]);
-      setStatusMsg(`Created "${corpus.name}" and uploaded successfully`);
-      setTimeout(() => setStatusMsg(""), 5000);
+      setStatusMsg(
+        `Created "${corpus.name}" and uploaded successfully`
+        + (issues.length > 0 ? ` — ${issues.length} file(s) need attention: ${issues.join("; ")}` : ""),
+      );
+      setTimeout(() => setStatusMsg(""), issues.length > 0 ? 15000 : 5000);
     },
     onError: (e: Error) => setStatusMsg(`Upload failed: ${e.message}`),
   });
@@ -1789,17 +1943,23 @@ function ReferenceUpload() {
   const uploadToSelected = useMutation({
     mutationFn: async ({ cid }: { cid: string }) => {
       if (nativePaths.length > 0) {
-        await nativeUploadCorpusFiles(cid, nativePaths);
+        // v2.0.3: per-file Rust upload — surface skipped/failed files
+        const detail = await nativeUploadCorpusFilesDetailed(cid, nativePaths);
+        return [...detail.errors, ...detail.skipped];
       } else if (selectedFiles.length > 0) {
         await api.uploadDocuments(cid, selectedFiles);
       }
+      return [] as string[];
     },
-    onSuccess: () => {
+    onSuccess: (issues: string[]) => {
       qc.invalidateQueries({ queryKey: ["corpora"] });
       setSelectedFiles([]);
       setNativePaths([]);
-      setStatusMsg("Uploaded successfully");
-      setTimeout(() => setStatusMsg(""), 5000);
+      setStatusMsg(
+        "Uploaded successfully"
+        + (issues.length > 0 ? ` — ${issues.length} file(s) need attention: ${issues.join("; ")}` : ""),
+      );
+      setTimeout(() => setStatusMsg(""), issues.length > 0 ? 15000 : 5000);
     },
     onError: (e: Error) => setStatusMsg(`Upload failed: ${e.message}`),
   });
@@ -1830,6 +1990,35 @@ function ReferenceUpload() {
       }
     } catch (e: any) {
       setStatusMsg(`File picker failed: ${e?.message || String(e)}`);
+    }
+  };
+
+  // v2.0.3: RTF → TXT conversion for reference corpora too (same rationale
+  // as the target-corpus uploader: RTF bloat + the 50 MB per-file cap).
+  const rtfPaths = nativePaths.filter((p) => p.toLowerCase().endsWith(".rtf"));
+  const [converting, setConverting] = useState(false);
+  const doConvert = async () => {
+    if (rtfPaths.length === 0 || converting) return;
+    setConverting(true);
+    try {
+      const result = await nativeConvertCorpusFiles(rtfPaths);
+      const saved =
+        result.bytes_in > 0
+          ? ` (${(result.bytes_in / 1024 / 1024).toFixed(1)} MB → ${(result.bytes_out / 1024 / 1024).toFixed(1)} MB)`
+          : "";
+      const other = nativePaths.filter((p) => !p.toLowerCase().endsWith(".rtf"));
+      setNativePaths([...result.converted_paths, ...other]);
+      const msgs: string[] = [];
+      if (result.converted.length > 0) {
+        msgs.push(`✓ Converted ${result.converted.length} RTF file(s) to TXT${saved} — now selected for upload.`);
+      }
+      for (const s of result.skipped) msgs.push(`Skipped: ${s}`);
+      for (const e of result.errors) msgs.push(`Error: ${e}`);
+      setStatusMsg(msgs.join(" "));
+    } catch (e: any) {
+      setStatusMsg(`✗ Conversion failed: ${e?.message || String(e)}`);
+    } finally {
+      setConverting(false);
     }
   };
 
@@ -1880,8 +2069,8 @@ function ReferenceUpload() {
           <>
             {activeReferenceId ? (
               <>
-                <div className="dropzone" onClick={() => fileInputRef.current?.click()} role="button" tabIndex={0}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInputRef.current?.click(); } }}
+                <div className="dropzone" onClick={() => (isTauri ? browseNative() : fileInputRef.current?.click())} role="button" tabIndex={0}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); isTauri ? browseNative() : fileInputRef.current?.click(); } }}
                   onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add("drag-over"); }}
                   onDragLeave={(e) => e.currentTarget.classList.remove("drag-over")}
                   onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove("drag-over"); onUploadFiles(Array.from(e.dataTransfer.files)); }}>
@@ -1895,6 +2084,17 @@ function ReferenceUpload() {
                 {isTauri && (
                   <button className="btn-secondary" onClick={browseNative} style={{ marginTop: "var(--space-2)" }}>
                     {"\u25CF"} Browse files... (native picker)
+                  </button>
+                )}
+                {isTauri && rtfPaths.length > 0 && (
+                  <button
+                    className="btn-secondary"
+                    onClick={() => void doConvert()}
+                    disabled={converting || uploadToSelected.isPending || createAndUpload.isPending}
+                    style={{ marginTop: "var(--space-2)" }}
+                    title="Strip RTF markup into plain UTF-8 .txt files next to the originals. RTF is 5-15x larger than its text, and single RTF files over 50 MB cannot be ingested."
+                  >
+                    {"\u25CF"} {converting ? "Converting..." : `Convert ${rtfPaths.length} RTF file(s) → TXT (recommended)`}
                   </button>
                 )}
               </>
@@ -1913,8 +2113,8 @@ function ReferenceUpload() {
               <option value="hi">Hindi</option>
               <option value="fa">Farsi (Persian)</option>
             </select>
-            <div className="dropzone" onClick={() => newCorpusName.trim() && fileInputRef.current?.click()} role="button" tabIndex={0}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (newCorpusName.trim()) fileInputRef.current?.click(); } }}
+            <div className="dropzone" onClick={() => { if (newCorpusName.trim()) isTauri ? void browseNative() : fileInputRef.current?.click(); }} role="button" tabIndex={0}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (newCorpusName.trim()) isTauri ? void browseNative() : fileInputRef.current?.click(); } }}
               onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add("drag-over"); }}
               onDragLeave={(e) => e.currentTarget.classList.remove("drag-over")}
               onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove("drag-over"); onUploadFiles(Array.from(e.dataTransfer.files)); }}
@@ -1929,6 +2129,17 @@ function ReferenceUpload() {
             {isTauri && (
               <button className="btn-secondary" onClick={browseNative} disabled={!newCorpusName.trim()} style={{ marginTop: "var(--space-2)" }}>
                 {"\u25CF"} Browse files... (native picker)
+              </button>
+            )}
+            {isTauri && rtfPaths.length > 0 && (
+              <button
+                className="btn-secondary"
+                onClick={() => void doConvert()}
+                disabled={converting || createAndUpload.isPending}
+                style={{ marginTop: "var(--space-2)" }}
+                title="Strip RTF markup into plain UTF-8 .txt files next to the originals. RTF is 5-15x larger than its text, and single RTF files over 50 MB cannot be ingested."
+              >
+                {"\u25CF"} {converting ? "Converting..." : `Convert ${rtfPaths.length} RTF file(s) → TXT (recommended)`}
               </button>
             )}
             <button className="btn-small" onClick={() => setShowNewCorpus(false)}>Cancel</button>

@@ -1396,9 +1396,14 @@ async fn pick_corpus_files(app: tauri::AppHandle) -> String {
 
     let result = app.dialog()
         .file()
-        .add_filter("Text files", &["txt", "md", "csv", "tsv", "log", "srt", "sub"])
+        // v2.0.3: filter list aligned with what the engine can actually
+        // parse (ingestion/parsing.py SUPPORTED_FORMATS + the new .rtf
+        // support). .tsv/.json/.log/.srt/.sub were advertised here but
+        // never parseable by the engine — selecting them only produced a
+        // confusing 400 at upload time.
+        .add_filter("Text files", &["txt", "md", "csv"])
         .add_filter("Documents", &["docx", "pdf", "rtf"])
-        .add_filter("Web & markup", &["html", "htm", "xml", "json"])
+        .add_filter("Web & markup", &["html", "htm", "xml"])
         .add_filter("All files", &["*"])
         .blocking_pick_files();
 
@@ -1428,45 +1433,83 @@ async fn pick_corpus_files(app: tauri::AppHandle) -> String {
     }
 }
 
-// ─── Corpus file upload (bypasses FormData limitation) ─────────────
-// The @tauri-apps/plugin-http fetch doesn't reliably support FormData with
-// File bodies through the IPC bridge. This command reads files from disk
-// (by path, from the native file picker) and uploads them directly to the
-// engine via reqwest multipart — bypassing the webview's fetch entirely.
-// This is the reliable path for file uploads inside the Tauri desktop app.
+// ─── Corpus file upload (per-file, memory-bounded) ─────────────────
+// v2.0.3 fix for the 1.6 GB "Invalid array length" upload failure:
+//
+// The webview-side path (drag-drop / HTML file input → @tauri-apps/plugin-
+// http) crashed on large bodies because plugin-http <= 2.8 built a per-byte
+// JS array (`Array.from(new Uint8Array(buffer))`), which throws
+// `RangeError: Invalid array length` once the body reaches ~400 MB. That
+// plugin is now bumped to 2.10 (raw-bytes IPC, no per-byte array), which
+// alone removes the crash.
+//
+// This Rust command (the native-picker path) had its own scaling problems:
+// it read ALL selected files into ONE multipart request — a 1.6 GB corpus
+// meant 1.6 GB of webview-process RAM, ONE 5-minute deadline for the whole
+// batch (the engine tags+parses synchronously, so the batch could never
+// finish in time), and one bad file aborting everything with an opaque
+// error. It is now ONE POST PER FILE:
+//   - peak memory = the largest single file
+//   - the per-request deadline scales with the file size
+//   - a bad file fails alone; every other file still lands
+//   - progress is emitted as `corpus-upload-progress` events so the UI
+//     can show "file 12/200: report.rtf" during long ingests
 
-/// Upload one or more corpus files to the engine. Reads each file from disk
-/// and POSTs them as multipart/form-data to the engine's /corpora/{cid}/documents
-/// endpoint. Returns the JSON response from the engine (list of Document objects).
+/// The engine rejects any single file above 50 MB (api/corpora.py
+/// MAX_UPLOAD_SIZE). Enforce it client-side so the user gets a per-file,
+/// actionable message instead of an HTTP 413 mid-batch.
+const ENGINE_MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
+
+/// Progress payload for the `corpus-upload-progress` event.
+#[derive(Clone, serde::Serialize)]
+struct UploadProgress {
+    done: usize,
+    total: usize,
+    uploaded: usize,
+    failed: usize,
+    current_file: String,
+}
+
+/// Pick a per-file HTTP deadline from the file size. The engine ingests
+/// synchronously (clean → tokenize → tag → parse, ~5-15k tokens/s on one
+/// core), so a 50 MB file can legitimately need several minutes.
+/// 120 s base + 8 s per MB, capped at 30 min.
+fn per_file_timeout(size_bytes: u64) -> Duration {
+    let mb = size_bytes / (1024 * 1024);
+    let secs = 120u64.saturating_add(8u64.saturating_mul(mb)).min(1800);
+    Duration::from_secs(secs)
+}
+
+/// Upload one or more corpus files to the engine, one POST per file.
+/// Reads each file from disk (by path, from the native file picker) and
+/// POSTs it as multipart/form-data to the engine's /corpora/{cid}/documents
+/// endpoint. Emits `corpus-upload-progress` events. Returns an aggregate:
+/// {ok, body: combined Document[] JSON, files_uploaded, files_selected,
+///  errors: per-file failures, skipped: files not attempted (with reason)}.
 #[tauri::command]
-async fn upload_corpus_files(cid: String, paths: Vec<String>, language: Option<String>) -> String {
+async fn upload_corpus_files(
+    app: tauri::AppHandle,
+    cid: String,
+    paths: Vec<String>,
+    language: Option<String>,
+) -> String {
+    use tauri::Emitter;
+
     let url = format!(
         "http://{}:{}/api/v1/corpora/{}/documents",
         ENGINE_HOST, ENGINE_PORT, cid
     );
 
-    let client = match reqwest::Client::builder()
-        .no_proxy()
-        .timeout(Duration::from_secs(300)) // 5 min for large files + NLP processing
-        .build()
-    {
-        Ok(c) => c,
-        Err(e) => {
-            return serde_json::json!({
-                "ok": false,
-                "error": format!("Failed to create HTTP client: {}", e)
-            }).to_string();
-        }
-    };
-
-    // Build the multipart form
-    let mut form = reqwest::multipart::Form::new();
-    if let Some(lang) = &language {
-        form = form.text("language", lang.clone());
+    // Validate + stat every path BEFORE reading anything, so oversized or
+    // unreadable files are reported up front instead of failing mid-batch.
+    struct Prepared {
+        path: PathBuf,
+        filename: String,
+        size: u64,
     }
-
-    let mut files_uploaded = 0usize;
+    let mut prepared: Vec<Prepared> = Vec::new();
     let mut errors: Vec<String> = Vec::new();
+    let mut skipped: Vec<String> = Vec::new();
 
     for path_str in &paths {
         // v1.2.14 (F0-1): validate every path against the recent-picks
@@ -1481,73 +1524,696 @@ async fn upload_corpus_files(cid: String, paths: Vec<String>, language: Option<S
                 continue;
             }
         };
-        let path = validated.as_path();
-        let filename = path.file_name()
+        let filename = validated
+            .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "file".to_string());
 
-        match tokio::fs::read(path).await {
-            Ok(bytes) => {
-                info!(target: "upload", "read file: {} ({} bytes)", filename, bytes.len());
-                let part = reqwest::multipart::Part::bytes(bytes)
-                    .file_name(filename)
-                    .mime_str("application/octet-stream")
-                    .unwrap_or_else(|_| reqwest::multipart::Part::bytes(vec![]));
-                form = form.part("files", part);
-                files_uploaded += 1;
+        let size = match tokio::fs::metadata(&validated).await {
+            Ok(m) => m.len(),
+            Err(e) => {
+                let msg = format!("Skipped '{}': cannot read file info ({})", filename, e);
+                error!(target: "upload", "{}", msg);
+                errors.push(msg);
+                continue;
+            }
+        };
+        if size == 0 {
+            skipped.push(format!("'{}' is empty", filename));
+            info!(target: "upload", "skipped empty file: {}", filename);
+            continue;
+        }
+        if size > ENGINE_MAX_FILE_BYTES {
+            skipped.push(format!(
+                "'{}' is {} MB — over the engine's 50 MB per-file limit. Convert large RTF files to TXT first (the Convert to TXT action in the uploader).",
+                filename,
+                (size + 1024 * 1024 - 1) / (1024 * 1024)
+            ));
+            warn!(target: "upload", "skipped oversized file: {} ({} bytes)", filename, size);
+            continue;
+        }
+        prepared.push(Prepared { path: validated, filename, size });
+    }
+
+    let total = prepared.len();
+    let no_eligible_error = if errors.is_empty() {
+        "No eligible files to upload".to_string()
+    } else {
+        errors.join("; ")
+    };
+    if total == 0 {
+        return serde_json::json!({
+            "ok": false,
+            "error": no_eligible_error,
+            "files_uploaded": 0,
+            "files_selected": paths.len(),
+            "errors": errors,
+            "skipped": skipped,
+        }).to_string();
+    }
+
+    info!(target: "upload", "uploading {} file(s) (one request each) to {}", total, url);
+
+    let client = match reqwest::Client::builder().no_proxy().build() {
+        Ok(c) => c,
+        Err(e) => {
+            return serde_json::json!({
+                "ok": false,
+                "error": format!("Failed to create HTTP client: {}", e),
+                "files_uploaded": 0,
+                "files_selected": paths.len(),
+                "errors": errors,
+                "skipped": skipped,
+            }).to_string();
+        }
+    };
+
+    // Combined engine responses: each successful POST returns a JSON array
+    // of Document objects; we splice them into one array for the caller.
+    let mut docs_parts: Vec<String> = Vec::new();
+    let mut uploaded = 0usize;
+
+    for (i, p) in prepared.iter().enumerate() {
+        let _ = app.emit(
+            "corpus-upload-progress",
+            UploadProgress {
+                done: i,
+                total,
+                uploaded,
+                failed: errors.len(),
+                current_file: p.filename.clone(),
+            },
+        );
+
+        let bytes = match tokio::fs::read(&p.path).await {
+            Ok(b) => b,
+            Err(e) => {
+                let msg = format!("Failed to read '{}': {}", p.filename, e);
+                error!(target: "upload", "{}", msg);
+                errors.push(msg);
+                continue;
+            }
+        };
+
+        let mut form = reqwest::multipart::Form::new();
+        if let Some(lang) = &language {
+            form = form.text("language", lang.clone());
+        }
+        let part = reqwest::multipart::Part::bytes(bytes)
+            .file_name(p.filename.clone())
+            .mime_str("application/octet-stream")
+            .unwrap_or_else(|_| reqwest::multipart::Part::bytes(vec![]));
+        form = form.part("files", part);
+
+        let timeout = per_file_timeout(p.size);
+        match client
+            .post(&url)
+            .timeout(timeout)
+            .multipart(form)
+            .send()
+            .await
+        {
+            Ok(resp) => {
+                let status = resp.status();
+                let body = resp.text().await.unwrap_or_default();
+                if status.is_success() {
+                    info!(target: "upload", "ingested: {} ({} bytes)", p.filename, p.size);
+                    // The engine returns a JSON array; strip the outer
+                    // brackets so all files' results splice into one array.
+                    let trimmed = body.trim();
+                    let inner = trimmed
+                        .strip_prefix('[')
+                        .and_then(|s| s.strip_suffix(']'))
+                        .unwrap_or(trimmed);
+                    if !inner.trim().is_empty() {
+                        docs_parts.push(inner.trim().to_string());
+                    }
+                    uploaded += 1;
+                } else {
+                    // Truncate the engine's error body so one giant HTML
+                    // error page cannot bloat the aggregate JSON. Truncate
+                    // at a UTF-8 char boundary — String::truncate PANICS on
+                    // a split multi-byte char, and engine error bodies can
+                    // contain Arabic text.
+                    let mut detail = body;
+                    let mut cut = detail.len().min(600);
+                    while cut > 0 && !detail.is_char_boundary(cut) {
+                        cut -= 1;
+                    }
+                    detail.truncate(cut);
+                    let msg = format!(
+                        "'{}' failed (HTTP {}): {}",
+                        p.filename,
+                        status.as_u16(),
+                        detail
+                    );
+                    error!(target: "upload", "{}", msg);
+                    errors.push(msg);
+                }
             }
             Err(e) => {
-                let msg = format!("Failed to read '{}': {}", path_str, e);
+                let msg = format!(
+                    "'{}' failed: {} (the engine may still be processing a very large file — try again or convert large RTF files to TXT first)",
+                    p.filename, e
+                );
                 error!(target: "upload", "{}", msg);
                 errors.push(msg);
             }
         }
     }
 
-    if files_uploaded == 0 {
-        return serde_json::json!({
-            "ok": false,
-            "error": "No files could be read".to_string(),
-            "errors": errors,
-        }).to_string();
+    let _ = app.emit(
+        "corpus-upload-progress",
+        UploadProgress {
+            done: total,
+            total,
+            uploaded,
+            failed: errors.len(),
+            current_file: String::new(),
+        },
+    );
+
+    let body = format!("[{}]", docs_parts.join(","));
+    serde_json::json!({
+        "ok": uploaded > 0,
+        "status": 200,
+        "body": body,
+        "files_uploaded": uploaded,
+        "files_selected": paths.len(),
+        "errors": errors,
+        "skipped": skipped,
+    }).to_string()
+}
+
+// ─── Convert to low-size format (RTF → TXT) ────────────────────────
+// Feature added after the 1.6 GB RTF upload failure: RTF markup is hugely
+// verbose (often 5-15x the size of the actual text), it bloats the corpus
+// on disk, and big RTF files blow the engine's 50 MB per-file ingest cap.
+// This command strips RTF control syntax locally — no HTTP round trip, no
+// engine involvement — and writes clean UTF-8 .txt files next to the
+// originals (or into an optional output directory). The converted files
+// are registered in the recent-picks registry so the very next
+// "Upload & Tag" accepts them without re-picking.
+//
+// Non-Latin RTF: \'hh hex bytes are decoded with the document's declared
+// code page (\ansicpg, e.g. 1256 = Windows Arabic), and \uN unicode
+// escapes are mapped directly — so Arabic (and other non-Latin) RTF
+// converts faithfully, not as mojibake.
+
+/// Control-word destinations whose entire group is metadata/presentation
+/// and must not contribute corpus text.
+const RTF_SKIP_DESTINATIONS: &[&str] = &[
+    "fonttbl", "colortbl", "stylesheet", "info", "pict", "object", "header", "headerl",
+    "headerr", "headerf", "footer", "footerl", "footerr", "footerf", "footnote", "revtbl",
+    "listtable", "listsheet", "listoverridetable", "latentstyles", "rsidtbl", "generator",
+    "xmlnstbl", "themedata", "colorschememapping", "datastore", "fchars", "lchars",
+    "pgdsctbl", "panose", "wgrffmtfilter", "fldinst", "nonetables", "defchp", "defchpftn",
+    "filetbl", "bkmkstart", "bkmkend", "atnid", "atnauthor", "atnref", "atntime", "atnrefstart",
+    "shpinst", "nonshppict", "mmathPr", "objdata", "objclass", "objname", "result",
+    "do", "docvar", "bcryptver", "passwordhash", "protusertbl", "upr",
+];
+
+/// Map an RTF \ansicpg code page to an encoding_rs encoding. Single-byte
+/// Windows code pages are stateless, so per-run byte decoding is safe;
+/// the CJK multi-byte pages are listed too and handled via run buffering.
+fn rtf_encoding_for_codepage(cp: u32) -> &'static encoding_rs::Encoding {
+    match cp {
+        874 => encoding_rs::WINDOWS_874,
+        932 => encoding_rs::SHIFT_JIS, // Windows-31J / Shift-JIS
+        936 => encoding_rs::GBK,
+        949 => encoding_rs::EUC_KR,
+        950 => encoding_rs::BIG5,
+        10000 => encoding_rs::MACINTOSH, // Mac Roman
+        1250 => encoding_rs::WINDOWS_1250,
+        1251 => encoding_rs::WINDOWS_1251,
+        // 1256 = Windows Arabic — the important one for this app
+        1253 => encoding_rs::WINDOWS_1253,
+        1254 => encoding_rs::WINDOWS_1254,
+        1255 => encoding_rs::WINDOWS_1255,
+        1256 => encoding_rs::WINDOWS_1256,
+        1257 => encoding_rs::WINDOWS_1257,
+        1258 => encoding_rs::WINDOWS_1258,
+        _ => encoding_rs::WINDOWS_1252, // RTF default per spec
+    }
+}
+
+/// Convert raw RTF bytes to plain text (UTF-8).
+///
+/// Hand-rolled subset of the RTF 1.9 grammar, mirroring what striprtf/
+/// unrtf do for corpus purposes:
+///   - group nesting via brace depth; skip-destination groups are dropped
+///   - `{\*...}` optional-destination groups are dropped (extensions)
+///   - \uN unicode escapes (16-bit signed) → direct UTF-8, honoring \ucN
+///   - \'hh hex bytes → decoded in runs with the document code page
+///   - \par/\line/\sect/\page/\row → newlines; \tab/\cell → tabs
+///   - common symbolic escapes (\emdash, \lquote, \~, \- ...) mapped
+///   - unknown control words ignored (text flows through)
+fn rtf_to_text(raw: &[u8]) -> String {
+    let mut out = String::with_capacity(raw.len() / 3);
+    let mut depth = 0usize;
+    // stack entry: (skip_group, saw_control_word, control_word)
+    let mut group_stack: Vec<(bool, bool, String)> = Vec::new();
+    let mut codepage: u32 = 1252;
+    let mut uc_n: i32 = 1;
+    let mut skip_pending: i32 = 0;
+    let mut pending_bytes: Vec<u8> = Vec::new();
+    let n = raw.len();
+    let mut i = 0usize;
+
+    macro_rules! flush_bytes {
+        () => {
+            if !pending_bytes.is_empty() {
+                let enc = rtf_encoding_for_codepage(codepage);
+                let (decoded, _, _) = enc.decode(&pending_bytes);
+                out.push_str(&decoded);
+                pending_bytes.clear();
+            }
+        };
     }
 
-    info!(target: "upload", "uploading {} files to {}", files_uploaded, url);
-
-    match client.post(&url).multipart(form).send().await {
-        Ok(resp) => {
-            let status = resp.status();
-            let body = resp.text().await.unwrap_or_default();
-            if status.is_success() {
-                info!(target: "upload", "upload succeeded: {} bytes response", body.len());
-                serde_json::json!({
-                    "ok": true,
-                    "status": status.as_u16(),
-                    "body": body,
-                    "files_uploaded": files_uploaded,
-                    "errors": errors,
-                }).to_string()
+    while i < n {
+        let b = raw[i];
+        if b == b'{' {
+            flush_bytes!();
+            depth += 1;
+            group_stack.push((false, false, String::new()));
+            i += 1;
+            continue;
+        }
+        if b == b'}' {
+            flush_bytes!();
+            if depth > 0 {
+                depth -= 1;
+            }
+            group_stack.pop();
+            i += 1;
+            continue;
+        }
+        // Are we inside a skip-destination group?
+        let in_skip_group = group_stack.iter().any(|g| g.0);
+        if b != b'\\' {
+            if in_skip_group {
+                i += 1;
+                continue;
+            }
+            let ch = b as char;
+            if skip_pending > 0 {
+                skip_pending -= 1;
             } else {
-                error!(target: "upload", "upload failed: HTTP {} - {}", status, body);
-                serde_json::json!({
-                    "ok": false,
-                    "status": status.as_u16(),
-                    "error": body,
-                    "files_uploaded": files_uploaded,
-                    "errors": errors,
-                }).to_string()
+                flush_bytes!();
+                out.push(ch);
+            }
+            i += 1;
+            continue;
+        }
+        // control word / control symbol
+        i += 1;
+        if i >= n {
+            break;
+        }
+        let c = raw[i] as char;
+        if in_skip_group {
+            // still consume control words properly for brace matching
+            if c.is_ascii_alphabetic() {
+                while i < n && (raw[i] as char).is_ascii_alphabetic() {
+                    i += 1;
+                }
+                // optional numeric parameter
+                if i < n && (raw[i] == b'-' || raw[i] == b'+') {
+                    i += 1;
+                }
+                while i < n && raw[i].is_ascii_digit() {
+                    i += 1;
+                }
+                if i < n && raw[i] == b' ' {
+                    i += 1;
+                }
+            } else {
+                i += 1;
+            }
+            continue;
+        }
+        if c == '\\' || c == '{' || c == '}' {
+            if skip_pending > 0 {
+                skip_pending -= 1;
+            } else {
+                flush_bytes!();
+                out.push(c);
+            }
+            i += 1;
+            continue;
+        }
+        if c == '~' {
+            if skip_pending > 0 {
+                skip_pending -= 1;
+            } else {
+                flush_bytes!();
+                out.push('\u{00A0}');
+            }
+            i += 1;
+            continue;
+        }
+        if c == '*' {
+            // optional destination: mark the CURRENT group to be skipped
+            // once its control word is known (handled when the word parses)
+            if let Some(g) = group_stack.last_mut() {
+                g.1 = true; // starred
+            }
+            i += 1;
+            continue;
+        }
+        if c == '\'' {
+            if i + 2 < n {
+                let hi = (raw[i + 1] as char).to_digit(16);
+                let lo = (raw[i + 2] as char).to_digit(16);
+                if let (Some(h), Some(l)) = (hi, lo) {
+                    if skip_pending > 0 {
+                        skip_pending -= 1;
+                    } else {
+                        pending_bytes.push((h * 16 + l) as u8);
+                    }
+                    i += 3;
+                    continue;
+                }
+            }
+            i += 1;
+            continue;
+        }
+        if c == '|' || c == '-' || c == ':' || c == '\n' || c == '\r' {
+            match c {
+                '-' => {
+                    if skip_pending > 0 {
+                        skip_pending -= 1;
+                    } else {
+                        flush_bytes!();
+                        out.push('\u{00AD}');
+                    }
+                }
+                '\n' | '\r' => {
+                    flush_bytes!();
+                    out.push_str("\n\n");
+                }
+                _ => {}
+            }
+            i += 1;
+            continue;
+        }
+        if !c.is_ascii_alphabetic() {
+            i += 1;
+            continue;
+        }
+        // control word
+        let start = i;
+        while i < n && (raw[i] as char).is_ascii_alphabetic() {
+            i += 1;
+        }
+        let word = std::str::from_utf8(&raw[start..i]).unwrap_or("");
+        let mut num: Option<i32> = None;
+        let mut num_start = i;
+        if i < n && (raw[i] == b'-' || raw[i] == b'+') {
+            num_start += 1;
+            i += 1;
+        }
+        let digits_start = i;
+        while i < n && raw[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i > digits_start {
+            num = std::str::from_utf8(&raw[num_start..i])
+                .ok()
+                .and_then(|s| s.parse::<i32>().ok());
+        }
+        if i < n && raw[i] == b' ' {
+            i += 1;
+        }
+
+        // Destination check: a starred group whose word is unknown-or-listed
+        // is skipped entirely; known text destinations from the skip list
+        // are skipped even unstarred.
+        if let Some(g) = group_stack.last_mut() {
+            if !g.2.is_empty() {
+                // second control word in this group: stop tracking
+                g.2 = String::new();
+            } else {
+                g.2 = word.to_string();
+                let starred = g.1;
+                let is_dest = RTF_SKIP_DESTINATIONS.contains(&word);
+                if starred || is_dest {
+                    g.0 = true;
+                    pending_bytes.clear();
+                    continue;
+                }
             }
         }
-        Err(e) => {
-            error!(target: "upload", "upload request failed: {}", e);
-            serde_json::json!({
-                "ok": false,
-                "error": format!("Request failed: {}", e),
-                "files_uploaded": files_uploaded,
-                "errors": errors,
-            }).to_string()
+
+        match word {
+            "par" | "sect" | "page" => {
+                flush_bytes!();
+                out.push_str("\n\n");
+            }
+            "line" | "row" | "softline" | "column" => {
+                flush_bytes!();
+                out.push('\n');
+            }
+            "tab" => {
+                flush_bytes!();
+                out.push('\t');
+            }
+            "cell" => {
+                flush_bytes!();
+                out.push('\t');
+            }
+            "u" | "uN" => {
+                flush_bytes!();
+                if let Some(v) = num {
+                    let code = if v < 0 { (v + 65536) as u32 } else { v as u32 };
+                    if let Some(ch) = char::from_u32(code) {
+                        if skip_pending > 0 {
+                            skip_pending -= 1;
+                        } else {
+                            out.push(ch);
+                        }
+                    }
+                }
+                skip_pending = uc_n.max(0);
+            }
+            "uc" => {
+                uc_n = num.unwrap_or(1);
+            }
+            "ansicpg" => {
+                if let Some(cp) = num {
+                    if cp > 0 {
+                        codepage = cp as u32;
+                    }
+                }
+            }
+            "emdash" => {
+                flush_bytes!();
+                out.push('\u{2014}');
+            }
+            "endash" => {
+                flush_bytes!();
+                out.push('\u{2013}');
+            }
+            "bullet" => {
+                flush_bytes!();
+                out.push('\u{2022}');
+            }
+            "lquote" => {
+                flush_bytes!();
+                out.push('\u{2018}');
+            }
+            "rquote" => {
+                flush_bytes!();
+                out.push('\u{2019}');
+            }
+            "ldblquote" => {
+                flush_bytes!();
+                out.push('\u{201C}');
+            }
+            "rdblquote" => {
+                flush_bytes!();
+                out.push('\u{201D}');
+            }
+            "bin" => {
+                if let Some(len) = num {
+                    i = (i + len.max(0) as usize).min(n);
+                }
+            }
+            _ => {}
         }
     }
+    flush_bytes!();
+    out
+}
+
+/// Convert RTF files to plain UTF-8 text ("convert to low-size format").
+/// Each .rtf input produces `<stem>.txt` in `out_dir` (or next to the
+/// source file when `out_dir` is not given). Existing targets are never
+/// overwritten — a numeric suffix ` (1)`, ` (2)`... is appended instead.
+/// Converted outputs are registered in the recent-picks registry so the
+/// next "Upload & Tag" accepts them without re-picking.
+#[tauri::command]
+async fn convert_corpus_files(
+    app: tauri::AppHandle,
+    paths: Vec<String>,
+    out_dir: Option<String>,
+) -> String {
+    use tauri::Emitter;
+
+    #[derive(serde::Serialize)]
+    struct ConvertProgress {
+        done: usize,
+        total: usize,
+        current_file: String,
+    }
+
+    let mut converted: Vec<serde_json::Value> = Vec::new();
+    let mut converted_paths: Vec<String> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
+    let mut skipped: Vec<String> = Vec::new();
+
+    let rtf_paths: Vec<&String> = paths
+        .iter()
+        .filter(|p| {
+            std::path::Path::new(p)
+                .extension()
+                .map(|e| e.to_string_lossy().to_lowercase() == "rtf")
+                .unwrap_or(false)
+        })
+        .collect();
+    for p in &paths {
+        let is_rtf = std::path::Path::new(p)
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase() == "rtf")
+            .unwrap_or(false);
+        if !is_rtf {
+            skipped.push(format!(
+                "'{}' is not an RTF file (only .rtf needs conversion — it is already ingested as-is)",
+                std::path::Path::new(p)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| p.clone())
+            ));
+        }
+    }
+
+    let total = rtf_paths.len();
+    for (i, path_str) in rtf_paths.iter().enumerate() {
+        let filename = std::path::Path::new(path_str)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path_str.clone());
+        let _ = app.emit(
+            "corpus-convert-progress",
+            ConvertProgress {
+                done: i,
+                total,
+                current_file: filename.clone(),
+            },
+        );
+
+        let validated = match validate_upload_path(path_str) {
+            Ok(p) => p,
+            Err(reason) => {
+                errors.push(format!("'{}': {}", filename, reason));
+                continue;
+            }
+        };
+
+        let raw = match tokio::fs::read(&validated).await {
+            Ok(b) => b,
+            Err(e) => {
+                errors.push(format!("'{}': cannot read ({})", filename, e));
+                continue;
+            }
+        };
+        if raw.is_empty() {
+            skipped.push(format!("'{}' is empty", filename));
+            continue;
+        }
+
+        let text = rtf_to_text(&raw);
+        if text.trim().is_empty() {
+            errors.push(format!(
+                "'{}': conversion produced no text (the file may not be a valid RTF document)",
+                filename
+            ));
+            continue;
+        }
+
+        // Output path: out_dir when given, else the source file's folder.
+        let stem = validated
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| filename.clone());
+        let parent = match &out_dir {
+            Some(dir) if !dir.trim().is_empty() => PathBuf::from(dir),
+            _ => validated
+                .parent()
+                .map(|p| p.to_path_buf())
+                .unwrap_or_else(PathBuf::new),
+        };
+        let mut target = parent.join(format!("{}.txt", stem));
+        let mut suffix = 1;
+        while target.exists() {
+            target = parent.join(format!("{} ({}).txt", stem, suffix));
+            suffix += 1;
+        }
+
+        match tokio::fs::write(&target, text.as_bytes()).await {
+            Ok(_) => {
+                let bytes_in = raw.len();
+                let bytes_out = text.len();
+                info!(
+                    target: "convert",
+                    "converted {} ({} bytes) -> {} ({} bytes)",
+                    filename, bytes_in,
+                    target.display(), bytes_out
+                );
+                let target_str = target.to_string_lossy().into_owned();
+                converted_paths.push(target_str.clone());
+                converted.push(serde_json::json!({
+                    "src": path_str,
+                    "dst": target_str,
+                    "bytes_in": bytes_in,
+                    "bytes_out": bytes_out,
+                }));
+            }
+            Err(e) => {
+                errors.push(format!("'{}': cannot write {} ({})", filename, target.display(), e));
+            }
+        }
+    }
+
+    let _ = app.emit(
+        "corpus-convert-progress",
+        ConvertProgress { done: total, total, current_file: String::new() },
+    );
+
+    // Register outputs so upload_corpus_files accepts them without a new pick.
+    if !converted_paths.is_empty() {
+        register_picked(&converted_paths);
+    }
+
+    let total_in: u64 = converted
+        .iter()
+        .map(|c| c["bytes_in"].as_u64().unwrap_or(0))
+        .sum();
+    let total_out: u64 = converted
+        .iter()
+        .map(|c| c["bytes_out"].as_u64().unwrap_or(0))
+        .sum();
+
+    serde_json::json!({
+        "ok": !converted.is_empty(),
+        "converted": converted,
+        "converted_paths": converted_paths,
+        "bytes_in": total_in,
+        "bytes_out": total_out,
+        "errors": errors,
+        "skipped": skipped,
+    }).to_string()
 }
 
 /// Open a native file-save dialog and write the given data to the chosen path.
@@ -2023,6 +2689,7 @@ pub fn run() {
             pick_model_file,
             pick_corpus_files,
             upload_corpus_files,
+            convert_corpus_files,
             save_file_to_disk,
             engine_logs,
             verify_sidecar
@@ -2156,3 +2823,100 @@ fn strip_verbatim_prefix(path: &std::path::Path) -> std::path::PathBuf {
     }
 }
 
+
+// --------------------------------------------------------------------------- //
+// Tests — RTF → TXT conversion (the "convert to low-size format" feature).
+// Run with: cargo test (inside desktop/src-tauri)
+// --------------------------------------------------------------------------- //
+
+#[cfg(test)]
+mod rtf_tests {
+    use super::rtf_to_text;
+
+    #[test]
+    fn plain_ascii_text_flows_through() {
+        let rtf = br"{\rtf1\ansi Hello world, this is a corpus text.}";
+        assert_eq!(rtf_to_text(rtf), "Hello world, this is a corpus text.");
+    }
+
+    #[test]
+    fn font_table_and_stylesheet_are_dropped() {
+        let rtf = br"{\rtf1\ansi{\fonttbl{\f0 Times New Roman;}{\f1 Arial;}}{\colortbl;\red0\green0\blue0;}{\stylesheet{\s1 Next;}}Body text here.}";
+        assert_eq!(rtf_to_text(rtf), "Body text here.");
+    }
+
+    #[test]
+    fn header_footer_pict_info_groups_are_dropped() {
+        let rtf = br"{\rtf1{\info{\title Hidden Title}{\author Hidden Author}}{\header Head text}{\*\generator Riched20}Visible body}";
+        let out = rtf_to_text(rtf);
+        assert_eq!(out, "Visible body");
+        assert!(!out.contains("Hidden"));
+        assert!(!out.contains("Head text"));
+        assert!(!out.contains("Riched20"));
+    }
+
+    #[test]
+    fn par_makes_paragraph_breaks() {
+        let rtf = br"{\rtf1 First paragraph.\par Second paragraph.\par Third.}";
+        assert_eq!(rtf_to_text(rtf), "First paragraph.\n\nSecond paragraph.\n\nThird.");
+    }
+
+    #[test]
+    fn unicode_escapes_produce_arabic_and_skip_fallback() {
+        // \u1575 = ARABIC LETTER ALEF, followed by a 1-char fallback ('?')
+        let rtf: &[u8] = b"{\\rtf1\\ansi\\ansicpg1256 \\u1575?\\u1604?\\u1593?";
+        assert_eq!(rtf_to_text(rtf), "\u{0627}\u{0644}\u{0639}");
+    }
+
+    #[test]
+    fn hex_escapes_decode_with_ansicpg1256_arabic() {
+        // "ال" (alef + lam) in Windows-1256 is 0xC7 0xE1
+        let rtf: &[u8] = b"{\\rtf1\\ansi\\ansicpg1256 \\'c7\\'e1}";
+        assert_eq!(rtf_to_text(rtf), "\u{0627}\u{0644}");
+    }
+
+    #[test]
+    fn hex_escapes_default_to_cp1252() {
+        // 0xE9 in cp1252 = é
+        let rtf: &[u8] = b"{\\rtf1\\ansi caf\\'e9}";
+        assert_eq!(rtf_to_text(rtf), "caf\u{00E9}");
+    }
+
+    #[test]
+    fn uc0_means_no_fallback_to_skip() {
+        let rtf: &[u8] = b"{\\rtf1\\uc0\\u1575 \\u1604 }";
+        assert_eq!(rtf_to_text(rtf), "\u{0627}\u{0644}");
+    }
+
+    #[test]
+    fn starred_unknown_destination_group_is_skipped() {
+        let rtf: &[u8] = b"{\\rtf1{\\*\\unknownProp should not appear}Real text}";
+        assert_eq!(rtf_to_text(rtf), "Real text");
+    }
+
+    #[test]
+    fn escaped_braces_and_backslash_are_literal() {
+        let rtf: &[u8] = br"{\rtf1 a\{b\}c\\d}";
+        assert_eq!(rtf_to_text(rtf), "a{b}c\\d");
+    }
+
+    #[test]
+    fn tab_line_and_symbols_map() {
+        let rtf: &[u8] = br"{\rtf1 a\tab b\line c\endash d\emdash e}";
+        assert_eq!(rtf_to_text(rtf), "a\tb\nc\u{2013}d\u{2014}e");
+    }
+
+    #[test]
+    fn nested_text_groups_keep_text() {
+        let rtf: &[u8] = br"{\rtf1{\b bold }{\i italic } plain}";
+        assert_eq!(rtf_to_text(rtf), "bold italic  plain");
+    }
+
+    #[test]
+    fn field_results_are_kept_fldinst_dropped() {
+        let rtf: &[u8] = b"{\\rtf1{\\field{\\*\\fldinst{PAGE }}{\\fldrslt 7}} done}";
+        let out = rtf_to_text(rtf);
+        assert!(out.contains("7"));
+        assert!(!out.contains("PAGE"));
+    }
+}
