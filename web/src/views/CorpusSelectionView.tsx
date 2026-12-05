@@ -38,6 +38,7 @@ import {
   nativePickCorpusFiles,
   nativeUploadCorpusFilesDetailed,
   nativeConvertCorpusFiles,
+  registerDroppedPaths,
   CORPUS_UPLOAD_PROGRESS_EVENT,
   type HubSearchResult,
   type CleaningOptions,
@@ -1160,6 +1161,13 @@ function DocumentUploader({ cid }: { cid: string }) {
           if (event.payload.type === "drop") {
             const paths = event.payload.paths ?? [];
             if (paths.length > 0) {
+              // v2.0.3 rebuild: register dropped paths in Rust's recent-picks
+              // allowlist BEFORE upload — without this, upload_corpus_files
+              // rejected every dropped file ("was not recently picked via
+              // the file dialog") and drag-drop was dead on arrival.
+              void registerDroppedPaths(paths).catch(() => {
+                /* registration is best-effort; validation still guards */
+              });
               setNativePaths(paths);
               setSelectedFiles([]);
               setUploadStatus(`${paths.length} file(s) dropped. Click "Upload & Tag" to ingest.`);
