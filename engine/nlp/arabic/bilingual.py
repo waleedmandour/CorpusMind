@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.logging import get_logger
-from storage.models import AnnotationVersion, Token
+from storage.models import AnnotationVersion, Document, Token
 
 log = get_logger(__name__)
 
@@ -66,17 +66,30 @@ async def _get_sentences(session: AsyncSession, corpus_id: str) -> list[tuple[st
     if not vid:
         return []
     stmt = (
-        select(Token.sentence_idx, Token.text, Token.document_id)
+        select(Token.sentence_idx, Token.text, Token.document_id, Document.filename)
+        .join(Document, Document.id == Token.document_id)
         .where(Token.version_id == vid, Token.is_punct == False)  # noqa: E712
-        .order_by(Token.document_id, Token.sentence_idx, Token.token_idx)
+        .order_by(Document.filename, Token.document_id, Token.sentence_idx, Token.token_idx)
     )
     rows = (await session.execute(stmt)).all()
     sentences: dict[tuple[str, int], list[str]] = {}
-    for sent_idx, text, doc_id in rows:
+    filename_by_doc: dict[str, str] = {}
+    for sent_idx, text, doc_id, filename in rows:
         sentences.setdefault((doc_id, sent_idx), []).append(text)
+        filename_by_doc[doc_id] = filename or ""
+    # v2.0.3 rebuild: order by the document's FILENAME. Document.id is
+    # uuid4().hex[:16] regenerated at every ingest, so id order was random
+    # and unrelated between the two sides of a parallel corpus — alignment
+    # paired sentence k of AR doc X with sentence k of EN doc Y even when
+    # the files correspond by name. Filenames are stable and identical on
+    # both sides of a parallel corpus, so ordering by filename pairs the
+    # right documents (doc_id stays as tiebreaker for duplicate names).
     return [
         (doc_id, sent_idx, " ".join(words))
-        for (doc_id, sent_idx), words in sorted(sentences.items())
+        for (doc_id, sent_idx), words in sorted(
+            sentences.items(),
+            key=lambda kv: (filename_by_doc.get(kv[0][0], ""), kv[0][0], kv[0][1]),
+        )
     ]
 
 

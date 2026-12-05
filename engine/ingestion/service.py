@@ -30,7 +30,11 @@ async def ingest_document(
 ) -> Document:
     """Parse, clean, tokenize, tag, and persist one document into `corpus`."""
     lang = language or corpus.language or "en"
-    cleaned_text, fmt, encoding = parse_file(filename, raw)
+    # v2.0.3 rebuild: parse_file is CPU-bound (RTF stripping runs at a few
+    # MB/s) and was called directly in this async function — a 50 MB RTF
+    # froze the event loop for ~15 s. Same rationale as the parse_document
+    # to_thread wrap below (Fix #2).
+    cleaned_text, fmt, encoding = await asyncio.to_thread(parse_file, filename, raw)
 
     # Detect language if not pinned (best-effort — falls back to corpus default)
     detected = lang

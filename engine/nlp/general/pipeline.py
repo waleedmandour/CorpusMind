@@ -17,6 +17,14 @@ from typing import Protocol
 
 from app.logging import get_logger
 
+# v2.0.3 rebuild: spaCy raises E088 ("Text of length N exceeds maximum of
+# 1000000") for any single nlp() call above max_length — converted RTF text
+# and other large files died at tag time with a cryptic error. Documents are
+# instead processed in paragraph-bounded chunks comfortably below the limit;
+# sentence indices stay continuous and the document remains ONE analysis
+# unit (unlike splitting the file into separate uploads).
+MAX_CHUNK_CHARS = 900_000
+
 log = get_logger(__name__)
 
 
@@ -189,6 +197,37 @@ class SpaCyPipeline:
         assert self._info is not None
         return self._info
 
+    def _chunks(self, text: str) -> list[str]:
+        """Split text into paragraph-bounded chunks below spaCy's E088 limit.
+
+        Paragraph boundaries are the safest cut points: sentence boundaries
+        never straddle a paragraph, so no sentence is corrupted at a chunk
+        edge. A pathological single paragraph larger than the chunk size is
+        split after a sentence end (". ") when one exists, otherwise hard.
+        """
+        if len(text) <= MAX_CHUNK_CHARS:
+            return [text]
+        paragraphs = text.split("\n\n") if "\n\n" in text else text.split("\n")
+        chunks: list[str] = []
+        buf = ""
+        for para in paragraphs:
+            candidate = f"{buf}\n\n{para}" if buf else para
+            if len(candidate) <= MAX_CHUNK_CHARS:
+                buf = candidate
+                continue
+            if buf:
+                chunks.append(buf)
+                buf = ""
+            while len(para) > MAX_CHUNK_CHARS:
+                cut = para.rfind(". ", 0, MAX_CHUNK_CHARS)
+                cut = cut + 2 if cut > 0 else MAX_CHUNK_CHARS
+                chunks.append(para[:cut])
+                para = para[cut:]
+            buf = para
+        if buf:
+            chunks.append(buf)
+        return chunks
+
     def parse(self, text: str) -> Iterator[ParsedSentence]:
         self._load()
         assert self._nlp is not None
@@ -201,26 +240,45 @@ class SpaCyPipeline:
             name for name in self._nlp.pipe_names
             if name in {"ner", "entity_linker", "entity_ruler", "spancat", "textcat"}
         ]
-        for doc in self._nlp.pipe([text], disable=disable):
-            for sent in doc.sents:
-                tokens: list[ParsedToken] = []
-                for _i, tok in enumerate(sent, start=1):
-                    head_idx = tok.head.i - sent.start + 1 if tok.head is not tok else 0
-                    # Preserve surface form when lemmatizer produces nothing
-                    # (e.g., punctuation, unknown words). Don't silently lowercase.
-                    lemma = tok.lemma_ if tok.lemma_ else tok.text
-                    tokens.append(ParsedToken(
-                        text=tok.text,
-                        lemma=lemma,
-                        pos=tok.pos_ or "X",
-                        pos_fine=tok.tag_ or "",
-                        morph=str(tok.morph) if tok.morph else "",
-                        dep_head=head_idx,
-                        dep_rel=tok.dep_ or "dep",
-                        is_punct=tok.is_punct,
-                        is_stop=tok.is_stop,
-                    ))
-                yield ParsedSentence(tokens=tokens)
+        chunks = self._chunks(text)
+        if len(chunks) > 1:
+            log.info(
+                "spacy_document_chunked",
+                chars=len(text),
+                chunks=len(chunks),
+                max_chunk_chars=MAX_CHUNK_CHARS,
+            )
+        try:
+            for doc in self._nlp.pipe(chunks, disable=disable):
+                for sent in doc.sents:
+                    tokens: list[ParsedToken] = []
+                    for _i, tok in enumerate(sent, start=1):
+                        head_idx = tok.head.i - sent.start + 1 if tok.head is not tok else 0
+                        # Preserve surface form when lemmatizer produces nothing
+                        # (e.g., punctuation, unknown words). Don't silently lowercase.
+                        lemma = tok.lemma_ if tok.lemma_ else tok.text
+                        tokens.append(ParsedToken(
+                            text=tok.text,
+                            lemma=lemma,
+                            pos=tok.pos_ or "X",
+                            pos_fine=tok.tag_ or "",
+                            morph=str(tok.morph) if tok.morph else "",
+                            dep_head=head_idx,
+                            dep_rel=tok.dep_ or "dep",
+                            is_punct=tok.is_punct,
+                            is_stop=tok.is_stop,
+                        ))
+                    yield ParsedSentence(tokens=tokens)
+        except ValueError as e:
+            # Backstop: only reachable if max_length was lowered below the
+            # chunk size. Re-raise with an actionable message, not "E088".
+            if "E088" in str(e) or "exceeds maximum" in str(e):
+                raise ValueError(
+                    f"A document chunk still exceeds spaCy's max_length "
+                    f"({self._nlp.max_length:,} chars). Split the file into "
+                    f"smaller documents and upload again."
+                ) from e
+            raise
 
     def parse_document(self, text: str) -> ParsedDocument:
         return ParsedDocument(sentences=list(self.parse(text)))
