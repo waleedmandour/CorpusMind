@@ -449,10 +449,13 @@ jobs:
           path: dmgs
           merge-multiple: true
 
-      # NOTE: every gh call below passes -R explicitly — this job has no
-      # actions/checkout, and gh falls back to git discovery ("failed to
-      # run git: fatal: not a git repository") without a repo flag.
-      # (v1.2.13 rebuild: the first attach attempt failed on exactly this.)
+      # NOTE: this job has no actions/checkout, so gh has no git repo to
+      # discover the repository from ("failed to run git: fatal: not a git
+      # repository"). `gh release upload/download` therefore pass -R
+      # explicitly. `gh api` has NO -R flag (v2.0.3 rebuild: the attach
+      # attempt failed on "unknown shorthand flag: 'R'") — it always takes
+      # the repo inside the fully-qualified endpoint path, which every call
+      # below already does.
 
       - name: Remove the unsigned DMG assets from the release
         env:
@@ -463,12 +466,12 @@ jobs:
           echo "Sealed DMGs to attach:"; ls -lh dmgs
           N=$(ls dmgs/*.dmg | wc -l)
           if [ "$N" -ne 2 ]; then echo "ERROR: expected exactly 2 DMGs, got $N"; exit 1; fi
-          gh api -R "$REPO" "repos/$REPO/releases/tags/$TAG" --jq '.assets[] | select(.name | endswith(".dmg")) | "\(.id) \(.name)"' | tee /tmp/old-dmgs.txt
+          gh api "repos/$REPO/releases/tags/$TAG" --jq '.assets[] | select(.name | endswith(".dmg")) | "\(.id) \(.name)"' | tee /tmp/old-dmgs.txt
           OLDCOUNT=$(wc -l < /tmp/old-dmgs.txt)
           if [ "$OLDCOUNT" -ne 2 ]; then echo "ERROR: expected exactly 2 old DMG assets, got $OLDCOUNT"; exit 1; fi
           while read -r id name; do
             echo "Deleting unsigned asset: $name (id $id)"
-            gh api -R "$REPO" -X DELETE "repos/$REPO/releases/assets/$id"
+            gh api -X DELETE "repos/$REPO/releases/assets/$id"
           done < /tmp/old-dmgs.txt
           echo "Old DMG assets removed."
 
