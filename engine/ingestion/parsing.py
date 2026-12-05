@@ -289,6 +289,9 @@ _RTF_SKIP_DESTINATIONS = frozenset({
     "filetbl", "bkmkstart", "bkmkend", "atnid", "atnauthor", "atnref", "atntime",
     "atnrefstart", "shpinst", "nonshppict", "mmathPr", "objdata", "objclass", "objname",
     "result", "do", "docvar", "bcryptver", "passwordhash", "protusertbl", "upr",
+    # v2.0.3: Word writes list bullets in {\pntext ...} compatibility groups
+    # (unstarred) — without this entry every list item grew a bullet prefix.
+    "pntext",
 })
 
 _RTF_CODEPAGES: dict[int, str] = {
@@ -305,6 +308,12 @@ def parse_rtf(raw: bytes) -> str:
     codepage = "cp1252"
     uc_n = 1
     skip_pending = 0
+    # v2.0.3: RTF encodes astral-plane code points (emoji, some CJK) as two
+    # \u escapes — a UTF-16 high surrogate followed by a low surrogate.
+    # chr() of a lone surrogate would later crash UTF-8 encoding at DB write,
+    # so hold the high half until the low half arrives and combine there;
+    # anything unresolved becomes U+FFFD instead of a lone surrogate.
+    pending_high: int | None = None
     pending = bytearray()
     n = len(raw)
     i = 0
@@ -413,9 +422,13 @@ def parse_rtf(raw: bytes) -> str:
             i += 1
         word = raw[start:i].decode("ascii")
         num: int | None = None
+        # v2.0.3: keep the sign INSIDE the parsed span. RTF writes every code
+        # point >= U+8000 as the negative equivalent (\u-28706 for U+8FDE),
+        # and int() accepts a leading '-'. Skipping the sign parsed
+        # \u-28706 as 28706 — a wrong character — and left the negative-value
+        # handling in the \u branch as unreachable dead code.
         num_start = i
         if i < n and raw[i] in (0x2D, 0x2B):
-            num_start += 1
             i += 1
         digits_start = i
         while i < n and chr(raw[i]).isascii() and chr(raw[i]).isdigit():
@@ -455,7 +468,20 @@ def parse_rtf(raw: bytes) -> str:
                 if 0 <= code <= 0x10FFFF:
                     if skip_pending > 0:
                         skip_pending -= 1
+                    elif 0xD800 <= code <= 0xDBFF:
+                        if pending_high is not None:
+                            out.append("\ufffd")  # two high halves in a row
+                        pending_high = code
+                    elif 0xDC00 <= code <= 0xDFFF:
+                        if pending_high is not None:
+                            out.append(chr(0x10000 + ((pending_high - 0xD800) << 10) + (code - 0xDC00)))
+                            pending_high = None
+                        else:
+                            out.append("\ufffd")  # lone low surrogate
                     else:
+                        if pending_high is not None:
+                            out.append("\ufffd")  # high half never closed
+                            pending_high = None
                         out.append(chr(code))
             skip_pending = max(uc_n, 0)
         elif word == "uc":
@@ -487,6 +513,9 @@ def parse_rtf(raw: bytes) -> str:
         elif word == "bin":
             if num is not None:
                 i = min(i + max(num, 0), n)
+    if pending_high is not None:
+        out.append("\ufffd")  # truncated pair at end of input
+        pending_high = None
     flush()
     return "".join(out)
 

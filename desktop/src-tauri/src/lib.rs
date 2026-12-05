@@ -16,6 +16,7 @@
 //! sidecar binary is missing, so a developer can run `cargo tauri dev`
 //! without first building the PyInstaller bundle.
 
+use std::collections::HashMap;
 use std::process::{Child, Command, Stdio};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,31 +26,30 @@ use std::time::{Duration, Instant, SystemTime};
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
-// v1.2.14 (F0-1): recent-picks registry — a (path, picked_at) tuple per
-// entry. `pick_corpus_files` populates it; `upload_corpus_files` validates
-// each path against it before reading. Entries expire after 10 minutes
-// so a stale pick cannot be reused after the user has navigated away.
-// Defeats the XSS exfiltration vector where a webview compromise feeds
-// `~/.ssh/id_rsa` or `/etc/passwd` into the corpus DB.
-#[derive(Clone)]
-struct PickedEntry {
-    path: PathBuf,
-    picked_at: SystemTime,
-}
-static PICKED_PATHS: OnceLock<Mutex<Vec<PickedEntry>>> = OnceLock::new();
+// v1.2.14 (F0-1): recent-picks registry — path → picked_at. `pick_corpus_files`
+// (and, since v2.0.3, `register_dropped_paths` for drag-and-drop) populate it;
+// `upload_corpus_files` validates each path against it before reading. Entries
+// expire after 10 minutes so a stale pick cannot be reused after the user has
+// navigated away. Defeats the XSS exfiltration vector where a webview
+// compromise feeds `~/.ssh/id_rsa` or `/etc/passwd` into the corpus DB.
+//
+// v2.0.3: HashMap instead of the old Vec + linear scan. Validation is
+// O(1) per path now; the Vec scanned every entry per file, so a
+// 20,000-file corpus paid O(n²) per upload (minutes in debug builds).
+static PICKED_PATHS: OnceLock<Mutex<HashMap<PathBuf, SystemTime>>> = OnceLock::new();
 const PICK_TTL: Duration = Duration::from_secs(600); // 10 minutes
 
-fn picked_paths() -> &'static Mutex<Vec<PickedEntry>> {
-    PICKED_PATHS.get_or_init(|| Mutex::new(Vec::new()))
+fn picked_paths() -> &'static Mutex<HashMap<PathBuf, SystemTime>> {
+    PICKED_PATHS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 fn register_picked(paths: &[String]) {
     let now = SystemTime::now();
     let mut lock = picked_paths().lock().expect("PICKED_PATHS mutex poisoned");
     // Garbage-collect expired entries on every write.
-    lock.retain(|e| now.duration_since(e.picked_at).map(|d| d < PICK_TTL).unwrap_or(false));
+    lock.retain(|_, picked_at| now.duration_since(*picked_at).map(|d| d < PICK_TTL).unwrap_or(false));
     for p in paths {
-        lock.push(PickedEntry { path: PathBuf::from(p), picked_at: now });
+        lock.insert(PathBuf::from(p), now);
     }
 }
 
@@ -57,8 +57,8 @@ fn is_path_picked(path: &std::path::Path) -> bool {
     let now = SystemTime::now();
     let mut lock = picked_paths().lock().expect("PICKED_PATHS mutex poisoned");
     // Garbage-collect expired entries on every read.
-    lock.retain(|e| now.duration_since(e.picked_at).map(|d| d < PICK_TTL).unwrap_or(false));
-    lock.iter().any(|e| e.path == path)
+    lock.retain(|_, picked_at| now.duration_since(*picked_at).map(|d| d < PICK_TTL).unwrap_or(false));
+    lock.contains_key(path)
 }
 
 /// v1.2.14 (F0-1): denylist of sensitive paths the registry must NEVER
@@ -1401,10 +1401,14 @@ async fn pick_corpus_files(app: tauri::AppHandle) -> String {
         // support). .tsv/.json/.log/.srt/.sub were advertised here but
         // never parseable by the engine — selecting them only produced a
         // confusing 400 at upload time.
+        // v2.0.3 rebuild: "All files" FIRST — the first filter is the
+        // dialog's default selection, so the old order opened the picker
+        // with "Text files" active and greyed out .rtf/.docx/.pdf until the
+        // user switched the dropdown manually.
+        .add_filter("All files", &["*"])
         .add_filter("Text files", &["txt", "md", "csv"])
         .add_filter("Documents", &["docx", "pdf", "rtf"])
         .add_filter("Web & markup", &["html", "htm", "xml"])
-        .add_filter("All files", &["*"])
         .blocking_pick_files();
 
     match result {
@@ -1431,6 +1435,22 @@ async fn pick_corpus_files(app: tauri::AppHandle) -> String {
             }).to_string()
         }
     }
+}
+
+/// v2.0.3: register drag-and-dropped paths in the same recent-picks registry
+/// the file dialog uses. The webview's onDragDropEvent delivers REAL
+/// filesystem paths, but nothing ever registered them — so
+/// validate_upload_path rejected every dropped file ("was not recently
+/// picked via the file dialog") and drag-drop upload was dead on arrival.
+/// Same trust level as the dialog result (both come from the UI layer);
+/// the sensitive-path denylist still gates every read at validate time.
+#[tauri::command]
+async fn register_dropped_paths(paths: Vec<String>) -> Result<String, String> {
+    if !paths.is_empty() {
+        register_picked(&paths);
+        info!(target: "dialog", "registered {} dropped path(s)", paths.len());
+    }
+    Ok(serde_json::json!({ "ok": true, "registered": paths.len() }).to_string())
 }
 
 // ─── Corpus file upload (per-file, memory-bounded) ─────────────────
@@ -1731,6 +1751,10 @@ const RTF_SKIP_DESTINATIONS: &[&str] = &[
     "filetbl", "bkmkstart", "bkmkend", "atnid", "atnauthor", "atnref", "atntime", "atnrefstart",
     "shpinst", "nonshppict", "mmathPr", "objdata", "objclass", "objname", "result",
     "do", "docvar", "bcryptver", "passwordhash", "protusertbl", "upr",
+    // v2.0.3: Word writes list bullets in {\pntext ...} compatibility groups
+    // (unstarred) — without this entry every converted list item grew a
+    // bullet prefix.
+    "pntext",
 ];
 
 /// Map an RTF \ansicpg code page to an encoding_rs encoding. Single-byte
@@ -1776,6 +1800,12 @@ fn rtf_to_text(raw: &[u8]) -> String {
     let mut codepage: u32 = 1252;
     let mut uc_n: i32 = 1;
     let mut skip_pending: i32 = 0;
+    // v2.0.3: RTF encodes astral-plane code points (emoji, some CJK) as two
+    // \u escapes — a UTF-16 high surrogate followed by a low surrogate.
+    // char::from_u32 returns None for lone surrogates, so the old code
+    // silently dropped emoji; hold the high half and combine it with the
+    // low half. Unresolved halves become U+FFFD, never a lone surrogate.
+    let mut pending_high: Option<u32> = None;
     let mut pending_bytes: Vec<u8> = Vec::new();
     let n = raw.len();
     let mut i = 0usize;
@@ -1929,9 +1959,13 @@ fn rtf_to_text(raw: &[u8]) -> String {
         }
         let word = std::str::from_utf8(&raw[start..i]).unwrap_or("");
         let mut num: Option<i32> = None;
+        // v2.0.3: keep the sign INSIDE the parsed span. RTF writes every code
+        // point >= U+8000 as the negative equivalent (\u-28706 for U+8FDE),
+        // and i32::parse accepts a leading '-'. Skipping the sign parsed
+        // \u-28706 as 28706 — a wrong character — and left the `v < 0`
+        // handling in the \u arm as unreachable dead code.
         let mut num_start = i;
         if i < n && (raw[i] == b'-' || raw[i] == b'+') {
-            num_start += 1;
             i += 1;
         }
         let digits_start = i;
@@ -1987,11 +2021,29 @@ fn rtf_to_text(raw: &[u8]) -> String {
                 flush_bytes!();
                 if let Some(v) = num {
                     let code = if v < 0 { (v + 65536) as u32 } else { v as u32 };
-                    if let Some(ch) = char::from_u32(code) {
+                    if code <= 0x10FFFF {
                         if skip_pending > 0 {
                             skip_pending -= 1;
+                        } else if (0xD800..=0xDBFF).contains(&code) {
+                            // high surrogate: hold until the low half arrives
+                            if pending_high.is_some() {
+                                out.push('\u{FFFD}'); // two high halves in a row
+                            }
+                            pending_high = Some(code);
+                        } else if (0xDC00..=0xDFFF).contains(&code) {
+                            if let Some(h) = pending_high {
+                                let cp = 0x1_0000 + ((h - 0xD800) << 10) + (code - 0xDC00);
+                                out.push(char::from_u32(cp).unwrap_or('\u{FFFD}'));
+                                pending_high = None;
+                            } else {
+                                out.push('\u{FFFD}'); // lone low surrogate
+                            }
                         } else {
-                            out.push(ch);
+                            if pending_high.is_some() {
+                                out.push('\u{FFFD}'); // high half never closed
+                                pending_high = None;
+                            }
+                            out.push(char::from_u32(code).unwrap_or('\u{FFFD}'));
                         }
                     }
                 }
@@ -2042,6 +2094,9 @@ fn rtf_to_text(raw: &[u8]) -> String {
             }
             _ => {}
         }
+    }
+    if pending_high.is_some() {
+        out.push('\u{FFFD}'); // truncated pair at end of input
     }
     flush_bytes!();
     out
@@ -2688,6 +2743,7 @@ pub fn run() {
             check_lmstudio,
             pick_model_file,
             pick_corpus_files,
+            register_dropped_paths,
             upload_corpus_files,
             convert_corpus_files,
             save_file_to_disk,
@@ -2918,5 +2974,57 @@ mod rtf_tests {
         let out = rtf_to_text(rtf);
         assert!(out.contains("7"));
         assert!(!out.contains("PAGE"));
+    }
+
+    // ── v2.0.3 rebuild: negative \u escapes + surrogate pairs + pntext ──
+
+    #[test]
+    fn negative_unicode_escape_cjk() {
+        // RTF writes code points >= U+8000 as the negative equivalent:
+        // U+8FDE (连) = 36830 → \u-28706. The old parser skipped the minus
+        // sign and produced U+7022 instead.
+        let rtf: &[u8] = br"{\rtf1\ansi \u-28706 ?}";
+        assert_eq!(rtf_to_text(rtf), "\u{8FDE}");
+    }
+
+    #[test]
+    fn negative_unicode_escape_arabic_presentation() {
+        // U+FDF2 (ﷲ, ARABIC LIGATURE BISMILLAH) = 65010 → \u-526
+        let rtf: &[u8] = br"{\rtf1\ansi \u-526 ?}";
+        assert_eq!(rtf_to_text(rtf), "\u{FDF2}");
+    }
+
+    #[test]
+    fn surrogate_pair_emoji() {
+        // U+1F600 = \uD83D\uDE00 → written as \u-10179 ?\u-8704 ?
+        // The old Rust code hit char::from_u32 → None and silently dropped
+        // both halves.
+        let rtf: &[u8] = br"{\rtf1\ansi \u-10179 ?\u-8704 ?}";
+        assert_eq!(rtf_to_text(rtf), "\u{1F600}");
+    }
+
+    #[test]
+    fn lone_surrogate_becomes_replacement_char() {
+        let rtf: &[u8] = br"{\rtf1\ansi \u-10179 ?}";
+        assert_eq!(rtf_to_text(rtf), "\u{FFFD}");
+    }
+
+    #[test]
+    fn truncated_pair_at_end_of_input() {
+        let rtf: &[u8] = br"{\rtf1\ansi \u-10179 ";
+        assert_eq!(rtf_to_text(rtf), "\u{FFFD}");
+    }
+
+    #[test]
+    fn pntext_bullet_group_is_skipped() {
+        // Word writes list bullets in unstarred {\pntext ...} groups; the
+        // old converter leaked \'95 / \bullet noise into every list item.
+        let rtf: &[u8] =
+            br"{\rtf1\ansi{\pntext \'95\tab}Item one.\par{\pntext \bullet\tab}Item two.\par}";
+        let out = rtf_to_text(rtf);
+        assert!(out.contains("Item one."));
+        assert!(out.contains("Item two."));
+        assert!(!out.contains('\u{2022}')); // \bullet
+        assert!(!out.contains('\u{0095}')); // \'95 via cp1252
     }
 }

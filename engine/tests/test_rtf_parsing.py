@@ -110,3 +110,52 @@ class TestRtfParsing:
         assert "corpus" in text
         # control words are gone
         assert "\\b0" not in text
+
+    # ── v2.0.3 rebuild: negative \u escapes + surrogate pairs + pntext ──
+
+    def test_negative_unicode_escape_cjk(self) -> None:
+        # RTF writes code points >= U+8000 as the negative equivalent:
+        # U+8FDE (连) = 36830 → \u-28706. The old parser skipped the minus
+        # sign and produced U+7022 instead.
+        rtf = rb"{\rtf1\ansi \u-28706 ?}"
+        assert parse_rtf(rtf) == "\u8fde"
+
+    def test_negative_unicode_escape_arabic_presentation(self) -> None:
+        # U+FDF2 (ﷲ, ARABIC LIGATURE BISMILLAH) = 65010 → \u-526
+        rtf = rb"{\rtf1\ansi \u-526 ?}"
+        assert parse_rtf(rtf) == "\ufdf2"
+
+    def test_surrogate_pair_emoji(self) -> None:
+        # U+1F600 = \uD83D\uDE00 → written as \u-10179 ?\u-8704 ?
+        # The old parser dropped both halves (Python: chr() of a lone
+        # surrogate crashed UTF-8 encoding later; Rust: from_u32 → None).
+        rtf = rb"{\rtf1\ansi \u-10179 ?\u-8704 ?}"
+        out = parse_rtf(rtf)
+        assert out == "\U0001f600"
+        out.encode("utf-8")  # must never contain lone surrogates
+
+    def test_lone_surrogate_becomes_replacement_char(self) -> None:
+        # A high half without its low half must not crash the DB write.
+        rtf = rb"{\rtf1\ansi \u-10179 ?}"
+        out = parse_rtf(rtf)
+        assert out == "\ufffd"
+        out.encode("utf-8")
+
+    def test_truncated_pair_at_end_of_input(self) -> None:
+        rtf = rb"{\rtf1\ansi \u-10179 "
+        out = parse_rtf(rtf)
+        assert out == "\ufffd"
+        out.encode("utf-8")
+
+    def test_pntext_bullet_group_is_skipped(self) -> None:
+        # Word writes list bullets in unstarred {\pntext ...} groups; the
+        # old parser leaked \'95 / \bullet noise into every list item.
+        rtf = (
+            rb"{\rtf1\ansi{\pntext \'95\tab}Item one.\par"
+            rb"{\pntext \bullet\tab}Item two.\par}"
+        )
+        out = parse_rtf(rtf)
+        assert "Item one." in out
+        assert "Item two." in out
+        assert "\u2022" not in out  # \bullet
+        assert "\u0095" not in out  # \'95 in cp1252
