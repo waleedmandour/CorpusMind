@@ -517,7 +517,11 @@ jobs:
   macos-arm64:
     name: macOS (Apple Silicon)
     needs: [test-gate, preflight]
-    runs-on: macos-14
+    # v2.0.3: macos-14 (arm64, us-default) started rejecting every dispatch
+    # with "The configuration 'macos-14-arm64-us-default' is not supported"
+    # (job cancelled at start with zero steps; five consecutive runs over
+    # two hours). macos-15 is the same arm64 pool on the newer image.
+    runs-on: macos-15
     timeout-minutes: 45
     env:
       # Neutral CM_* names — secrets must NOT be exported as APPLE_* directly.
