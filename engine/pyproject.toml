@@ -195,6 +195,11 @@ module = [
   "statsmodels.*",
   "lexicalrichness",
   "lexicalrichness.*",
+  # camel_tools is optional too (test_phase3_arabic + test_eval_grounding
+  # guards skip when it or its morphology DB is absent; the CI mypy job
+  # installs only [dev], so there the module is missing entirely).
+  "camel_tools",
+  "camel_tools.*",
 ]
 ignore_missing_imports = true
 
