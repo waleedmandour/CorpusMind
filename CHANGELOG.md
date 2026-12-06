@@ -116,9 +116,16 @@ not the one that crashed.
 - **Per-file corpus upload with progress**: the native-picker Rust command
   now sends one POST per file instead of one giant multipart request — peak
   memory is the largest single file, a bad file fails alone, per-file
-  deadlines scale with size (120 s + 8 s/MB, capped 1800 s), files over the
-  engine's 50 MB cap are skipped up front with an actionable message, and
-  `corpus-upload-progress` events drive a "Uploading k/N: file" readout.
+  deadlines scale with size (120 s + 150 s/MB, capped 3600 s — sized from
+  measured ~21 KB/s single-core ingest throughput with a 3x margin, after
+  the old 8 s/MB budget proved ~10x too tight for multi-MB documents), files
+  over the engine's 50 MB cap are skipped up front with an actionable
+  message, and `corpus-upload-progress` events drive a "Uploading k/N: file"
+  readout. A deadline error now warns that the engine may still finish the
+  ingest in the background — an aborted client does NOT cancel the engine
+  (verified: a client killed 5 s into a ~46 s ingest still landed the
+  document) — so the Documents list must be checked before retrying to
+  avoid a duplicate.
   The dropzone opens the native picker in desktop mode and drag-and-drop
   carries real file paths via the Tauri drag-drop event.
 - **"All files" filter first (rebuild)**: the corpus picker opened with

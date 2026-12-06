@@ -1501,12 +1501,21 @@ struct UploadProgress {
 }
 
 /// Pick a per-file HTTP deadline from the file size. The engine ingests
-/// synchronously (clean → tokenize → tag → parse, ~5-15k tokens/s on one
-/// core), so a 50 MB file can legitimately need several minutes.
-/// 120 s base + 8 s per MB, capped at 30 min.
+/// synchronously (clean → tokenize → tag → parse). Measured single-core
+/// throughput on a 1-CPU / 4 GB sandbox (spaCy 3.8, en_core_web_sm, ner
+/// disabled): ~21 KB/s of text (~3.6-3.7k tokens/s) for BOTH a 1 MB and a
+/// 5 MB document — the older "5-15k tokens/s" note and its 8 s/MB budget
+/// (~125 KB/s) were optimistic by roughly an order of magnitude, so a
+/// multi-MB document hit the client deadline while the engine was still
+/// working (now that chunking makes multi-MB ingests possible at all).
+/// Budget: 120 s base (engine head-room + small files) + 150 s per MB —
+/// a deliberate 3x margin below the measured ~50 s/MB for slower disks,
+/// real-time antivirus scans, and older CPUs — capped at 3600 s so a stuck
+/// request still fails within an hour. Numbers are environment-specific:
+/// re-measure before treating them as constants.
 fn per_file_timeout(size_bytes: u64) -> Duration {
     let mb = size_bytes / (1024 * 1024);
-    let secs = 120u64.saturating_add(8u64.saturating_mul(mb)).min(1800);
+    let secs = 120u64.saturating_add(150u64.saturating_mul(mb)).min(3600);
     Duration::from_secs(secs)
 }
 
@@ -1702,8 +1711,13 @@ async fn upload_corpus_files(
                 }
             }
             Err(e) => {
+                // P1-4 (post-2.0.3-tag): a client deadline does NOT cancel the
+                // engine's ingest — verified experimentally (a curl aborted
+                // 5 s into a ~46 s ingest; the engine finished, committed, and
+                // the document appeared in the corpus). A blind retry would
+                // therefore ingest a DUPLICATE. Tell the user to check first.
                 let msg = format!(
-                    "'{}' failed: {} (the engine may still be processing a very large file — try again or convert large RTF files to TXT first)",
+                    "'{}' failed: {} (the engine may STILL finish ingesting this file in the background — check the corpus Documents list before retrying, or the file will be ingested twice; converting large RTF files to TXT first also helps)",
                     p.filename, e
                 );
                 error!(target: "upload", "{}", msg);
@@ -2929,6 +2943,56 @@ fn strip_verbatim_prefix(path: &std::path::Path) -> std::path::PathBuf {
 // contract: registered paths validate (in raw AND Windows `\\?\` extended
 // form), unregistered/expired paths are rejected, and the sensitive-path
 // denylist wins over a registered entry.
+// Post-2.0.3 hardening: the per-file deadline must cover real ingest
+// throughput (see per_file_timeout) — unit tests pin base/per-MB/cap.
+#[cfg(test)]
+mod upload_timeout_tests {
+    use super::per_file_timeout;
+    use std::time::Duration;
+
+    #[test]
+    fn small_file_gets_base_budget_only() {
+        // Sub-MB files: 120 s base, no per-MB term.
+        assert_eq!(per_file_timeout(0), Duration::from_secs(120));
+        assert_eq!(per_file_timeout(1024 * 1024 - 1), Duration::from_secs(120));
+    }
+
+    #[test]
+    fn one_mb_gets_base_plus_per_mb_budget() {
+        assert_eq!(
+            per_file_timeout(1024 * 1024),
+            Duration::from_secs(120 + 150)
+        );
+    }
+
+    #[test]
+    fn five_mb_gets_870_seconds() {
+        // 5 MB at the measured ~21 KB/s needs ~235 s; 120 + 5*150 = 870 s
+        // leaves >3.5x head-room.
+        assert_eq!(
+            per_file_timeout(5 * 1024 * 1024),
+            Duration::from_secs(870)
+        );
+    }
+
+    #[test]
+    fn large_file_is_capped_at_one_hour() {
+        // 30 MB would be 4620 s by formula; the 3600 s cap bounds hangs.
+        assert_eq!(
+            per_file_timeout(30 * 1024 * 1024),
+            Duration::from_secs(3600)
+        );
+        assert_eq!(
+            per_file_timeout(50 * 1024 * 1024),
+            Duration::from_secs(3600)
+        );
+        assert_eq!(
+            per_file_timeout(500 * 1024 * 1024),
+            Duration::from_secs(3600)
+        );
+    }
+}
+
 #[cfg(test)]
 mod upload_registry_tests {
     use super::{is_path_picked, picked_paths, register_picked, registry_key, validate_upload_path, PICK_TTL};
