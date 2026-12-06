@@ -1,0 +1,37 @@
+# Dispatch-only: runs the memory-scaling regression that the regular test
+# suite skips behind CORPUSMIND_RUN_MEMORY_CHECK=1 (it spawns real ingests of
+# ~300k and ~1.5M chars; slow — a couple of minutes on top of the installs).
+# See scripts/memory_scaling_check.py: the assertion is the SCALE-INVARIANCE
+# bound (the 1.5M-char ingest peak RSS stays under 1.6x the 300k-char peak —
+# the slack covers the genuinely linear parts: the materialized token rows
+# and SQLite write buffers). The printed numbers are environment-specific;
+# compare runs on the same runner class only.
+name: Memory scaling (dispatch)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  memory-scaling:
+    name: Ingest peak-RSS scale-invariance (300k vs 1.5M chars)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install engine
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pip install python-multipart cryptography
+      - name: Download spaCy model (en_core_web_sm)
+        run: python -m spacy download en_core_web_sm || true
+      - name: Memory-scaling regression
+        env:
+          CORPUSMIND_RUN_MEMORY_CHECK: '1'
+        run: python -m pytest tests/test_v203_spacy_chunking.py -k memory -q
