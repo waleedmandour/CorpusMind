@@ -2995,7 +2995,7 @@ mod upload_timeout_tests {
 
 #[cfg(test)]
 mod upload_registry_tests {
-    use super::{is_path_picked, picked_paths, register_picked, registry_key, validate_upload_path, PICK_TTL};
+    use super::{picked_paths, register_picked, registry_key, validate_upload_path, PICK_TTL};
     use std::path::Path;
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::{Duration, SystemTime};
