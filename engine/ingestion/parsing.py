@@ -291,7 +291,10 @@ _RTF_SKIP_DESTINATIONS = frozenset({
     "result", "do", "docvar", "bcryptver", "passwordhash", "protusertbl", "upr",
     # v2.0.3: Word writes list bullets in {\pntext ...} compatibility groups
     # (unstarred) — without this entry every list item grew a bullet prefix.
+    # Hardening (post-2.0.3-tag): {\listtext 1.\tab} is the modern non-compat
+    # form of the same numbering fallback — same treatment, both parsers.
     "pntext",
+    "listtext",
 })
 
 _RTF_CODEPAGES: dict[int, str] = {
@@ -443,9 +446,13 @@ def parse_rtf(raw: bytes) -> str:
 
         if group_stack:
             g = group_stack[-1]
-            if g[2]:
-                g[2] = ""  # second control word in the group: stop tracking
-            else:
+            if not g[2]:
+                # Only the FIRST control word of a group names its destination.
+                # The old code reset the marker on the second control word, so
+                # the 3rd/5th/... word was treated as "first" again —
+                # {\b\i\info visible text} lost "visible text" because \info
+                # looked like the group's destination. Words after the first
+                # are properties and never change the destination.
                 g[2] = word
                 if g[1] or word in _RTF_SKIP_DESTINATIONS:
                     g[0] = True
@@ -466,9 +473,14 @@ def parse_rtf(raw: bytes) -> str:
             if num is not None:
                 code = num + 65536 if num < 0 else num
                 if 0 <= code <= 0x10FFFF:
-                    if skip_pending > 0:
-                        skip_pending -= 1
-                    elif 0xD800 <= code <= 0xDBFF:
+                    # Hardening (post-2.0.3-tag): the old `if skip_pending > 0:
+                    # skip_pending -= 1` arm here swallowed an ADJACENT \u
+                    # escape when fallback chars were still pending (e.g.
+                    # \uc1\u1575\u1604 lost the second letter) — and its value
+                    # was overwritten by the assignment below anyway. An
+                    # incoming \u control word is a new escape, never fallback
+                    # text; both parsers treat it that way.
+                    if 0xD800 <= code <= 0xDBFF:
                         if pending_high is not None:
                             out.append("\ufffd")  # two high halves in a row
                         pending_high = code

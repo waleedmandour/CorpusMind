@@ -260,6 +260,6 @@ hex_ar = (b"{\\rtf1\\ansi\\ansicpg1256\\deff0{\\fonttbl{\\f0\\fcharset0 Arial;}}
           b"\\pard\\plain\\f0\\fs20 \\'c7\\'e1\\'d8\\'c7\\'c8\\'c6 \\'c7\\'e1\\'e3\\'cf\\'c7\\'d1\\'d3 \\'ed\\'cf\\'d1\\'d3\\'e6\\'e4\\par}")
 out = rtf_to_text(hex_ar)
 print("hex arabic output:", repr(out))
-results.append(t("hex_arabic_words", out.startswith("\u0627\u0644\u0637\u0627\u0628\u0639"), True))
+results.append(t("hex_arabic_words", out.startswith("\u0627\u0644\u0637\u0627\u0628\u0626"), True))
 
 print(f"\n{sum(results)}/{len(results)} passed")
