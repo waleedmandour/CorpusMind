@@ -19,11 +19,13 @@ measured at ~120 MiB on Node 22, WebView2 may differ). The upstream fix
 landed in plugin-http 2.9.0; the v2.0.2 lockfile pinned 2.5.9 (an earlier
 revision of this entry said 2.8.3 — that was wrong), which predates the
 fix, so the shipped app carried the defect through no fault of its own
-code. The path that produced the error was the dropzone's file input (the
-OS dialog — what the field report calls the "native picker"): its File
-objects went into ONE giant multipart POST through plugin-http fetch. The
-Tauri-dialog path that only sends path strings to Rust existed too but was
-not the one that crashed.
+code. plugin-http's byte-array conversion is verified for the
+dropzone/file-input path, whose File objects go into ONE giant multipart
+POST through plugin-http fetch — the path where the RangeError reproduces.
+Which control the reporter actually used (the OS file dialog vs the
+dropzone's file input) is NOT confirmed; the Tauri-dialog path that only
+sends path strings to Rust does not move file bodies through plugin-http
+and cannot produce this error.
 
 ### Fixed
 
@@ -144,6 +146,9 @@ not the one that crashed.
 
 ### Tests
 
+- Known limitation: documents are chunked for spaCy at 300,000 chars; the
+  Arabic CAMeL path has no equivalent size limit (it processes
+  sentence-sized chunks and no spaCy `max_length` applies there).
 - 23 engine tests for the RTF parser (`tests/test_rtf_parsing.py`),
   including negative `\uN`, surrogate pairs, lone-surrogate safety and
   `pntext` skipping.
