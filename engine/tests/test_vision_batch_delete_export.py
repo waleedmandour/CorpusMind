@@ -26,10 +26,19 @@ get_settings.cache_clear()
 
 
 @pytest.fixture
-async def client():
+async def client(monkeypatch):
     from app.main import app
     from storage.session import dispose_db
 
+    # P2-6 test hygiene: pin THIS module's environment INSIDE the fixture.
+    # Several test modules set CORPUSMIND_DB_URL at import time (last one
+    # imported wins), so import-time os.environ writes are not reliable once
+    # more than one module is collected — these two batch tests passed alone
+    # but failed under full-suite collection. monkeypatch.setenv before
+    # get_settings.cache_clear() / dispose_db() guarantees the app in this
+    # fixture always opens THIS module's file DB, in any collection order.
+    monkeypatch.setenv("CORPUSMIND_DB_URL", f"sqlite+aiosqlite:///{_DB_FILE}")
+    monkeypatch.setenv("CORPUSMIND_DATA_DIR", "/tmp/cm-test-data-batchround")
     if os.path.exists(_DB_FILE):
         os.remove(_DB_FILE)
     get_settings.cache_clear()

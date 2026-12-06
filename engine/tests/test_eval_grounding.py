@@ -24,6 +24,35 @@ from eval.questions import QUESTION_BANK, validate_bank
 _GOLD = Path(__file__).resolve().parents[1] / "eval" / "data" / "gold" / "grounding_gold.json"
 
 
+def _camel_is_usable() -> bool:
+    """True only if camel_tools is importable AND its morphology DB loads.
+
+    Same guard as tests/test_phase3_arabic.py::_camel_is_usable (kept local so
+    test modules stay independently runnable). The live-rebuild and end-to-end
+    tests below boot the REAL engine, whose Arabic tools require the
+    calima-msa-r13 morphology database; CI installs camel_tools + the pack
+    (ci.yml: pip install camel-tools; camel_data -i) so behaviour there must
+    not change — this only skips cleanly on unprovisioned machines.
+    """
+    try:
+        import camel_tools  # noqa: F401
+        from camel_tools.morphology.database import MorphologyDB
+
+        MorphologyDB.builtin_db("calima-msa-r13")
+        return True
+    except Exception:
+        return False
+
+
+_CAMEL_AVAILABLE = _camel_is_usable()
+_needs_camel = pytest.mark.skipif(
+    not _CAMEL_AVAILABLE,
+    reason="camel_tools not installed or its morphology DB not downloaded "
+           "— these tests boot the real engine, whose Arabic tools need the "
+           "calima-msa-r13 pack (CI installs both)",
+)
+
+
 # --------------------------------------------------------------------- #
 # fixture integrity
 # --------------------------------------------------------------------- #
@@ -157,6 +186,7 @@ def test_missing_and_hallucinated_numbers() -> None:
 # --------------------------------------------------------------------- #
 # live rebuild subset vs committed gold (stop-on-disagreement)
 # --------------------------------------------------------------------- #
+@_needs_camel
 def test_gold_rebuild_subset_matches_frozen() -> None:
     if not _GOLD.exists():
         pytest.skip("grounding gold not present")
@@ -260,6 +290,7 @@ async def _chat_one(q: dict[str, Any], corrupt: bool) -> dict[str, Any]:
         return {"id": q["id"], "answer": r.json().get("content", "")}
 
 
+@_needs_camel
 def test_end_to_end_grounded_answer_scores_pass() -> None:
     if not _GOLD.exists():
         pytest.skip("grounding gold not present")
@@ -272,6 +303,7 @@ def test_end_to_end_grounded_answer_scores_pass() -> None:
     assert verdict["verdict"] == "PASS", verdict
 
 
+@_needs_camel
 def test_end_to_end_hallucinated_answer_is_caught() -> None:
     if not _GOLD.exists():
         pytest.skip("grounding gold not present")
