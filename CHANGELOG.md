@@ -56,9 +56,14 @@ not the one that crashed.
   added to both destination tables.
 - **Files over 1,000,000 characters failed with cryptic spaCy E088
   (rebuild)**: documents are now processed in paragraph-bounded chunks of
-  ≤ 900,000 chars via `nlp.pipe` — sentence indices stay continuous, the
-  document remains one analysis unit, and a pathological chunk still gets
-  an actionable error instead of "E088".
+  ≤ 300,000 chars via `nlp.pipe(..., batch_size=1)` — sentence indices stay
+  continuous, the document remains one analysis unit, and a pathological
+  chunk still gets an actionable error instead of "E088". The chunk size
+  also bounds peak memory: with the previous 900,000-char chunks, spaCy's
+  default pipe batching summed memory across queued chunks and a 1.3M-char
+  document OOM-killed the engine sidecar (~3.9 GB RSS) — measured on a
+  1-CPU / 4 GB sandbox, a 1.5M-char ingest now peaks at ~1.4 GB, within
+  1.5x a 300k-char ingest (see `scripts/memory_scaling_check.py`).
 - **RTF parsing blocked the engine event loop (rebuild)**: `parse_file` ran
   directly inside the async ingest path (~15 s event-loop freeze for a
   50 MB RTF); it now runs via `asyncio.to_thread`, matching the existing

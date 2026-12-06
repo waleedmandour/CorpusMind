@@ -201,3 +201,6 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = [
+    "slow: long-running regression checks (e.g. memory-scaling; opt-in via env, see test docstring)",
+]
