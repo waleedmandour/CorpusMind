@@ -6,16 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
-## [2.0.4] — 2026-12-06 (prepared, not yet tagged)
+## [2.0.4] — 2026-12-06 (pre-release, tagged v2.0.4)
 
 Version bump only — carries the post-2.0.3-tag hardening documented under
 [2.0.3] below. The v2.0.3 tag was already moved once after its release, and
 re-using a version number for different binaries means installed copies get
 no update prompt and the Zenodo/CITATION metadata can point at the wrong
-build, so the hardening ships under a fresh number instead. Prepared by
+build, so the hardening ships under a fresh number instead. Bumped by
 `scripts/v2_0_4_bump.py` across every lockstep surface
-(`engine/tests/test_version_lockstep.py`); the decision to tag and publish
-stays with the maintainer.
+(`engine/tests/test_version_lockstep.py`), then tagged and published as a
+GitHub pre-release on 2026-12-06.
+
+**Upgrading from a v2.0.3 install:** the v2.0.3 pre-release binaries were
+built from the pre-hardening tree — they still contain the webview-callable
+drag-drop path registration (removed in 2.0.4) and the 900,000-char
+chunking that OOM-killed large ingests. Re-download and install 2.0.4; the
+v2.0.3 release and tag were retired, so those binaries no longer have a
+release page.
 
 ## [2.0.3] — 2026-12-05 (pre-release, rebuilt)
 
