@@ -24,13 +24,16 @@ from app.logging import get_logger
 # sentence indices stay continuous and the document remains ONE analysis
 # unit (unlike splitting the file into separate uploads).
 #
-# Hardening (post-2.0.3-tag): the chunk size also bounds PEAK MEMORY, which
-# is why it is set well below the 1,000,000-char E088 limit. Measured on a
-# 1-CPU / 4 GB Linux sandbox (spaCy 3.8, en_core_web_sm, ner disabled): one
-# 300k-char chunk peaks at ~1.0 GB RSS; with the previous 900k setting a
-# 1.3M-char document OOM-killed the engine at ~3.9 GB. Re-measure on your
-# hardware before treating these numbers as constants — they are a sanity
-# check, not spec.
+# Hardening (post-2.0.3-tag): the chunk size also bounds the spaCy share of
+# PEAK MEMORY, which is why it is set well below the 1,000,000-char E088
+# limit. Measured on a 1-CPU / 4 GB Linux sandbox (spaCy 3.8, en_core_web_sm,
+# ner disabled): one 300k-char chunk peaks at ~1.0 GB RSS; with the previous
+# 900k setting a 1.3M-char document OOM-killed the engine at ~3.9 GB.
+# Re-measure on your hardware before treating these numbers as constants —
+# they are a sanity check, not spec. Scope note: the bound covers the
+# spaCy-processing share only — the materialized sentence/token structures
+# parse_document() returns (and the DB write buffers) still grow linearly
+# with document size, so very large files can exhaust a small machine.
 MAX_CHUNK_CHARS = 300_000
 
 log = get_logger(__name__)
@@ -260,10 +263,14 @@ class SpaCyPipeline:
             # Hardening (post-2.0.3-tag): spaCy's default pipe() batching
             # processes several chunks in parallel, so peak RSS scales with
             # the SUM of the queued chunks and large documents OOM-killed the
-            # engine sidecar. batch_size=1 pins peak RSS at the single-chunk
-            # level regardless of document size — measured identical sentence
-            # output (6,556 sentences) with peak RSS 3,810 MB -> 1,254 MB on a
-            # four-chunk document in the 1-CPU/4 GB sandbox.
+            # engine sidecar. batch_size=1 bounds the spaCy-processing share
+            # of peak RSS at the single-chunk level for any document size —
+            # measured identical sentence output (6,556 sentences) with peak
+            # RSS 3,810 MB -> 1,254 MB on a four-chunk document in the
+            # 1-CPU/4 GB sandbox. NOT the whole ingest peak: the returned
+            # sentence/token structures and DB write buffers still scale
+            # linearly with document size (scripts/memory_scaling_check.py's
+            # 1.6x bound exists precisely for that linear share).
             for doc in self._nlp.pipe(chunks, disable=disable, batch_size=1):
                 for sent in doc.sents:
                     tokens: list[ParsedToken] = []
