@@ -69,6 +69,13 @@ _LOCK_PROJECT_PIN = re.compile(
 )
 _LOCK_EXPECTED = {"package-lock.json": 4, "web/package-lock.json": 2}
 
+# Cargo.lock is TOML, not npm JSON — project-scoped pin handled separately.
+# The v2.0.4 bump missed this file: the lock kept saying 2.0.3, so
+# `cargo check/test --locked` failed until it was synced by hand.
+_CARGO_LOCK_PIN = re.compile(
+    r'(name = "corpusmind-desktop"\nversion = ")' + re.escape(OLD) + '(")'
+)
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="CorpusMind v2.0.3 -> v2.0.4 bump (assertion-guarded, idempotent)")
@@ -122,7 +129,17 @@ def main() -> None:
         applied += n
         print(f"OK {rel}: {n} project-own pin replacement(s)")
 
-    print(f"\nApplied {applied} replacements across {len(JOBS)} jobs + {_LOCK_EXPECTED} lockfiles.")
+    # Cargo.lock: project-scoped replacement (TOML format, one pin).
+    cargo_lock = ROOT / "desktop/src-tauri/Cargo.lock"
+    lock_text = cargo_lock.read_text(encoding="utf-8")
+    lock_text, n = _CARGO_LOCK_PIN.subn(lambda m: f"{m.group(1)}{NEW}{m.group(2)}", lock_text)
+    if n != 1:
+        raise SystemExit(f"FAIL desktop/src-tauri/Cargo.lock: expected 1x project pin {OLD!r}, found {n}")
+    cargo_lock.write_text(lock_text, encoding="utf-8")
+    applied += n
+    print("OK desktop/src-tauri/Cargo.lock: 1 project-own pin replacement(s)")
+
+    print(f"\nApplied {applied} replacements across {len(JOBS)} jobs + {_LOCK_EXPECTED} npm lockfiles + Cargo.lock.")
 
     # Post-conditions: no live surface still carries the old version.
     live = [
@@ -149,6 +166,9 @@ def main() -> None:
         text = (ROOT / rel).read_text(encoding="utf-8")
         if re.search(r'"name": "@?corpusmind(?:-web|/shared)?",\s+"version": "' + re.escape(OLD) + '"', text):
             stale.append(rel)
+    cargo_lock = (ROOT / "desktop/src-tauri/Cargo.lock").read_text(encoding="utf-8")
+    if re.search(r'name = "corpusmind-desktop"\nversion = "' + re.escape(OLD) + '"', cargo_lock):
+        stale.append("desktop/src-tauri/Cargo.lock")
     hook = (ROOT / "web/src/hooks/useEngineVersion.ts").read_text(encoding="utf-8")
     if f'FALLBACK_VERSION = "{OLD}"' in hook:
         stale.append("web/src/hooks/useEngineVersion.ts (live FALLBACK_VERSION)")

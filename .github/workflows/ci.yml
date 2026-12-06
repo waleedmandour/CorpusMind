@@ -247,8 +247,11 @@ jobs:
           print("externalBin + resources cleared for CI cargo check")
           PY
 
+      # --locked fails the job if Cargo.lock lags Cargo.toml — the 2.0.4 bump
+      # missed the lock's own version line, and without --locked cargo
+      # silently rewrites the lock instead of failing.
       - name: Cargo check
-        run: cargo check --manifest-path Cargo.toml
+        run: cargo check --locked --manifest-path Cargo.toml
 
       # v2.0.3 rebuild: CI ran only `cargo check`, so the Rust RTF unit
       # tests (rtf_tests) were never exercised anywhere — a regression in
@@ -256,7 +259,7 @@ jobs:
       # them in the same job: the crate is already compiled by the check
       # above, and the tests are standalone (no tauri context needed).
       - name: Cargo test
-        run: cargo test --manifest-path Cargo.toml
+        run: cargo test --locked --manifest-path Cargo.toml
 
       - name: Restore tauri.conf.json
         if: always()

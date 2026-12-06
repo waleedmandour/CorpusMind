@@ -19,6 +19,11 @@ the indented preferred-citation version (it previously escaped the
 top-level-only regex), plus four README guards — release badge, "Current
 release" line, README DOI vs cff DOI, and the claimed backend test count
 (never overstated against the static def + async def count).
+
+v2.0.4 coverage: + desktop/src-tauri/Cargo.lock — the 2.0.4 bump missed the
+lock's own version line (it stayed 2.0.3), so `cargo check/test --locked`
+failed until the lock was synced by hand; CI runs its cargo steps with
+--locked for the same reason.
 """
 
 import json
@@ -75,6 +80,18 @@ def test_desktop_cargo_manifest_matches_engine_version() -> None:
     m = re.search(r'^version\s*=\s*"([^"]+)"', cargo, flags=re.M)
     assert m, "Cargo.toml [package] version not found"
     assert m.group(1) == __version__
+
+
+def test_cargo_lock_matches_engine_version() -> None:
+    lock = (_REPO_ROOT / "desktop" / "src-tauri" / "Cargo.lock").read_text(
+        encoding="utf-8"
+    )
+    m = re.search(r'name = "corpusmind-desktop"\nversion = "([^"]+)"', lock)
+    assert m, "corpusmind-desktop entry not found in Cargo.lock"
+    assert m.group(1) == __version__, (
+        "Cargo.lock lags Cargo.toml — sync the lock (or run the bump script) "
+        "or cargo check/test --locked will fail"
+    )
 
 
 def test_citation_cff_matches_engine_version() -> None:
