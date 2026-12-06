@@ -38,7 +38,6 @@ import {
   nativePickCorpusFiles,
   nativeUploadCorpusFilesDetailed,
   nativeConvertCorpusFiles,
-  registerDroppedPaths,
   CORPUS_UPLOAD_PROGRESS_EVENT,
   type HubSearchResult,
   type CleaningOptions,
@@ -1161,13 +1160,13 @@ function DocumentUploader({ cid }: { cid: string }) {
           if (event.payload.type === "drop") {
             const paths = event.payload.paths ?? [];
             if (paths.length > 0) {
-              // v2.0.3 rebuild: register dropped paths in Rust's recent-picks
-              // allowlist BEFORE upload — without this, upload_corpus_files
-              // rejected every dropped file ("was not recently picked via
-              // the file dialog") and drag-drop was dead on arrival.
-              void registerDroppedPaths(paths).catch(() => {
-                /* registration is best-effort; validation still guards */
-              });
+              // Post-2.0.3 hardening: registration into Rust's recent-picks
+              // allowlist happens natively now — a WebviewEvent::DragDrop
+              // hook in run() records OS drop paths before any upload command
+              // can run. The removed JS-callable registration would have let
+              // any webview script add arbitrary paths to the allowlist,
+              // defeating F0-1. This listener only updates UI state; the
+              // sensitive-path denylist still gates every read.
               setNativePaths(paths);
               setSelectedFiles([]);
               setUploadStatus(`${paths.length} file(s) dropped. Click "Upload & Tag" to ingest.`);

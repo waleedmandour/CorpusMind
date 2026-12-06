@@ -34,9 +34,16 @@ not the one that crashed.
 - **Drag-and-drop upload dead on arrival (rebuild)**: dropped files carry
   real paths, but only the file dialog ever populated the recent-picks
   allowlist, so `validate_upload_path` rejected every dropped file with
-  "was not recently picked via the file dialog". New `register_dropped_paths`
-  command; the view registers paths the moment `onDragDropEvent` delivers
-  them. The sensitive-path denylist still gates every read.
+  "was not recently picked via the file dialog". Registration now happens
+  natively in Rust: a `WebviewEvent::DragDrop` hook on the Tauri builder
+  records dropped paths the moment the OS delivers them — the same trust
+  level as the file dialog, which also runs in Rust with a user gesture.
+  (The first rebuild used a JS-callable registration command instead; the
+  post-2.0.3 hardening removed that surface again, since any script in the
+  webview could have called it to add arbitrary paths — e.g.
+  `~/.ssh/id_rsa` — to the allowlist, defeating F0-1's purpose. Registry
+  keys now also match with or without Windows `\\?\` canonical prefixes.)
+  The sensitive-path denylist still gates every read.
 - **RTF `\uN` escapes ≥ U+8000 corrupted (rebuild)**: RTF writes such code
   points as the negative equivalent (`\u-28706` for U+8FDE 连), but both the
   engine parser and the desktop converter skipped the minus sign, so the
