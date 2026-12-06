@@ -1764,7 +1764,10 @@ const RTF_SKIP_DESTINATIONS: &[&str] = &[
     // v2.0.3: Word writes list bullets in {\pntext ...} compatibility groups
     // (unstarred) — without this entry every converted list item grew a
     // bullet prefix.
+    // Hardening (post-2.0.3-tag): {\listtext 1.\tab} is the modern non-compat
+    // form of the same numbering fallback — same treatment, both parsers.
     "pntext",
+    "listtext",
 ];
 
 /// Map an RTF \ansicpg code page to an encoding_rs encoding. Single-byte
@@ -1974,7 +1977,7 @@ fn rtf_to_text(raw: &[u8]) -> String {
         // and i32::parse accepts a leading '-'. Skipping the sign parsed
         // \u-28706 as 28706 — a wrong character — and left the `v < 0`
         // handling in the \u arm as unreachable dead code.
-        let mut num_start = i;
+        let num_start = i;
         if i < n && (raw[i] == b'-' || raw[i] == b'+') {
             i += 1;
         }
@@ -1995,10 +1998,14 @@ fn rtf_to_text(raw: &[u8]) -> String {
         // is skipped entirely; known text destinations from the skip list
         // are skipped even unstarred.
         if let Some(g) = group_stack.last_mut() {
-            if !g.2.is_empty() {
-                // second control word in this group: stop tracking
-                g.2 = String::new();
-            } else {
+            if g.2.is_empty() {
+                // Only the FIRST control word of a group names its
+                // destination. The old code reset the marker on the second
+                // control word, so the 3rd/5th/... word was treated as
+                // "first" again — {\b\i\info visible text} lost "visible
+                // text" because \info looked like the group's destination.
+                // Words after the first are properties and never change the
+                // destination.
                 g.2 = word.to_string();
                 let starred = g.1;
                 let is_dest = RTF_SKIP_DESTINATIONS.contains(&word);
@@ -2032,9 +2039,15 @@ fn rtf_to_text(raw: &[u8]) -> String {
                 if let Some(v) = num {
                     let code = if v < 0 { (v + 65536) as u32 } else { v as u32 };
                     if code <= 0x10FFFF {
-                        if skip_pending > 0 {
-                            skip_pending -= 1;
-                        } else if (0xD800..=0xDBFF).contains(&code) {
+                        // Hardening (post-2.0.3-tag): the old `if skip_pending
+                        // > 0 { skip_pending -= 1 }` arm here swallowed an
+                        // ADJACENT \u escape when fallback chars were still
+                        // pending (e.g. \uc1\u1575\u1604 lost the second
+                        // letter) — and its value was overwritten by the
+                        // assignment below anyway. An incoming \u control
+                        // word is a new escape, never fallback text; both
+                        // parsers treat it that way.
+                        if (0xD800..=0xDBFF).contains(&code) {
                             // high surrogate: hold until the low half arrives
                             if pending_high.is_some() {
                                 out.push('\u{FFFD}'); // two high halves in a row
@@ -3174,5 +3187,56 @@ mod rtf_tests {
         assert!(out.contains("Item two."));
         assert!(!out.contains('\u{2022}')); // \bullet
         assert!(!out.contains('\u{0095}')); // \'95 via cp1252
+    }
+
+    // ── post-2.0.3-tag hardening: group destinations + listtext ──
+    // Same fixtures exist in engine/tests/test_rtf_parsing.py (lockstep).
+
+    #[test]
+    fn only_first_control_word_names_destination() {
+        // The old parser reset the destination marker on the SECOND control
+        // word of a group, so the 3rd word (\info here) was treated as the
+        // group's destination again and "visible text" was wrongly dropped.
+        let rtf: &[u8] = br"{\rtf1\ansi {\b\i\info visible text} after}";
+        assert_eq!(rtf_to_text(rtf), "visible text after");
+    }
+
+    #[test]
+    fn destination_word_after_properties_is_inert() {
+        // Only the FIRST control word names a destination: a destination-looking
+        // word at position 3/5/... is an inert property word per the RTF spec,
+        // so its group's text must flow (the old parser flipped the group into
+        // skip mode there and dropped "hidden").
+        let rtf: &[u8] = br"{\rtf1\ansi {\b\i\b\i\pict hidden}kept}";
+        assert_eq!(rtf_to_text(rtf), "hiddenkept");
+    }
+
+    #[test]
+    fn listtext_numbering_fallback_is_skipped() {
+        // {\listtext 1.\tab} is Word's modern (non-\pntext) list-numbering
+        // fallback; the old converter leaked the "1." prefix into every item.
+        let rtf: &[u8] =
+            br"{\rtf1\ansi {\listtext 1.\tab}First item\par{\listtext \bullet\tab}Second item\par}";
+        let out = rtf_to_text(rtf);
+        assert_eq!(out, "First item\n\nSecond item\n\n");
+        assert!(!out.contains('\u{2022}'));
+    }
+
+    #[test]
+    fn leading_destinations_are_still_skipped() {
+        // Guard: the destination fix must NOT resurrect header/info content.
+        let rtf: &[u8] = br"{\rtf1{\info{\title Secret}}Body}";
+        assert_eq!(rtf_to_text(rtf), "Body");
+    }
+
+    #[test]
+    fn adjacent_unicode_escape_with_pending_fallback_keeps_second_char() {
+        // An incoming \u control word is a NEW escape, never fallback text:
+        // \uc1\u1575\u1604 must yield BOTH letters. The old parser swallowed
+        // the second \u as if it were the pending fallback char (and its
+        // skip_pending decrement was value-dead anyway — overwritten at the
+        // end of the \u arm).
+        let rtf: &[u8] = br"{\rtf1\ansi\uc1\u1575\u1604 }";
+        assert_eq!(rtf_to_text(rtf), "\u{0627}\u{0644}");
     }
 }

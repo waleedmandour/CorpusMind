@@ -159,3 +159,43 @@ class TestRtfParsing:
         assert "Item two." in out
         assert "\u2022" not in out  # \bullet
         assert "\u0095" not in out  # \'95 in cp1252
+
+    # ── post-2.0.3-tag hardening: group destinations + listtext ──
+    # Same fixtures exist in the Rust rtf_tests module (lockstep).
+
+    def test_only_first_control_word_names_destination(self) -> None:
+        # The old parser reset the destination marker on the SECOND control
+        # word of a group, so the 3rd word (\info here) was treated as the
+        # group's destination again and "visible text" was wrongly dropped.
+        rtf = rb"{\rtf1\ansi {\b\i\info visible text} after}"
+        assert parse_rtf(rtf) == "visible text after"
+
+    def test_destination_word_after_properties_is_inert(self) -> None:
+        # Only the FIRST control word names a destination: a destination-looking
+        # word at position 3/5/... is an inert property word per the RTF spec,
+        # so its group's text must flow (the old parser flipped the group into
+        # skip mode there and dropped "hidden").
+        rtf = rb"{\rtf1\ansi {\b\i\b\i\pict hidden}kept}"
+        assert parse_rtf(rtf) == "hiddenkept"
+
+    def test_listtext_numbering_fallback_is_skipped(self) -> None:
+        # {\listtext 1.\tab} is Word's modern (non-\pntext) list-numbering
+        # fallback; the old parser leaked the "1." prefix into every item.
+        rtf = rb"{\rtf1\ansi {\listtext 1.\tab}First item\par{\listtext \bullet\tab}Second item\par}"
+        out = parse_rtf(rtf)
+        assert out == "First item\n\nSecond item\n\n"
+        assert "\u2022" not in out
+
+    def test_leading_destinations_are_still_skipped(self) -> None:
+        # Guard: the destination fix must NOT resurrect header/info content.
+        rtf = rb"{\rtf1{\info{\title Secret}}Body}"
+        assert parse_rtf(rtf) == "Body"
+
+    def test_adjacent_unicode_escape_with_pending_fallback_keeps_second_char(self) -> None:
+        # An incoming \u control word is a NEW escape, never fallback text:
+        # \uc1\u1575\u1604 must yield BOTH letters. The old parser swallowed
+        # the second \u as if it were the pending fallback char (and its
+        # skip_pending decrement was value-dead anyway — overwritten at the
+        # end of the \u arm).
+        rtf = rb"{\rtf1\ansi\uc1\u1575\u1604 }"
+        assert parse_rtf(rtf) == "\u0627\u0644"
