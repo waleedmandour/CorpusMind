@@ -643,19 +643,6 @@ export async function nativeUploadCorpusFiles(
   return detail.docs;
 }
 
-// ─── Drag-drop path registration ───────────────────────────────────
-// v2.0.3 rebuild: dropped files carry REAL filesystem paths, but only the
-// file dialog ever populated Rust's recent-picks allowlist — so
-// upload_corpus_files rejected every dropped file ("was not recently picked
-// via the file dialog") and drag-drop upload was dead. The view calls this
-// the moment onDragDropEvent delivers paths; the sensitive-path denylist
-// still gates every read at validate time.
-
-export async function registerDroppedPaths(paths: string[]): Promise<void> {
-  if (!isTauriRuntime() || paths.length === 0) return;
-  const invoke = await getInvoke();
-  await invoke("register_dropped_paths", { paths });
-}
 
 // ─── Convert to low-size format (RTF → TXT) ────────────────────────
 // v2.0.3: RTF markup is 5-15x the size of its text and single RTF files

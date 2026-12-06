@@ -27,11 +27,12 @@ use std::time::{Duration, Instant, SystemTime};
 use std::os::windows::process::CommandExt;
 
 // v1.2.14 (F0-1): recent-picks registry — path → picked_at. `pick_corpus_files`
-// (and, since v2.0.3, `register_dropped_paths` for drag-and-drop) populate it;
-// `upload_corpus_files` validates each path against it before reading. Entries
-// expire after 10 minutes so a stale pick cannot be reused after the user has
-// navigated away. Defeats the XSS exfiltration vector where a webview
-// compromise feeds `~/.ssh/id_rsa` or `/etc/passwd` into the corpus DB.
+// (and, since the post-2.0.3 hardening, the native `WebviewEvent::DragDrop`
+// hook in run()) populate it; `upload_corpus_files` validates each path
+// against it before reading. Entries expire after 10 minutes so a stale pick
+// cannot be reused after the user has navigated away. Defeats the XSS
+// exfiltration vector where a webview compromise feeds `~/.ssh/id_rsa` or
+// `/etc/passwd` into the corpus DB.
 //
 // v2.0.3: HashMap instead of the old Vec + linear scan. Validation is
 // O(1) per path now; the Vec scanned every entry per file, so a
@@ -43,13 +44,29 @@ fn picked_paths() -> &'static Mutex<HashMap<PathBuf, SystemTime>> {
     PICKED_PATHS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+/// Canonical registry key for a path. Windows extended-length prefixes
+/// (`\\?\...`, produced by `Path::canonicalize`) are stripped so a path
+/// registers/validates in EITHER form — the dialog stores canonicalized
+/// paths, the native drag-drop event delivers plain ones. Windows paths are
+/// compared case-insensitively (NTFS is case-preserving, case-insensitive);
+/// POSIX paths case-sensitively.
+fn registry_key(path: &std::path::Path) -> PathBuf {
+    let s = path.to_string_lossy().to_string();
+    let stripped = s.strip_prefix(r"\\?\").unwrap_or(&s).to_string();
+    if cfg!(windows) {
+        PathBuf::from(stripped.to_lowercase())
+    } else {
+        PathBuf::from(stripped)
+    }
+}
+
 fn register_picked(paths: &[String]) {
     let now = SystemTime::now();
     let mut lock = picked_paths().lock().expect("PICKED_PATHS mutex poisoned");
     // Garbage-collect expired entries on every write.
     lock.retain(|_, picked_at| now.duration_since(*picked_at).map(|d| d < PICK_TTL).unwrap_or(false));
     for p in paths {
-        lock.insert(PathBuf::from(p), now);
+        lock.insert(registry_key(std::path::Path::new(p)), now);
     }
 }
 
@@ -58,7 +75,7 @@ fn is_path_picked(path: &std::path::Path) -> bool {
     let mut lock = picked_paths().lock().expect("PICKED_PATHS mutex poisoned");
     // Garbage-collect expired entries on every read.
     lock.retain(|_, picked_at| now.duration_since(*picked_at).map(|d| d < PICK_TTL).unwrap_or(false));
-    lock.contains_key(path)
+    lock.contains_key(&registry_key(path))
 }
 
 /// v1.2.14 (F0-1): denylist of sensitive paths the registry must NEVER
@@ -1437,21 +1454,14 @@ async fn pick_corpus_files(app: tauri::AppHandle) -> String {
     }
 }
 
-/// v2.0.3: register drag-and-dropped paths in the same recent-picks registry
-/// the file dialog uses. The webview's onDragDropEvent delivers REAL
-/// filesystem paths, but nothing ever registered them — so
-/// validate_upload_path rejected every dropped file ("was not recently
-/// picked via the file dialog") and drag-drop upload was dead on arrival.
-/// Same trust level as the dialog result (both come from the UI layer);
-/// the sensitive-path denylist still gates every read at validate time.
-#[tauri::command]
-async fn register_dropped_paths(paths: Vec<String>) -> Result<String, String> {
-    if !paths.is_empty() {
-        register_picked(&paths);
-        info!(target: "dialog", "registered {} dropped path(s)", paths.len());
-    }
-    Ok(serde_json::json!({ "ok": true, "registered": paths.len() }).to_string())
-}
+// v2.0.3 rebuild: drag-and-dropped paths are registered in Rust itself.
+// The first rebuild populated the registry from the webview via a
+// JS-callable command; the post-2.0.3 hardening removed that surface — any
+// script in the webview could have called it to add arbitrary paths (e.g.
+// `~/.ssh/id_rsa`) to the allowlist, defeating F0-1. The dialog runs in
+// Rust with a user gesture; a webview event does NOT carry the same trust.
+// Registration now happens in the native `WebviewEvent::DragDrop` hook in
+// run(), which sees the OS drop before any upload command can run.
 
 // ─── Corpus file upload (per-file, memory-bounded) ─────────────────
 // v2.0.3 fix for the 1.6 GB "Invalid array length" upload failure:
@@ -2731,6 +2741,23 @@ pub fn run() {
         // call on `WindowEvent::Destroyed` — real quits are covered by the
         // RunEvent handler below, and window-reopen recovery is handled by
         // RunEvent::Reopen.
+        // Post-2.0.3 hardening: native drag-drop registration. OS file drops
+        // are handled HERE in Rust and registered into the same recent-picks
+        // allowlist the file dialog uses — the webview can no longer add
+        // paths to the allowlist itself (the removed JS-callable command let
+        // any script do that, defeating F0-1; the dialog runs in Rust with a
+        // user gesture, a webview event does not).
+        // NOTE: like the Issue 22 note above, this is NOT a
+        // `WindowEvent::Destroyed` hook and must NEVER call sidecar/ollama
+        // shutdown — it is a per-webview event hook whose only job is
+        // allowlist registration.
+        .on_webview_event(|_webview, event| {
+            if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                let v: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+                register_picked(&v);
+                info!(target: "dialog", "registered {} dropped path(s) from native drag-drop", v.len());
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             engine_health,
             sidecar_status,
@@ -2743,7 +2770,6 @@ pub fn run() {
             check_lmstudio,
             pick_model_file,
             pick_corpus_files,
-            register_dropped_paths,
             upload_corpus_files,
             convert_corpus_files,
             save_file_to_disk,
@@ -2884,6 +2910,128 @@ fn strip_verbatim_prefix(path: &std::path::Path) -> std::path::PathBuf {
 // Tests — RTF → TXT conversion (the "convert to low-size format" feature).
 // Run with: cargo test (inside desktop/src-tauri)
 // --------------------------------------------------------------------------- //
+
+// Post-2.0.3 hardening: the recent-picks registry is only writable from
+// Rust (dialog + native drag-drop hook). These tests pin the validation
+// contract: registered paths validate (in raw AND Windows `\\?\` extended
+// form), unregistered/expired paths are rejected, and the sensitive-path
+// denylist wins over a registered entry.
+#[cfg(test)]
+mod upload_registry_tests {
+    use super::{is_path_picked, picked_paths, register_picked, registry_key, validate_upload_path, PICK_TTL};
+    use std::path::Path;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::{Duration, SystemTime};
+
+    fn unique_temp_file(tag: &str) -> std::path::PathBuf {
+        static COUNTER: AtomicU32 = AtomicU32::new(0);
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let p = std::env::temp_dir().join(format!(
+            "corpusmind_registry_test_{}_{}_{}",
+            std::process::id(),
+            tag,
+            n
+        ));
+        std::fs::write(&p, b"corpus text for the registry test").expect("write temp file");
+        p
+    }
+
+    #[test]
+    fn registered_temp_file_validates() {
+        let p = unique_temp_file("ok");
+        let s = p.to_string_lossy().into_owned();
+        register_picked(&[s.clone()]);
+        let validated = validate_upload_path(&s).expect("registered path must validate");
+        assert_eq!(
+            validated,
+            p.canonicalize().unwrap_or_else(|_| p.clone()),
+            "validation must return the canonical path"
+        );
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn registered_path_validates_with_or_without_canonical_prefix() {
+        // Windows canonicalize() yields \\?\-prefixed paths; the native
+        // drag-drop event delivers the plain form. Either stored form must
+        // validate the other.
+        let p1 = unique_temp_file("prefix1");
+        let plain = p1.to_string_lossy().into_owned();
+        register_picked(&[plain.clone()]);
+        let extended = format!(r"\\?\{}", plain);
+        assert!(
+            super::is_path_picked(Path::new(&extended)),
+            "extended-length form must hit a plain-form registry entry"
+        );
+        assert!(validate_upload_path(&extended).is_ok());
+
+        let p2 = unique_temp_file("prefix2");
+        let extended2 = format!(r"\\?\{}", p2.to_string_lossy());
+        register_picked(&[extended2]);
+        assert!(
+            super::is_path_picked(&p2),
+            "plain form must hit an extended-form registry entry"
+        );
+        assert!(validate_upload_path(&p2.to_string_lossy()).is_ok());
+
+        let _ = std::fs::remove_file(&p1);
+        let _ = std::fs::remove_file(&p2);
+    }
+
+    #[test]
+    fn unregistered_temp_file_is_rejected_with_the_pick_message() {
+        let p = unique_temp_file("reject");
+        let s = p.to_string_lossy().into_owned();
+        let err = validate_upload_path(&s)
+            .expect_err("unregistered path must be rejected");
+        assert!(
+            err.contains("not recently picked"),
+            "actual error: {err}"
+        );
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn sensitive_denylist_still_rejects_a_registered_ssh_style_path() {
+        // Simulate a compromised dialog registering an id_rsa path: the
+        // denylist must win over the registry.
+        let dir = std::env::temp_dir().join(format!(
+            "corpusmind_registry_test_ssh_{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(dir.join(".ssh")).expect("mkdir .ssh");
+        let key = dir.join(".ssh").join("id_rsa");
+        std::fs::write(&key, b"PRIVATE KEY").expect("write key");
+        let s = key.to_string_lossy().into_owned();
+        register_picked(&[s.clone()]);
+        let err = validate_upload_path(&s)
+            .expect_err("sensitive path must be rejected even when registered");
+        assert!(err.contains("sensitive location"), "actual error: {err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ttl_expiry_rejects_registered_path() {
+        let p = unique_temp_file("ttl");
+        let s = p.to_string_lossy().into_owned();
+        register_picked(&[s.clone()]);
+        assert!(super::is_path_picked(Path::new(&s)));
+        // Backdate the entry past the TTL, bypassing register_picked.
+        let backdated = SystemTime::now() - PICK_TTL - Duration::from_secs(5);
+        picked_paths()
+            .lock()
+            .expect("registry mutex poisoned")
+            .insert(registry_key(Path::new(&s)), backdated);
+        assert!(
+            !super::is_path_picked(Path::new(&s)),
+            "expired pick must not validate"
+        );
+        let err = validate_upload_path(&s)
+            .expect_err("expired pick must be rejected at validate time");
+        assert!(err.contains("not recently picked"), "actual error: {err}");
+        let _ = std::fs::remove_file(&p);
+    }
+}
 
 #[cfg(test)]
 mod rtf_tests {
