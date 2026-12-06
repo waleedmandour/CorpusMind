@@ -182,6 +182,26 @@ freeze the engine source diverged in `ingestion/parsing.py` (RTF parser),
 does not reference any of these code paths in its measured rows; the
 divergence is recorded here for full transparency.
 
+### Engine identity vs benchmark freeze (post-2.0.3-tag hardening)
+
+Exact diff vs `ee42bfa..HEAD`, engine excluding eval and tests
+(`git diff --stat ee42bfa..HEAD -- engine ':!engine/eval' ':!engine/tests'`):
+`engine/app/__init__.py` (version constant only), `ingestion/parsing.py`
+(RTF parser), `ingestion/service.py` (to_thread wraps), `nlp/arabic/
+bilingual.py`, `nlp/arabic/pipeline.py`, `nlp/general/pipeline.py` (E088
+chunking; now 300k chunks + batch_size=1), `pyproject.toml` (dev extras).
+The 300k chunk threshold changes tokenisation boundaries only for documents
+over 300,000 chars: no frozen-benchmark corpus document is anywhere near
+that (every `engine/eval/data/snapshot/*.txt` is under 1 KB; the largest
+eval data file is the 180 KB grounding gold JSON, which is not a corpus
+document; the AraSEG dev splits are fetched at runtime and were not
+measured here). The full gold-diff gate was re-run on the hardened engine:
+**clean — all 80 rebuilt golds and tool results match the frozen file**
+(`python -m eval.gold_diff`, 2026-12-06, with camel_tools + calima-msa-r13
+installed). What was NOT verified: the perf/seg benchmark rows themselves
+were not re-measured; a dispatched `benchmarks.yml` re-run remains the way
+to regenerate measured numbers.
+
 ## [2.0.2] — 2026-11-01
 
 Release-what-was-measured: the engine code in v2.0.2 is identical to the
