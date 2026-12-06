@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
+## [2.0.4] — 2026-12-06 (prepared, not yet tagged)
+
+Version bump only — carries the post-2.0.3-tag hardening documented under
+[2.0.3] below. The v2.0.3 tag was already moved once after its release, and
+re-using a version number for different binaries means installed copies get
+no update prompt and the Zenodo/CITATION metadata can point at the wrong
+build, so the hardening ships under a fresh number instead. Prepared by
+`scripts/v2_0_4_bump.py` across every lockstep surface
+(`engine/tests/test_version_lockstep.py`); the decision to tag and publish
+stays with the maintainer.
+
 ## [2.0.3] — 2026-12-05 (pre-release, rebuilt)
 
 Pre-release rebuild of the 2.0.2 code base with the 1.6 GB RTF upload failure
