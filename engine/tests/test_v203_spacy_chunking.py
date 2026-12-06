@@ -213,7 +213,7 @@ def test_sentence_stream_continuous_across_chunk_seams() -> None:
         ) -> Iterator[_FakeDoc]:
             self.pipe_calls.append({"n_texts": len(texts), "disable": disable, **kwargs})
             self.seen_texts.extend(texts)
-            for ci, t in enumerate(texts):
+            for ci, _t in enumerate(texts):
                 sents = []
                 for si in range(3):
                     toks = [_FakeTok(f"c{ci}s{si}w{w}") for w in range(2)]
