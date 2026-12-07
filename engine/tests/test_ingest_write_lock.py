@@ -22,16 +22,21 @@ import os
 import sqlite3
 import threading
 import time
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, Response
+
+if TYPE_CHECKING:
+    from nlp.general.pipeline import ParsedDocument, SpaCyPipeline
 
 pytestmark = pytest.mark.asyncio
 
 DOC_BYTES = b"hello corpus world " * 50
 
 
-def _file_db(tmp_path):
+def _file_db(tmp_path: Path) -> Path:
     """Point the engine at a fresh file-backed DB (real lock semantics)."""
     db = tmp_path / "lock-test.db"
     os.environ["CORPUSMIND_DB_URL"] = f"sqlite+aiosqlite:///{db}"
@@ -39,14 +44,10 @@ def _file_db(tmp_path):
     from app.settings import get_settings
 
     get_settings.cache_clear()
-    from storage.session import _engine
-
-    if hasattr(_engine, "clear"):
-        _engine.clear()
     return db
 
 
-def _tiny_parsed():
+def _tiny_parsed() -> ParsedDocument:
     """A minimal ParsedDocument so the patched parse still lands rows."""
     from nlp.general.pipeline import ParsedDocument, ParsedSentence, ParsedToken
 
@@ -62,10 +63,10 @@ async def _make_corpus(ac: AsyncClient) -> str:
     r = await ac.post("/api/v1/projects", json={"name": "Lock", "language": "en"})
     pid = r.json()["id"]
     r = await ac.post(f"/api/v1/projects/{pid}/corpora", json={"name": "C", "language": "en"})
-    return r.json()["id"]
+    return str(r.json()["id"])
 
 
-async def test_no_write_lock_held_during_parse(tmp_path):
+async def test_no_write_lock_held_during_parse(tmp_path: Path) -> None:
     """While parse_document() runs, another connection must be able to WRITE
     immediately. Before the fix this write blocked behind the ingest's open
     write transaction (the Document INSERT was flushed first)."""
@@ -76,7 +77,7 @@ async def test_no_write_lock_held_during_parse(tmp_path):
 
     probe_secs: list[float] = []
 
-    def probe_parse(self, text):
+    def probe_parse(self: SpaCyPipeline, text: str) -> ParsedDocument:
         # Runs in the to_thread worker, exactly where the real parse runs.
         # A separate connection writes RIGHT NOW: with the fix no ingest
         # transaction is open, so this must complete near-instantly (its own
@@ -96,7 +97,7 @@ async def test_no_write_lock_held_during_parse(tmp_path):
         return _tiny_parsed()
 
     orig = SpaCyPipeline.parse_document
-    SpaCyPipeline.parse_document = probe_parse
+    SpaCyPipeline.parse_document = probe_parse  # type: ignore[method-assign]
     try:
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test", timeout=120,
@@ -110,7 +111,7 @@ async def test_no_write_lock_held_during_parse(tmp_path):
                 assert r.status_code == 200, r.text
                 assert len(r.json()) == 1
     finally:
-        SpaCyPipeline.parse_document = orig
+        SpaCyPipeline.parse_document = orig  # type: ignore[method-assign]
         await dispose_db()
 
     assert probe_secs, "patched parse was never invoked"
@@ -121,7 +122,7 @@ async def test_no_write_lock_held_during_parse(tmp_path):
     )
 
 
-async def test_patch_tagset_during_ingest_succeeds(tmp_path):
+async def test_patch_tagset_during_ingest_succeeds(tmp_path: Path) -> None:
     """End-to-end: a tagset change issued while an ingest is parsing must
     return 200, not a bare 500. Before the fix the PATCH sat behind the
     ingest's write lock and died with 'database is locked'."""
@@ -133,13 +134,13 @@ async def test_patch_tagset_during_ingest_succeeds(tmp_path):
     parse_started = threading.Event()
     release_parse = threading.Event()
 
-    def gated_parse(self, text):
+    def gated_parse(self: SpaCyPipeline, text: str) -> ParsedDocument:
         parse_started.set()
         release_parse.wait(timeout=20)
         return _tiny_parsed()
 
     orig = SpaCyPipeline.parse_document
-    SpaCyPipeline.parse_document = gated_parse
+    SpaCyPipeline.parse_document = gated_parse  # type: ignore[method-assign]
     try:
         async with AsyncClient(
             transport=ASGITransport(app=app), base_url="http://test", timeout=60,
@@ -147,7 +148,7 @@ async def test_patch_tagset_during_ingest_succeeds(tmp_path):
             async with app.router.lifespan_context(app):
                 cid = await _make_corpus(ac)
 
-                async def upload():
+                async def upload() -> Response:
                     return await ac.post(
                         f"/api/v1/corpora/{cid}/documents",
                         files=[("files", ("doc.txt", DOC_BYTES, "text/plain"))],
@@ -170,5 +171,5 @@ async def test_patch_tagset_during_ingest_succeeds(tmp_path):
                 assert dt < 10, f"PATCH blocked {dt:.1f}s behind the ingest"
                 assert up.status_code == 200, up.text[:200]
     finally:
-        SpaCyPipeline.parse_document = orig
+        SpaCyPipeline.parse_document = orig  # type: ignore[method-assign]
         await dispose_db()

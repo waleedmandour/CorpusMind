@@ -7,6 +7,8 @@ choice could never be persisted.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -17,10 +19,10 @@ async def _make_corpus(ac: AsyncClient) -> str:
     r = await ac.post("/api/v1/projects", json={"name": "TS", "language": "en"})
     pid = r.json()["id"]
     r = await ac.post(f"/api/v1/projects/{pid}/corpora", json={"name": "C", "language": "en"})
-    return r.json()["id"]
+    return str(r.json()["id"])
 
 
-async def test_tagset_usas_is_persistable(tmp_path, monkeypatch):
+async def test_tagset_usas_is_persistable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Selecting USAS in the UI must persist (200), and an invalid
     grammatical tagset for the language must still 422."""
     import os
@@ -32,11 +34,8 @@ async def test_tagset_usas_is_persistable(tmp_path, monkeypatch):
     from app.settings import get_settings
 
     get_settings.cache_clear()
-    from storage.session import _engine, dispose_db
-
-    if hasattr(_engine, "clear"):
-        _engine.clear()
     from app.main import app
+    from storage.session import dispose_db
 
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test", timeout=60,
