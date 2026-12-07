@@ -45,25 +45,22 @@ async def ingest_document(
     except Exception:
         pass  # langdetect occasionally throws on very short / noisy text
 
-    # Create the document row
-    doc = Document(
-        corpus_id=corpus.id,
-        filename=filename,
-        format=fmt,
-        encoding=encoding,
-        detected_language=detected,
-        raw_size_bytes=len(raw),
-        cleaned_text=cleaned_text,
-        meta=metadata or {},
-    )
-    session.add(doc)
-    await session.flush()  # get doc.id
-
-    # Run the NLP pipeline
+    # Run the NLP pipeline FIRST — before any DB write.
     # Fix #2: spaCy's parse_document() is CPU-bound and synchronous.
     # Calling it directly in an async function blocks the entire event loop,
     # freezing all other API requests. Wrap in asyncio.to_thread() so it
     # runs on a thread pool without blocking.
+    #
+    # post-2.0.4 write-lock fix: the Document INSERT used to be flushed BEFORE
+    # parse_document(), which opened a SQLite write transaction and then held
+    # it across the entire (potentially minutes-long) parse — a 1.5 MB text
+    # held it for ~44 s in the repro. Any concurrent write in that window
+    # (e.g. changing the corpus tagset, deleting a document) blocked on the
+    # writer lock, exhausted the 30 s busy timeout, and died with
+    # OperationalError("database is locked") → a bare HTTP 500 "Internal
+    # Server Error". Parsing before the first statement keeps the write
+    # transaction short (INSERTs only, bounded by bulk-insert time), so
+    # concurrent writes wait at most seconds, inside the busy timeout.
     pipeline = get_pipeline(backend="spacy", language=lang)
     info = pipeline.info()
     # v1.2.12: when the real tagger model could not be loaded, the pipeline
@@ -81,6 +78,22 @@ async def ingest_document(
         )
     model_label = f"{info.backend}:{info.model_name}" + (":degraded-blank" if info.degraded else "")
     parsed = await asyncio.to_thread(pipeline.parse_document, cleaned_text)
+
+    # Create the document row — the first DB statement of this request. From
+    # here to the request's commit, only bounded INSERTs run (see the
+    # post-2.0.4 write-lock fix note above).
+    doc = Document(
+        corpus_id=corpus.id,
+        filename=filename,
+        format=fmt,
+        encoding=encoding,
+        detected_language=detected,
+        raw_size_bytes=len(raw),
+        cleaned_text=cleaned_text,
+        meta=metadata or {},
+    )
+    session.add(doc)
+    await session.flush()  # get doc.id
 
     # Reuse the latest annotation version for this corpus if the pipeline recipe
     # matches; otherwise create a new one (§4.8 reproducibility — versioning
