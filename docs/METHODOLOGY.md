@@ -382,7 +382,10 @@ token at a time; O(n) via an incremental window counter.
 
 The number of sequential factor-runs (TTR falling to 0.72) per token count,
 averaged over the forward and backward pass; partial final factors are linearly
-interpolated. Higher = more diverse.
+interpolated. Higher = more diverse. Implementation note: the engine
+aggregates as `len(tokens) / mean(factor counts)` over the two passes rather
+than the published mean-of-passes form; the deviation and its effect are
+disclosed in BENCHMARK_REPORT §6–§7.
 
 ### Guiraud's Root TTR — new in v1.0.1
 
@@ -793,7 +796,7 @@ the dependency parses:
 
 ## Persuasion Index — new in v1.2.7 (§4)
 
-The Discourse page gains a sixth lens, `persuasion_gong2026`, powered by
+The Discourse page gains the `persuasion_gong2026` lens, powered by
 the **persuasion-index** package (Gong et al. 2026, EMNLP; Apache-2.0):
 15 interpretable dimensions (Evidence, Specificity, Authority/Credibility,
 Logic/Cohesion, Argumentation, Opponent's View, Sentiment, Politeness,
@@ -806,12 +809,14 @@ indices** (the mean across scored documents).
   so averages are never presented as corpus-wide truths.
 - **Radar grouping.** The UI's radar groups the 15 dimensions onto the
   classical rhetorical triad — logos (evidence & reasoning), ethos
-  (credibility & relationship), pathos (affect & impact), five each.
+  (credibility & relationship), pathos (affect & impact) — five Logos,
+  four Ethos, and six Pathos dimensions.
   This grouping is our analysis-facing interpretation, not a claim about
   the upstream paper's own structure.
-- **Optional dependency.** The package is installed via
-  `pip install -e ".[persuasion]"`; without it the API answers an
-  explicit 503 with an install hint. Its optional LIWC / concreteness /
+- **Main dependency.** `persuasion-index` has been a main (non-optional)
+  dependency since v1.2.8, so the 503-with-install-hint path is unreachable
+  on normal installs and exists only for degraded installs. Its optional
+  LIWC / concreteness /
   NRC-VAD resources are **not bundled** (license-restricted); the package
   degrades those subfeatures to neutral baselines on its own.
 - **Disclaimer (also shown in the UI):** the Persuasion Index measures

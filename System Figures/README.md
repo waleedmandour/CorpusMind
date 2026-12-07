@@ -1,4 +1,4 @@
-# CorpusMind — System Figures (Manuscript Figure Set, updated 2026-10-18)
+# CorpusMind — System Figures (Manuscript Figure Set, updated 2026-12-07)
 
 Six original figures for the Journal of Computational Linguistics
 submission (20-page paper). Okabe-Ito colorblind-safe palette, English
@@ -12,11 +12,11 @@ for Section 3, comes before fig1 of Section 4).
 
 | Figure | Content |
 |---|---|
-| `fig0_design_principles` | The nine non-negotiable design principles grouped into three families — Data sovereignty & ethics (P1 local-first, P9 biometric restraint), Epistemic discipline (P2 grounded AI, P3 effect size + significance, P5 framework-lensed hypotheses), Verifiable honesty (P4 transparency, P7 honest scale, P8 reproducibility) — plus P6 Arabic-first-class as the cross-cutting principle. Each card names the shipped mechanism that enforces it (hard-disable switch, 27-tool agent, six association tests + four effect sizes, twelve framework templates, annotation versioning…). |
+| `fig0_design_principles` | The nine non-negotiable design principles grouped into three families — Data sovereignty & ethics (P1 local-first, P9 biometric restraint), Epistemic discipline (P2 grounded AI, P3 effect size + significance, P5 framework-lensed hypotheses), Verifiable honesty (P4 transparency, P7 honest scale, P8 reproducibility) — plus P6 Arabic-first-class as the cross-cutting principle. Each card names the shipped mechanism that enforces it (hard-disable switch, 28-tool agent, eight association measures + six keyness statistics, twelve framework templates, annotation versioning…). |
 | `fig1_system_architecture` | Three-tier architecture: Presentation (Tauri 2 shell + React/TS web UI, Sigma.js, RTL) → Analysis engine (FastAPI sidecar, SQLite, background jobs, Smart Troubleshooting) → NLP & AI layer (spaCy ×5, CAMeL Tools, bge-m3 vectors, grounded AI agent). Student Mode sidecar shown as an optional dashed column. |
 | `fig2_analysis_workflow` | End-to-end researcher workflow in four phases: corpus construction → quantitative analysis → interpretation & grounding → publication outputs (incl. methods.pdf and YAML provenance). |
 | `fig3_arabic_pipeline` | Arabic NLP pipeline: input (pasted text or pre-loaded 'Your Corpus' corpus) → normalization → CAMeL morphology → variety identification → analysis surfaces → aggregated report & exports. Semantic color: gray input / blue processing / teal output. |
-| `fig4_grounded_ai_loop` | The grounded-AI contract loop: query → planner (27 tools) → deterministic tool execution → evidence candidates → grounding verification → answer (grounded with citation / unsupported flagged), with the dashed re-query loop and the provenance note. |
+| `fig4_grounded_ai_loop` | The grounded-AI contract loop: query → planner (28 tools) → deterministic tool execution → evidence candidates → grounding verification → answer (grounded with citation / unsupported flagged), with the dashed re-query loop and the provenance note. |
 | `fig5_classroom_deployment` | Student Mode deployment: teacher device (engine + Caddy classroom server + local LM + anonymous audit log) ↔ student browsers over classroom LAN, with the isolation rule. |
 
 ## Formats per figure
@@ -70,6 +70,13 @@ draw.io plugin to review and adjust manually, then re-export PNG/PDF/SVG
   tsv/txt/json + network SVG/PNG + Methods PDF).
 - **fig3**: drop the internal "(r4)" reference; the dialect list may add
   Classical (pipeline supports MSA, Egyptian, Gulf, Levantine, Classical).
+- **fig0/fig4 assets** (2026-12-07): the SVG/drawio source now says
+  "28-tool agent", but the rendered `.png`/`.pdf` still show the December
+  2026 renders with the old count, and the fig0 card still reads
+  "six association tests" — the association battery is eight measures
+  since v1.0.1 (MI, T-score, log-likelihood, Dice, LogDice, chi-square,
+  Fisher, delta-P). Both need a proper re-typeset in the drawio source and
+  a re-render of all formats.
 
 ## Design tokens
 

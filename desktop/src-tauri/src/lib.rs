@@ -1519,6 +1519,167 @@ fn per_file_timeout(size_bytes: u64) -> Duration {
     Duration::from_secs(secs)
 }
 
+// ─── Folder ingestion (post-2.0.4) ─────────────────────────────────────────────
+// Field request: "enable uploading all files from folders and subfolders at
+// once". Three surfaces feed the same upload command — the folder picker
+// (below), a folder dropped onto the dropzone (the WebviewEvent::DragDrop
+// hook in run()), and any directory path that reaches upload_corpus_files.
+// All three expand through walk_supported_files so the per-file upload loop
+// (progress events, 50 MB cap, per-file errors) stays the single path.
+
+/// File extensions the engine can actually parse — mirrors
+/// engine/ingestion/parsing.py SUPPORTED_FORMATS exactly. Keep in lockstep:
+/// the v2.0.3 picker review removed .tsv/.json/.log/.srt/.sub from the
+/// dialog filters because the engine 400s on them; the same set governs the
+/// folder walk so users never see those confusing 400s from a folder pick.
+const SUPPORTED_CORPUS_EXTS: &[&str] = &[
+    "txt", "md", "csv", "docx", "pdf", "rtf", "html", "htm", "xml",
+];
+
+/// Directories never descended into during a folder walk. Hidden entries
+/// (leading '.') are already skipped by name; these are the undotted noise
+/// dirs that show up on Windows USB sticks and in project trees.
+const SKIP_DIR_NAMES: &[&str] = &[
+    "node_modules",
+    "__pycache__",
+    "$RECYCLE.BIN",
+    "System Volume Information",
+];
+
+/// Depth cap for the folder walk: deep enough for any sane corpus tree, low
+/// enough that a symlink/junction loop cannot hang the walk.
+const FOLDER_WALK_MAX_DEPTH: usize = 12;
+
+/// File-count cap for the folder walk — a hard stop so picking a home
+/// directory cannot freeze the dialog thread or mint a 10k-line batch the
+/// user did not mean to upload.
+const FOLDER_WALK_MAX_FILES: usize = 10_000;
+
+/// Recursively collect files under `dir` whose extension the engine can
+/// parse, sorted for a stable upload order. Symlinked directories are not
+/// followed (DirEntry::file_type reports the link itself, and the depth cap
+/// backstops any junction behavior); symlinked files are skipped the same
+/// way — a corpus tree is plain files.
+fn walk_supported_files(dir: &std::path::Path) -> Result<Vec<PathBuf>, String> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    walk_supported_files_inner(dir, 0, &mut out)?;
+    out.sort();
+    Ok(out)
+}
+
+fn walk_supported_files_inner(
+    dir: &std::path::Path,
+    depth: usize,
+    out: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    if depth > FOLDER_WALK_MAX_DEPTH {
+        // Prune deep branches silently — the depth cap is a loop guard, not
+        // a user-facing limit.
+        return Ok(());
+    }
+    let entries = std::fs::read_dir(dir)
+        .map_err(|e| format!("cannot read folder '{}': {}", dir.display(), e))?;
+    for entry in entries {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(_) => continue, // unreadable entry — skip, do not abort the walk
+        };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.')
+            || SKIP_DIR_NAMES.iter().any(|s| name.eq_ignore_ascii_case(s))
+        {
+            continue;
+        }
+        let path = entry.path();
+        let file_type = match entry.file_type() {
+            Ok(t) => t,
+            Err(_) => continue,
+        };
+        if file_type.is_dir() {
+            walk_supported_files_inner(&path, depth + 1, out)?;
+        } else if file_type.is_file() {
+            let ext = path
+                .extension()
+                .map(|e| e.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if SUPPORTED_CORPUS_EXTS.contains(&ext.as_str()) {
+                out.push(path);
+                if out.len() >= FOLDER_WALK_MAX_FILES {
+                    return Err(format!(
+                        "folder contains more than {} supported files — pick subfolders instead",
+                        FOLDER_WALK_MAX_FILES
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Open a native FOLDER picker and expand it into every supported corpus
+/// file it contains, recursively (subfolders included). Returns the FILE
+/// paths so the UI can show a true count, and registers both the folder and
+/// its files with the recent-picks allowlist (F0-1) so upload_corpus_files
+/// accepts them.
+#[tauri::command]
+async fn pick_corpus_folder(app: tauri::AppHandle) -> String {
+    use tauri_plugin_dialog::DialogExt;
+
+    let result = app.dialog().file().blocking_pick_folder();
+
+    match result {
+        Some(dir) => {
+            let dir_str = dir.to_string();
+            match walk_supported_files(std::path::Path::new(&dir_str)) {
+                Ok(files) if files.is_empty() => {
+                    warn!(target: "dialog", "picked folder '{}' has no supported corpus files", dir_str);
+                    serde_json::json!({
+                        "ok": false,
+                        "paths": [],
+                        "count": 0,
+                        "message": "No supported corpus files (.txt, .md, .csv, .docx, .pdf, .rtf, .html, .xml) found in this folder or its subfolders"
+                    }).to_string()
+                }
+                Ok(files) => {
+                    let path_strs: Vec<String> = files
+                        .iter()
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .collect();
+                    let count = path_strs.len();
+                    info!(target: "dialog", "picked folder '{}': {} supported file(s)", dir_str, count);
+                    // Register the folder itself too: upload_corpus_files
+                    // expands directories it receives, and the expansion
+                    // re-validates every child against this registry.
+                    let mut to_register = vec![dir_str.clone()];
+                    to_register.extend(path_strs.clone());
+                    register_picked(&to_register);
+                    serde_json::json!({
+                        "ok": true,
+                        "paths": path_strs,
+                        "count": count,
+                        "message": format!("{} file(s) found in folder", count)
+                    }).to_string()
+                }
+                Err(reason) => {
+                    warn!(target: "dialog", "folder walk for '{}' failed: {}", dir_str, reason);
+                    serde_json::json!({
+                        "ok": false,
+                        "paths": [],
+                        "count": 0,
+                        "message": reason
+                    }).to_string()
+                }
+            }
+        }
+        None => serde_json::json!({
+            "ok": false,
+            "paths": [],
+            "count": 0,
+            "message": "No folder selected (user cancelled)"
+        }).to_string(),
+    }
+}
+
 /// Upload one or more corpus files to the engine, one POST per file.
 /// Reads each file from disk (by path, from the native file picker) and
 /// POSTs it as multipart/form-data to the engine's /corpora/{cid}/documents
@@ -1550,6 +1711,15 @@ async fn upload_corpus_files(
     let mut errors: Vec<String> = Vec::new();
     let mut skipped: Vec<String> = Vec::new();
 
+    // Phase 1 — validate + expand. post-2.0.4: a picked or dropped DIRECTORY is
+    // walked recursively (subfolders included) and every supported file it
+    // contains joins the batch. Each expanded child is re-validated against
+    // the recent-picks registry — the walk never turns a picked folder into
+    // a license to read arbitrary files, and the sensitive-path denylist
+    // still gates every child.
+    let mut expanded: Vec<PathBuf> = Vec::new();
+    let mut seen_keys: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+
     for path_str in &paths {
         // v1.2.14 (F0-1): validate every path against the recent-picks
         // registry before reading. Rejects arbitrary path reads that
@@ -1563,6 +1733,42 @@ async fn upload_corpus_files(
                 continue;
             }
         };
+        if validated.is_dir() {
+            match walk_supported_files(&validated) {
+                Ok(files) => {
+                    if files.is_empty() {
+                        skipped.push(format!(
+                            "'{}': no supported corpus files found in this folder",
+                            path_str
+                        ));
+                    }
+                    for file in files {
+                        let file_str = file.to_string_lossy().into_owned();
+                        match validate_upload_path(&file_str) {
+                            Ok(child) => {
+                                if seen_keys.insert(registry_key(&child)) {
+                                    expanded.push(child);
+                                }
+                            }
+                            Err(reason) => {
+                                warn!(target: "upload", "rejected folder child: {}", reason);
+                                errors.push(reason);
+                            }
+                        }
+                    }
+                }
+                Err(reason) => {
+                    errors.push(format!("Skipped folder '{}': {}", path_str, reason));
+                }
+            }
+            continue;
+        }
+        if seen_keys.insert(registry_key(&validated)) {
+            expanded.push(validated);
+        }
+    }
+
+    for validated in expanded {
         let filename = validated
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -2780,9 +2986,35 @@ pub fn run() {
         // allowlist registration.
         .on_webview_event(|_webview, event| {
             if let tauri::WebviewEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
-                let v: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
-                register_picked(&v);
-                info!(target: "dialog", "registered {} dropped path(s) from native drag-drop", v.len());
+                // post-2.0.4: a dropped DIRECTORY is expanded into the supported
+                // files it contains (recursive, subfolders included) BEFORE
+                // registration, and both the folder and its files join the
+                // allowlist — upload_corpus_files expands directories it
+                // receives and re-validates every child against this set.
+                let mut to_register: Vec<String> = Vec::new();
+                let mut file_count = 0usize;
+                for p in paths {
+                    let s = p.to_string_lossy().into_owned();
+                    to_register.push(s.clone());
+                    let pb = std::path::PathBuf::from(&s);
+                    if pb.is_dir() {
+                        match walk_supported_files(&pb) {
+                            Ok(files) => {
+                                file_count += files.len();
+                                to_register.extend(
+                                    files.iter().map(|f| f.to_string_lossy().into_owned()),
+                                );
+                            }
+                            Err(reason) => {
+                                warn!(target: "dialog", "dropped folder '{}' walk failed: {}", s, reason);
+                            }
+                        }
+                    } else {
+                        file_count += 1;
+                    }
+                }
+                register_picked(&to_register);
+                info!(target: "dialog", "registered {} dropped path(s) ({} file(s) after folder expansion)", to_register.len(), file_count);
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -2797,6 +3029,7 @@ pub fn run() {
             check_lmstudio,
             pick_model_file,
             pick_corpus_files,
+            pick_corpus_folder,
             upload_corpus_files,
             convert_corpus_files,
             save_file_to_disk,
@@ -3302,5 +3535,132 @@ mod rtf_tests {
         // end of the \u arm).
         let rtf: &[u8] = br"{\rtf1\ansi\uc1\u1575\u1604 }";
         assert_eq!(rtf_to_text(rtf), "\u{0627}\u{0644}");
+    }
+}
+
+// CI (v2.0.5 prep) caught this: the folder-walk tests were appended INSIDE
+// mod rtf_tests, whose only import is rtf_to_text — cargo check passes (test
+// modules are not compiled) but cargo test fails with E0425 for
+// walk_supported_files / FOLDER_WALK_MAX_*. Own module, own imports.
+
+#[cfg(test)]
+mod folder_walk_tests {
+    use super::{walk_supported_files, FOLDER_WALK_MAX_DEPTH, FOLDER_WALK_MAX_FILES};
+
+    // ── post-2.0.4: folder ingestion walk ──────────────────────────────────────
+
+    /// Unique scratch dir; cleaned up when the guard drops.
+    struct WalkScratch(std::path::PathBuf);
+    impl WalkScratch {
+        fn new(tag: &str) -> Self {
+            let base = std::env::temp_dir().join(format!(
+                "cm-walk-test-{}-{}-{}",
+                tag,
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0)
+            ));
+            std::fs::create_dir_all(&base).expect("create scratch dir");
+            WalkScratch(base)
+        }
+        fn file(&self, rel: &str) -> std::path::PathBuf {
+            let p = self.0.join(rel);
+            if let Some(parent) = p.parent() {
+                std::fs::create_dir_all(parent).expect("create parent");
+            }
+            std::fs::write(&p, b"corpus text").expect("write file");
+            p
+        }
+    }
+    impl Drop for WalkScratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn folder_walk_collects_supported_files_recursively() {
+        let scratch = WalkScratch::new("collect");
+        scratch.file("a.txt");
+        scratch.file("sub/b.DOCX"); // extension match is case-insensitive
+        scratch.file("sub/deeper/c.rtf");
+        scratch.file("no_ext"); // ignored — no extension
+        scratch.file("unsupported.exe"); // ignored — not parseable
+        scratch.file("sub/unsupported.json"); // ignored — not parseable
+
+        let out = walk_supported_files(&scratch.0).expect("walk ok");
+        let names: Vec<String> = out
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, vec!["a.txt", "b.DOCX", "c.rtf"]); // sorted, only supported
+    }
+
+    #[test]
+    fn folder_walk_skips_hidden_and_junk_directories() {
+        let scratch = WalkScratch::new("junk");
+        scratch.file("keep.txt");
+        scratch.file(".hidden/secret.txt"); // dotted dir skipped
+        scratch.file(".hiddot.txt"); // dotted FILE skipped
+        scratch.file("node_modules/pkg.txt"); // junk dir skipped
+        scratch.file("__pycache__/junk.txt"); // junk dir skipped
+        scratch.file("$RECYCLE.BIN/deleted.txt"); // Windows junk skipped
+        scratch.file("System Volume Information/sys.txt"); // Windows junk skipped
+
+        let out = walk_supported_files(&scratch.0).expect("walk ok");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].ends_with("keep.txt"));
+    }
+
+    #[test]
+    fn folder_walk_errors_past_file_cap() {
+        let scratch = WalkScratch::new("cap");
+        // FOLDER_WALK_MAX_FILES + 1 supported files → the walk must fail
+        // loudly rather than return a truncated batch.
+        for i in 0..=FOLDER_WALK_MAX_FILES {
+            scratch.file(&format!("f{:05}.txt", i));
+        }
+        let result = walk_supported_files(&scratch.0);
+        assert!(result.is_err(), "walk must error past the file cap");
+        let msg = result.err().unwrap();
+        assert!(msg.contains(&FOLDER_WALK_MAX_FILES.to_string()));
+    }
+
+    #[test]
+    fn folder_walk_prunes_deeper_than_depth_cap() {
+        let scratch = WalkScratch::new("deep");
+        // Build a chain deeper than FOLDER_WALK_MAX_DEPTH with a supported
+        // file at the very bottom; the walk must terminate (loop guard) and
+        // simply not collect past the cap.
+        let mut rel = String::new();
+        for i in 0..(FOLDER_WALK_MAX_DEPTH + 3) {
+            rel = if rel.is_empty() {
+                format!("d{}", i)
+            } else {
+                format!("{}/d{}", rel, i)
+            };
+        }
+        scratch.file(&format!("{}/bottom.txt", rel));
+        scratch.file("shallow.txt");
+
+        let out = walk_supported_files(&scratch.0).expect("walk ok (terminates)");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].ends_with("shallow.txt"));
+    }
+
+    #[test]
+    fn folder_walk_reports_unreadable_folder_as_error() {
+        let missing = std::env::temp_dir().join(format!(
+            "cm-walk-missing-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let result = walk_supported_files(&missing);
+        assert!(result.is_err());
     }
 }

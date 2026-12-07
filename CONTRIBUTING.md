@@ -77,7 +77,7 @@ cd engine
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
-pytest tests/   # should pass: 23 tests
+pytest tests/   # should pass: 985 passed, 21 skipped
 ```
 
 ### Set up the web frontend
@@ -170,14 +170,17 @@ Please include:
 - CorpusMind version (from Settings → Engine)
 - Engine version (from `GET /api/v1/version`)
 - OS and OS version
-- For engine bugs: the relevant snippet from `~/.corpusmind/logs/engine.stderr.log`
+- For engine bugs: the relevant snippet from the engine log
+  (`~/.corpusmind/logs/engine.log` when the engine runs standalone in
+  server mode)
 - For web bugs: the browser and version, and the browser console output
-- For desktop bugs: the relevant snippet from the Tauri log
-  (`~/.local/share/CorpusMind/logs/` on Linux,
-  `~/Library/Application Support/CorpusMind/logs/` on macOS,
-  `%APPDATA%\CorpusMind\logs\` on Windows)
+- For desktop bugs: the relevant snippet from the Tauri log directory,
+  keyed on the bundle identifier `org.corpusmind.desktop`
+  (`~/.local/share/org.corpusmind.desktop/logs/` on Linux,
+  `~/Library/Logs/org.corpusmind.desktop/` on macOS,
+  `%LOCALAPPDATA%\org.corpusmind.desktop\logs\` on Windows)
 
 ## Roadmap
 
 The phased roadmap is in [docs/AI_AGENT_BUILD_PROMPT.md §16](AI_AGENT_BUILD_PROMPT.md#16-phased-delivery-roadmap).
-Phase 0 (foundations) is complete; Phase 1 (Suite A MVP) is next.
+All six phases have shipped; the current release is 2.0.5.

@@ -13,13 +13,17 @@ unlicensed asset here (Phase 1 implements this gate as a CI check).
 
 ```
 reference-corpora/
-  en/                  # English reference corpora
-    README.md          # which corpus, what license, what size
-  ar/                  # Arabic reference corpora
-    README.md
+  en/                  # BE06 top-1000, Leipzig news, persuasive, learner lists
+  ar/                  # CAMeL Arabic top-1000, dialectal tweets, Quranic freq
+  fa/ hi/ ur/          # Persian / Hindi / Urdu top-1000 frequency lists
 wordlists/
-  en/                  # English wordlists (frequency bands, etc.)
+  awl-sublists.tsv     # full Coxhead AWL — all 570 families in 10 sublists
+  en/                  # English wordlists (top-200 frequency)
   ar/                  # Arabic wordlists (roots, patterns, lemmas)
+frameworks/            # 12 theoretical-lens YAML templates (discourse analysis)
+tagsets/               # USAS semantic tagset lexicons (en + ar) + license
+camel/                 # CAMeL catalogue snapshot used by the in-app installer
+sentiment/             # sentiment lexicon notes
 ```
 
 ## Default policy
@@ -37,7 +41,10 @@ wordlists/
   restrictions and MUST NOT be bundled without confirmed rights. Advanced
   users can plug in a licensed CEFR list via Settings → Vocabulary.
 
-## Status (Phase 0)
+## Status (shipped)
 
-Phase 0 ships only the directory layout and this README. The actual corpora
-land in Phase 1 alongside the keyness / vocabulary features that consume them.
+The reference data ships with the app: open-licence frequency lists for all
+five supported languages (en, ar, fa, hi, ur), the complete 570-family AWL,
+the 12 theoretical-lens framework templates, and the USAS semantic tagset
+lexicons. Larger corpora (BNC-scale) remain downloadable through Corpus Hub
+rather than bundled.

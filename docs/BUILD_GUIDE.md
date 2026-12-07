@@ -1,8 +1,7 @@
 # Building CorpusMind on Mac, Windows, and Linux
 
 > This guide covers building the CorpusMind engine, web PWA, and desktop
-> app from source on all three major operating systems. No em dashes are
-> used in this document.
+> app from source on all three major operating systems.
 
 ---
 
@@ -189,7 +188,7 @@ Final artifacts:
 
 ```
 desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/
-    dmg/CorpusMind_1.2.0_aarch64.dmg
+    dmg/CorpusMind_2.0.5_aarch64.dmg
     macos/CorpusMind.app
 ```
 
@@ -209,7 +208,7 @@ Apple Developer ID (USD $99/year) and must codesign + notarize:
 
 ```bash
 APP="desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/CorpusMind.app"
-DMG="desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/CorpusMind_0.1.0_aarch64.dmg"
+DMG="desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/CorpusMind_2.0.5_aarch64.dmg"
 
 # 1. Sign the .app bundle (recursively)
 codesign --deep --force --options runtime \
@@ -754,9 +753,9 @@ cargo tauri dev
 ```
 
 This starts the engine as a sidecar process and opens the desktop window. The engine logs are written to:
-- macOS: `~/Library/Logs/CorpusMind/`
-- Windows: `%APPDATA%\CorpusMind\logs\`
-- Linux: `~/.local/share/CorpusMind/logs/`
+- macOS: `~/Library/Logs/org.corpusmind.desktop/`
+- Windows: `%LOCALAPPDATA%\org.corpusmind.desktop\logs\`
+- Linux: `~/.local/share/org.corpusmind.desktop/logs/`
 
 ### 6.2 Production Build
 
@@ -773,7 +772,8 @@ This creates platform-specific installers:
 
 On first launch, the desktop app:
 1. Checks if Ollama is running on `localhost:11434`
-2. If not, offers to start a bundled Ollama sidecar
+2. If not, and Ollama is installed, offers to start it; if Ollama is not
+   installed, points the user to https://ollama.com (it is not bundled)
 3. Checks if the engine is running on `localhost:8765`
 4. If not, spawns the engine as a sidecar process
 5. Waits for the engine health check to pass
@@ -796,9 +796,10 @@ Copy the resulting `dist/corpusmind-engine/` directory (executable +
 `_internal/`) to `desktop/src-tauri/binaries/corpusmind-engine/` before
 running `cargo tauri build` — the Tauri `resources` mapping bundles it, and
 `desktop/src-tauri/src/lib.rs` spawns
-`resources/corpusmind-engine/corpusmind-engine` on app start. The 2-page
-User Guide PDF rides along as an app resource
-(`resources/CorpusMind_User_Guide.pdf`).
+`resources/corpusmind-engine/corpusmind-engine` on app start. The user
+guide PDFs (EN + AR) ride along as app resources
+(`resources/CorpusMind_User_Guide.pdf`,
+`resources/CorpusMind_User_Guide_Arabic.pdf`).
 
 ---
 
@@ -807,7 +808,7 @@ User Guide PDF rides along as an app resource
 Before deploying to production, verify:
 
 - [ ] Engine runs without errors: `curl http://127.0.0.1:8765/api/v1/health` returns `{"status":"ok"}`
-- [ ] All 97 tests pass: `cd engine && pytest tests/ -q`
+- [ ] All 985 engine tests pass (21 skipped): `cd engine && pytest tests/ -q`
 - [ ] Web builds without errors: `cd web && npm run build`
 - [ ] TypeScript has no errors: `cd web && npm run typecheck`
 - [ ] Ruff has no errors: `cd engine && ruff check .`

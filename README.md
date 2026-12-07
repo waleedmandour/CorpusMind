@@ -2,7 +2,7 @@
 
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.23216073-blue)](https://doi.org/10.5281/zenodo.23216073)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](https://www.gnu.org/licenses/agpl-3.0.html)
-[![GitHub release](https://img.shields.io/badge/release-v2.0.4-blue)](https://github.com/waleedmandour/CorpusMind/releases)
+[![GitHub release](https://img.shields.io/badge/release-v2.0.5-blue)](https://github.com/waleedmandour/CorpusMind/releases)
 [![CI](https://github.com/waleedmandour/CorpusMind/actions/workflows/ci.yml/badge.svg)](https://github.com/waleedmandour/CorpusMind/actions/workflows/ci.yml)
 
 > A local-first, AI-native research environment for corpus linguistics and multimodal discourse analysis.
@@ -34,9 +34,9 @@ run entirely on the researcher's own machine.
 
 ## Status
 
-**Current release: v2.0.4** — the text suite is fully functional.
+**Current release: v2.0.5** — the text suite is fully functional.
 
-**Language support (v2.0.4):**
+**Language support (v2.0.5):**
 
 | Language | Script | Coverage |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ maintained as **CorpusMind Lens** at
 this repository ships only the CorpusMind text-analysis app.
 
 **Both apps:** a web app + a Tauri 2 desktop shell (CorpusMind here,
-CorpusMind Lens in its own repo), 850+ backend tests, ruff-clean,
+CorpusMind Lens in its own repo), 985+ backend tests, ruff-clean,
 self-hosted Docker image. The two apps connect via the versioned
 Companion-Mode API when both are installed.
 
@@ -145,7 +145,7 @@ Health check:
 
 ```bash
 curl http://127.0.0.1:8765/api/v1/health
-# {"status":"ok","engine":"corpusmind-engine","version":"2.0.4"}
+# {"status":"ok","engine":"corpusmind-engine","version":"2.0.5"}
 ```
 
 ### 2. Run the web frontend
@@ -173,7 +173,9 @@ cargo tauri dev
 ```
 
 On first launch the desktop app spawns `corpusmind-engine` as a sidecar
-process and (optionally) a bundled Ollama binary.
+process. Ollama is not bundled: if you install it separately
+(https://ollama.com), the app discovers it on PATH or standard install
+locations.
 
 ### 4. Optional: classroom server (Student Mode)
 
@@ -278,7 +280,7 @@ corpusmind/
 │   │   ├── languages.py  # per-language capability registry (GET /api/v1/languages)
 │   │   ├── normalizers.py  # ar/fa/ur/hi normalization (SQL scalars mirror these)
 │   │   └── script_detect.py  # heuristic language detection guard
-│   ├── stats/         # frequency, collocation, keyness, dispersion, n-grams  ← 12 formulas
+│   ├── stats/         # frequency, collocation, keyness, dispersion, n-grams  ← 21 formulas
 │   ├── discourse/     # metadiscourse, stance/appraisal, metaphor (MIP/MIPVU), sentiment
 │   ├── vision/        # OCR, object/scene detection, composition/color analysis
 │   ├── multimodal/    # image-text alignment, cross-modal meaning, visual grammar scoring
@@ -326,6 +328,7 @@ serious validity bug, so this is treated as a release-blocking test category.
 | Dice | Collocation | `2·f(x,y) / (f(x) + f(y))` |
 | LogDice (Rychlý 2008) | Collocation | `14 + log2( 2·f(x,y) / (f(x) + f(y)) )` |
 | Chi-square | Collocation, keyness | Pearson χ² on the 2×2 table |
+| Fisher's exact test (v1.0.1) | Collocation | two-tailed hypergeometric tail on the 2×2 table, computed in log-space |
 | Delta P (Gries 2013; Ellis 2007) | Collocation (directional) | `P(y|x) − P(y|¬x)`, both directions |
 | Log Ratio (Hardie 2014) | Keyness effect size | `log2( (f1/N1) / (f2/N2) )` |
 | %DIFF (Gabrielatos & Marchi 2012) | Keyness effect size | `((norm_f1 − norm_f2) / norm_f2) × 100` |
@@ -435,7 +438,7 @@ If you use CorpusMind in your research, please cite it as:
 
 > Mandour, W., & Ibrahim, W. (2026). *CorpusMind: A local-first, AI-native
 > research environment for corpus linguistics and multimodal discourse
-> analysis* (Version 2.0.4) [Computer software]. Zenodo.
+> analysis* (Version 2.0.5) [Computer software]. Zenodo.
 > https://doi.org/10.5281/zenodo.23216073
 >
 > Dr. Waleed Mandour, Sultan Qaboos University, ORCID: 0000-0002-9262-5993
@@ -450,7 +453,7 @@ If you use CorpusMind in your research, please cite it as:
                    for corpus linguistics and multimodal discourse analysis}},
   month        = dec,
   year         = 2026,
-  version      = {2.0.4},
+  version      = {2.0.5},
   publisher    = {Zenodo},
   doi          = {10.5281/zenodo.23216073},
   url          = {https://doi.org/10.5281/zenodo.23216073}
@@ -483,7 +486,7 @@ DOI for citation and archival. Both are kept in sync.
 ## Acknowledgements
 
 CorpusMind stands on the shoulders of a substantial open-source ecosystem,
-including (but not limited to) spaCy, Stanza, Trankit, CAMeL Tools, SinaTools,
+including (but not limited to) spaCy, Stanza, CAMeL Tools, SinaTools,
 Farasa, Camelira, CamelParser2.0, FastAPI, Tauri, React, Ollama, and LM Studio.
 The methodology draws on the corpus-linguistics and multimodal-discourse
 literature cited inline throughout the spec — Kress & van Leeuwen, Halliday,
@@ -608,7 +611,7 @@ This is the first stable (1.0) release. It includes all features from the v0.1.x
 - **Web typecheck + build**: passed.
 - **Cargo check**: passes for both `desktop` and `desktop-lens` Tauri shells in CI.
 
-**Download (current):** https://github.com/waleedmandour/CorpusMind/releases/latestv1.0.0
+**Download (v1.0.0):** https://github.com/waleedmandour/CorpusMind/releases/tag/v1.0.0
 
 ---
 
@@ -644,7 +647,7 @@ This release ships **CorpusMind Lens**, a separate installable desktop app that 
 - **Web typecheck + build**: passed.
 - **Cargo check**: passes for both `desktop` and `desktop-lens` Tauri shells in CI.
 
-**Download (current):** https://github.com/waleedmandour/CorpusMind/releases/latestv0.1.27
+**Download (v0.1.27):** https://github.com/waleedmandour/CorpusMind/releases/tag/v0.1.27
 
 ---
 
@@ -668,7 +671,7 @@ This release ships **CorpusMind Lens**, a separate installable desktop app that 
 - **Ruff**: All checks passed.
 - **Web typecheck + build**: passed.
 
-**Download (current):** https://github.com/waleedmandour/CorpusMind/releases/latestv0.1.26
+**Download (v0.1.26):** https://github.com/waleedmandour/CorpusMind/releases/tag/v0.1.26
 
 ---
 
@@ -701,7 +704,7 @@ This release ships **CorpusMind Lens**, a separate installable desktop app that 
 - All 4 CI jobs pass on `v0.1.25` (Engine Python 3.12, Web Node 20, Desktop Rust, License gate).
 - Engine: 110/110 tests pass; ruff clean.
 
-**Download (current):** https://github.com/waleedmandour/CorpusMind/releases/latestv0.1.25
+**Download (v0.1.25):** https://github.com/waleedmandour/CorpusMind/releases/tag/v0.1.25
 
 ---
 
@@ -746,4 +749,4 @@ This release ships **CorpusMind Lens**, a separate installable desktop app that 
 - Web: typecheck clean, build clean
 - Desktop: cargo check clean
 
-**Download (current):** https://github.com/waleedmandour/CorpusMind/releases/latestv0.1.24
+**Download (v0.1.24):** https://github.com/waleedmandour/CorpusMind/releases/tag/v0.1.24
