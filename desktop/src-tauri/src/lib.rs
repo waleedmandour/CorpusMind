@@ -3536,6 +3536,16 @@ mod rtf_tests {
         let rtf: &[u8] = br"{\rtf1\ansi\uc1\u1575\u1604 }";
         assert_eq!(rtf_to_text(rtf), "\u{0627}\u{0644}");
     }
+}
+
+// CI (v2.0.5 prep) caught this: the folder-walk tests were appended INSIDE
+// mod rtf_tests, whose only import is rtf_to_text — cargo check passes (test
+// modules are not compiled) but cargo test fails with E0425 for
+// walk_supported_files / FOLDER_WALK_MAX_*. Own module, own imports.
+
+#[cfg(test)]
+mod folder_walk_tests {
+    use super::{walk_supported_files, FOLDER_WALK_MAX_DEPTH, FOLDER_WALK_MAX_FILES};
 
     // ── post-2.0.4: folder ingestion walk ──────────────────────────────────────
 
