@@ -6,7 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
-## [Unreleased]
+## [2.0.5] — 2026-12-07
+
+First release after the v2.0.4 pre-release. Bumped by
+`scripts/v2_0_5_bump.py` across every lockstep surface
+(`engine/tests/test_version_lockstep.py`). The v2.0.4 tag and its
+pre-release binaries stay untouched; the fixes below ship under this fresh
+number so installed copies get a real update prompt.
 
 ### Fixed
 - **HTTP 500 while adding files / changing the tagging set.** Field report:
@@ -36,6 +42,25 @@ once 1.0 ships. Until then, expect breaking changes between 0.x releases.
   the engine's parseable formats (.txt .md .csv .docx .pdf .rtf .html .xml),
   skips hidden and junk directories, and caps depth (12) and file count
   (10,000) so picking a huge tree cannot freeze the app.
+
+### Docs
+- **A-to-Z documentation consistency pass** (full audit against code, 2026-12-07).
+  Corrected stale or wrong claims across README, ARCHITECTURE, BUILD_GUIDE,
+  BUILD_COMMANDS, CONTRIBUTING, METHODOLOGY, ZENODO_DOI_GUIDE,
+  SYSTEM_FRAMEWORK_FOR_NAPKIN, RELEASE_1.2.10_STATUS (historical banner),
+  both user guides, both reference-data READMEs, System Figures README, and
+  the About view: AI tools 25/27 → **28** (AST count of `TOOL_SCHEMAS`),
+  routes "85 across 11 routers" → **227 across 26**, database tables 15 →
+  **18**, test counts (97 / 23 / 202) → **985 passed / 21 skipped**,
+  collocation formulas 7 → **8** (Fisher added to the README table),
+  Arabic pack size 168 MB → **~254 MB** (five pinned packages), tagset list
+  now includes **USAS**, ingest formats now include **RTF**, Persuasion
+  dimensions "five each" → **Logos 5 / Ethos 4 / Pathos 6**, AWL "starter
+  subset" → **all 570 families**, removed the never-implemented claims
+  (Burrows's Zeta, NER, bundled Ollama binary), fixed the broken
+  `releases/latestv…` download links and the log-path table, and dropped
+  two false "no em dashes" claims. Both bundled user-guide PDFs
+  regenerated (they still branded v2.0.3 inside the v2.0.4 package).
 
 ## [2.0.4] — 2026-12-06 (pre-release, tagged v2.0.4)
 
