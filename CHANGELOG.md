@@ -6,6 +6,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
+## [Unreleased]
+
+### Fixed
+- **HTTP 500 while adding files / changing the tagging set.** Field report:
+  adding more files and then changing the corpus tagging set surfaced
+  "HTTP 500: Internal Server Error". Root cause: `ingest_document()` flushed
+  the Document INSERT *before* the (potentially minutes-long) spaCy parse,
+  holding SQLite's writer lock across the whole parse — a 1.5 MB text held
+  it for ~44 s in the repro, and any concurrent write (PATCH
+  `/corpora/{cid}/tagset`, document delete) blocked on the lock, exhausted
+  the 30 s busy timeout, and died with `OperationalError("database is
+  locked")`. Ingestion now parses before the first DB statement, so the
+  write transaction spans only bounded INSERTs. Regression tests pin that
+  no write lock is held during parsing and that a tagset change issued
+  mid-ingest returns 200.
+- **Selecting the USAS tagset always failed.** The tagset selector offers
+  USAS for en/ar corpora, but `PATCH /corpora/{cid}/tagset` validated every
+  choice with the grammatical tagset list, so choosing USAS returned 422
+  and the choice could never be persisted. USAS is now validated against
+  the semantic list (en + ar lexicons).
+
+### Added
+- **Folder upload (desktop).** "Upload all files from folders and
+  subfolders at once": a new native folder picker ("Browse folder...
+  subfolders included"), recursive folder drag-drop, and directory
+  expansion inside the upload path all feed the same per-file upload loop
+  (progress events, 50 MB per-file cap, per-file errors). The walk mirrors
+  the engine's parseable formats (.txt .md .csv .docx .pdf .rtf .html .xml),
+  skips hidden and junk directories, and caps depth (12) and file count
+  (10,000) so picking a huge tree cannot freeze the app.
+
 ## [2.0.4] — 2026-12-06 (pre-release, tagged v2.0.4)
 
 Version bump only — carries the post-2.0.3-tag hardening documented under
