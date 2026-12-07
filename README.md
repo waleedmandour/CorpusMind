@@ -486,7 +486,7 @@ DOI for citation and archival. Both are kept in sync.
 ## Acknowledgements
 
 CorpusMind stands on the shoulders of a substantial open-source ecosystem,
-including (but not limited to) spaCy, Stanza, Trankit, CAMeL Tools, SinaTools,
+including (but not limited to) spaCy, Stanza, CAMeL Tools, SinaTools,
 Farasa, Camelira, CamelParser2.0, FastAPI, Tauri, React, Ollama, and LM Studio.
 The methodology draws on the corpus-linguistics and multimodal-discourse
 literature cited inline throughout the spec — Kress & van Leeuwen, Halliday,
