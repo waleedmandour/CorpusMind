@@ -538,6 +538,28 @@ export async function nativePickCorpusFiles(): Promise<{
 }
 
 /**
+ * Open a native FOLDER picker and expand it into every supported corpus
+ * file it contains, recursively (subfolders included). Returns the FILE
+ * paths so the caller can show a true count, or ok:false with an
+ * explanatory message when the folder has nothing the engine can parse.
+ * post-2.0.4: the "upload all files from folders and subfolders at once"
+ * field request.
+ */
+export async function nativePickCorpusFolder(): Promise<{
+  ok: boolean;
+  paths: string[];
+  count: number;
+  message: string;
+}> {
+  if (!isTauriRuntime()) {
+    throw new Error("Folder picker is only available in the desktop app.");
+  }
+  const invoke = await getInvoke();
+  const raw = (await invoke("pick_corpus_folder")) as string;
+  return JSON.parse(raw);
+}
+
+/**
  * Read a local file (by path) into a File object. Used to convert
  * native-picked file paths into File objects for upload via FormData.
  * Inside Tauri, the file is read via the fs plugin; in browser mode,

@@ -36,6 +36,7 @@ import {
   downloadBlob,
   isTauriRuntime,
   nativePickCorpusFiles,
+  nativePickCorpusFolder,
   nativeUploadCorpusFilesDetailed,
   nativeConvertCorpusFiles,
   CORPUS_UPLOAD_PROGRESS_EVENT,
@@ -1269,6 +1270,27 @@ function DocumentUploader({ cid }: { cid: string }) {
     }
   };
 
+  // post-2.0.4: "upload all files from folders and subfolders at once" — the
+  // native folder picker walks the tree in Rust and returns every supported
+  // file (subfolders included), which then flows through the same per-file
+  // upload path (progress events, 50 MB cap, per-file errors).
+  const browseNativeFolder = async () => {
+    try {
+      const result = await nativePickCorpusFolder();
+      if (result.ok && result.paths.length > 0) {
+        setNativePaths(result.paths);
+        setSelectedFiles([]);
+        setUploadStatus(
+          `${result.count} file(s) found in folder (subfolders included). Click "Upload & Tag" to ingest.`,
+        );
+      } else if (result.message) {
+        setUploadStatus(result.message);
+      }
+    } catch (e: any) {
+      setUploadStatus(`Folder picker failed: ${e?.message || String(e)}`);
+    }
+  };
+
   const onInputChange = (files: FileList | null) => {
     const arr = Array.from(files ?? []);
     if (arr.length > 0) {
@@ -1370,6 +1392,18 @@ function DocumentUploader({ cid }: { cid: string }) {
         <div className="dropzone-label">Drop files here or click to upload</div>
         <div className="dropzone-formats">{FORMAT_LABELS}</div>
       </div>
+
+      {isTauri && (
+        <button
+          className="btn-secondary"
+          onClick={() => void browseNativeFolder()}
+          disabled={isUploading}
+          style={{ marginTop: "var(--space-2)" }}
+          title="Pick a folder — every supported file in it and its subfolders is uploaded"
+        >
+          {"\u25CF"} Browse folder... (subfolders included)
+        </button>
+      )}
 
       {isTauri && rtfPaths.length > 0 && (
         <div className="uploader-native-picker" style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
@@ -2000,6 +2034,25 @@ function ReferenceUpload() {
     }
   };
 
+  // post-2.0.4: folder picker — same recursive walk as the target-corpus
+  // uploader's; every supported file (subfolders included) joins the batch.
+  const browseNativeFolder = async () => {
+    try {
+      const result = await nativePickCorpusFolder();
+      if (result.ok && result.paths.length > 0) {
+        setNativePaths(result.paths);
+        setSelectedFiles([]);
+        setStatusMsg(
+          `${result.count} file(s) found in folder (subfolders included). Click "Upload & Tag" to ingest.`,
+        );
+      } else if (result.message) {
+        setStatusMsg(result.message);
+      }
+    } catch (e: any) {
+      setStatusMsg(`Folder picker failed: ${e?.message || String(e)}`);
+    }
+  };
+
   // v2.0.3: RTF → TXT conversion for reference corpora too (same rationale
   // as the target-corpus uploader: RTF bloat + the 50 MB per-file cap).
   const rtfPaths = nativePaths.filter((p) => p.toLowerCase().endsWith(".rtf"));
@@ -2093,6 +2146,16 @@ function ReferenceUpload() {
                     {"\u25CF"} Browse files... (native picker)
                   </button>
                 )}
+                {isTauri && (
+                  <button
+                    className="btn-secondary"
+                    onClick={browseNativeFolder}
+                    style={{ marginTop: "var(--space-2)" }}
+                    title="Pick a folder — every supported file in it and its subfolders is uploaded"
+                  >
+                    {"\u25CF"} Browse folder... (subfolders included)
+                  </button>
+                )}
                 {isTauri && rtfPaths.length > 0 && (
                   <button
                     className="btn-secondary"
@@ -2136,6 +2199,17 @@ function ReferenceUpload() {
             {isTauri && (
               <button className="btn-secondary" onClick={browseNative} disabled={!newCorpusName.trim()} style={{ marginTop: "var(--space-2)" }}>
                 {"\u25CF"} Browse files... (native picker)
+              </button>
+            )}
+            {isTauri && (
+              <button
+                className="btn-secondary"
+                onClick={browseNativeFolder}
+                disabled={!newCorpusName.trim()}
+                style={{ marginTop: "var(--space-2)" }}
+                title="Pick a folder — every supported file in it and its subfolders is uploaded"
+              >
+                {"\u25CF"} Browse folder... (subfolders included)
               </button>
             )}
             {isTauri && rtfPaths.length > 0 && (
