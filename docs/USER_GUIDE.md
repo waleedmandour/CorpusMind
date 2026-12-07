@@ -1,6 +1,6 @@
 # CorpusMind User Guide
 
-> Version 2.0.4 | AGPL-3.0-only
+> Version 2.0.5 | AGPL-3.0-only
 >
 > Authors: Dr. Waleed Mandour (Sultan Qaboos University, ORCID: 0000-0002-9262-5993)
 > and Prof. Wesam Ibrahim (Princess Nourah Bint Abdulrahman University, ORCID: 0000-0003-0710-6038)
@@ -13,7 +13,7 @@ If you use CorpusMind in your research, please cite it as:
 
 > Mandour, W., & Ibrahim, W. (2026). *CorpusMind: A local-first, AI-native
 > research environment for corpus linguistics and multimodal discourse
-> analysis* (Version 2.0.4) [Computer software]. Zenodo.
+> analysis* (Version 2.0.5) [Computer software]. Zenodo.
 > https://doi.org/10.5281/zenodo.23216073
 
 ---
@@ -105,7 +105,9 @@ Open http://localhost:5173. The engine listens on `127.0.0.1:8765`
 ### Optional: Arabic Support
 
 Arabic morphology analysis (roots, patterns, dialect identification) needs
-the CAMeL Tools data pack, about 168 MB. There are three ways to get it:
+the CAMeL Tools data pack, about 254 MB across five pinned packages
+(msa + egy + glf + lev morphology DBs and the dialect-ID model). There are
+three ways to get it:
 
 1. **From inside the app (recommended)**: Settings has an **Arabic data
    pack** card; the Arabic Tools error card offers the same Install
@@ -117,6 +119,9 @@ the CAMeL Tools data pack, about 168 MB. There are three ways to get it:
    ```
    pip install camel-tools pyrsistent muddler cachetools emoji future regex
    camel_data -i morphology-db-msa-r13
+   camel_data -i morphology-db-egy-r13
+   camel_data -i morphology-db-glf-01
+   camel_data -i morphology-db-lev-01
    camel_data -i dialectid-model6
    ```
 
@@ -143,7 +148,7 @@ redistributed.
 4. Click your corpus to select it.
 5. Click the upload area (or drag and drop) to add text files.
 
-Supported formats: TXT, DOCX, PDF, HTML, XML, CSV, Markdown. The engine
+Supported formats: TXT, DOCX, PDF, HTML, XML, CSV, Markdown, RTF. The engine
 detects encoding, cleans the text, tokenizes, tags POS, lemmatizes, and
 parses dependencies. For Arabic corpora it uses CAMeL Tools (if installed)
 for morphology, root extraction, and dialect identification. The pipeline
@@ -151,10 +156,13 @@ recipe (model names and versions) is visible and exportable.
 
 ### Corpus Cleaning
 
-Each corpus has a **Clean** button with 16 options: collapse whitespace,
-remove URLs/emails, lowercase, remove punctuation/numbers/emoji, remove
-stopwords, minimum token length, and Arabic-specific normalization (alef
-variants, diacritics, tatweel). Cleaning is destructive — it re-processes
+Each corpus has a **Clean** button whose dialog offers 11 options: collapse
+whitespace, strip leading/trailing whitespace, remove empty lines, remove
+URLs and email addresses, lowercase, remove punctuation, remove numbers,
+remove emoji/symbols, remove stopwords, and a minimum token length.
+Additional options (three Arabic-normalization toggles for alef variants,
+diacritics, and tatweel, plus `remove_html_entities`) are available through
+the cleaning API for scripted use. Cleaning is destructive — it re-processes
 every document.
 
 ### Reference Corpus
@@ -274,7 +282,8 @@ manuscript.
 for lexical bundles.
 
 **POS Analysis**: distributions and POS n-grams; switch tagsets (UPOS,
-Penn Treebank, CLAWS7, CAMeL for Arabic) from Settings.
+Penn Treebank, CLAWS7, USAS semantic tags, CAMeL/Calima for Arabic) from
+Settings.
 
 **Grammar**: passive voice, modals, negation, relative clauses, complex
 NPs, and tense from the dependency parse.
@@ -466,8 +475,9 @@ start answers "busy"), and dialect/register identification remain
 paste-text tools — they are calibrated for short excerpts, not
 corpus-sized input.
 
-Arabic normalization is also available inside corpus cleaning, and Arabic
-is supported end-to-end in Vector KWIC via the multilingual bge-m3 model.
+Arabic normalization is also available through the corpus-cleaning API
+(scripted use), and Arabic is supported end-to-end in Vector KWIC via the
+multilingual bge-m3 model.
 
 ---
 
@@ -740,17 +750,21 @@ instead.
 
 ### 13.7 Arabic tools are missing or fail
 
-CAMeL Tools is optional. Install it (see §2) and download the two data
-files. If only some tools fail, check the engine log for the specific
-model (e.g. the dialect-ID model) and run the matching `camel_data -i`
-command.
+CAMeL Tools is optional. Install it (see §2) — the in-app installer
+downloads all five pinned packages (msa, egy, glf, lev morphology DBs and
+the dialect-ID model) and verifies each one. If only some tools fail, check
+the engine log for the specific model (e.g. the dialect-ID model) and run
+the matching `camel_data -i` command.
 
 ### 13.8 Where are the logs? How do I report a problem?
 
-Desktop logs live in the OS log directory as `engine.stdout.log` and
-`engine.stderr.log` (macOS: `~/Library/Logs/CorpusMind`; Windows:
-`%APPDATA%\CorpusMind\logs`; Linux: `~/.local/share/CorpusMind/logs` —
-names per platform convention). The taskbar error panel and **Settings →
+Desktop logs live in the OS log directory, keyed on the bundle identifier
+`org.corpusmind.desktop`, as `engine.stdout.log` and `engine.stderr.log`
+(macOS: `~/Library/Logs/org.corpusmind.desktop`; Windows:
+`%LOCALAPPDATA%\org.corpusmind.desktop\logs`; Linux:
+`~/.local/share/org.corpusmind.desktop/logs`). When the engine runs
+standalone in server mode it writes a rotating `engine.log` under
+`~/.corpusmind/logs/` instead. The taskbar error panel and **Settings →
 Diagnostics** (Run Diagnostics) summarise backend health. Use **Report to
 developer** in the error panel to open a pre-filled email to
 `w.abumandour@squ.edu.om`, or file an issue at

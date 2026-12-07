@@ -81,7 +81,7 @@ export function AboutView() {
           </div>
           <div className="about-tech-card">
             <h3>{t(lang, "about_ai")}</h3>
-            <p>ModelProvider abstraction: Ollama, LM Studio, Cloud (opt-in). Tool-calling agent with citation-enforced output. 25 registered tools.</p>
+            <p>ModelProvider abstraction: Ollama, LM Studio, Cloud (opt-in). Tool-calling agent with citation-enforced output. 28 registered tools.</p>
           </div>
         </div>
       </section>
@@ -89,12 +89,12 @@ export function AboutView() {
       <section className="about-section">
         <h2>{t(lang, "about_key_numbers")}</h2>
         <div className="about-stats">
-          <div className="about-stat"><span className="num">202</span><span className="label">{t(lang, "about_stat_tests")}</span></div>
-          <div className="about-stat"><span className="num">25</span><span className="label">{t(lang, "about_stat_tools")}</span></div>
-          <div className="about-stat"><span className="num">90+</span><span className="label">{t(lang, "about_stat_routes")}</span></div>
+          <div className="about-stat"><span className="num">985</span><span className="label">{t(lang, "about_stat_tests")}</span></div>
+          <div className="about-stat"><span className="num">28</span><span className="label">{t(lang, "about_stat_tools")}</span></div>
+          <div className="about-stat"><span className="num">227</span><span className="label">{t(lang, "about_stat_routes")}</span></div>
           <div className="about-stat"><span className="num">12</span><span className="label">{t(lang, "about_stat_frameworks")}</span></div>
-          <div className="about-stat"><span className="num">20</span><span className="label">{t(lang, "about_stat_formulas")}</span></div>
-          <div className="about-stat"><span className="num">8</span><span className="label">{t(lang, "about_stat_lenses")}</span></div>
+          <div className="about-stat"><span className="num">21</span><span className="label">{t(lang, "about_stat_formulas")}</span></div>
+          <div className="about-stat"><span className="num">12</span><span className="label">{t(lang, "about_stat_lenses")}</span></div>
         </div>
       </section>
 

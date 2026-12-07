@@ -27,22 +27,22 @@ example_output:        # one worked example, for in-prompt demonstration
   ...
 ```
 
-## Status (Phase 0)
+## Status (all twelve shipped)
 
-Phase 0 ships one template — `kress-van-leeuwen.yaml` — to prove the format.
-The remaining eleven land in Phase 4 (Suite B MVP), per the roadmap (§16).
+All twelve templates ship: `kress-van-leeuwen.yaml` from Phase 0, the
+remaining eleven from Phase 4 (Suite B MVP), per the roadmap (§16).
 
-| Template | Phase |
+| Template | Landed in |
 | --- | --- |
-| `kress-van-leeuwen.yaml` | 0 (scaffold) |
-| `halliday-sfl.yaml` | 4 |
-| `fairclough-cda.yaml` | 4 |
-| `van-dijk-sca.yaml` | 4 |
-| `wodak-dha.yaml` | 4 |
-| `machin-mayr-mcda.yaml` | 4 |
-| `barthes-semiotics.yaml` | 4 |
-| `peirce-semiotics.yaml` | 4 |
-| `lakoff-johnson-cmt.yaml` | 4 |
-| `martin-white-appraisal.yaml` | 4 |
-| `toulmin-argumentation.yaml` | 4 |
-| `aristotle-rhetoric.yaml` | 4 |
+| `kress-van-leeuwen.yaml` | Phase 0 (scaffold) |
+| `halliday-sfl.yaml` | Phase 4 |
+| `fairclough-cda.yaml` | Phase 4 |
+| `van-dijk-sca.yaml` | Phase 4 |
+| `wodak-dha.yaml` | Phase 4 |
+| `machin-mayr-mcda.yaml` | Phase 4 |
+| `barthes-semiotics.yaml` | Phase 4 |
+| `peirce-semiotics.yaml` | Phase 4 |
+| `lakoff-johnson-cmt.yaml` | Phase 4 |
+| `martin-white-appraisal.yaml` | Phase 4 |
+| `toulmin-argumentation.yaml` | Phase 4 |
+| `aristotle-rhetoric.yaml` | Phase 4 |

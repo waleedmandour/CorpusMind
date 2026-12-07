@@ -146,4 +146,4 @@ No framework replaces `persuasion-index` on the constraint set. The closest quan
 - Dimitrov, D., et al. (2021). *SemEval-2021 Task 6: Detection of Persuasion Techniques in Texts and Images.* (propaganda.math.unipd.it/semeval2021task6); Da San Martino, Y., et al. (2020). *SemEval-2020 Task 11.* Both research-licensed, transformer-based.
 - Anthropic (2025). *Persuasion dataset*, huggingface.co/datasets/Anthropic/persuasion (CC-BY-NC-SA-4.0).
 - Salvi, F., Ribeiro, M. H., Gallotti, R., & West, R. (2025). *On the conversational persuasiveness of GPT-4.* Nature Human Behaviour (background for the Anthropic dataset).
-- CorpusMind internal: `docs/USER_GUIDE.md` §8 (lens descriptions, v1.2.9 resource guide), `CHANGELOG.md` v1.2.7–v1.2.9 (lens integration and hardening history), `engine/corpusmind-engine.spec` (bundling), `scripts/install_pi_resources.py` (resource acquisition).
+- CorpusMind internal: `docs/USER_GUIDE.md` §6 (lens descriptions, resource guide), `CHANGELOG.md` v1.2.7–v1.2.9 (lens integration and hardening history), `engine/corpusmind-engine.spec` (bundling), `scripts/install_pi_resources.py` (resource acquisition).

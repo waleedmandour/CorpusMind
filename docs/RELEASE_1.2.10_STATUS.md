@@ -1,5 +1,15 @@
 # Release 1.2.11 Status (Phase 0 audit + final report)
 
+> **HISTORICAL DOCUMENT (added 2026-12-07).** This is an October-2026
+> snapshot of the 1.2.10/1.2.11 cycles, kept for the audit trail. Its
+> figures are era-correct, not current: test counts (587–699) are Oct-2026
+> values (985 passed / 21 skipped as of 2.0.5), the Arabic deadline default
+> was 30 s (120 s since v1.2.12, `engine/api/arabic.py`), the Arabic pack
+> size says 161 MB (~254 MB across five pinned packages today), and
+> `scripts/toggle_smoke_test.py` cited below no longer exists in the
+> repository. Do not cite this file for current capabilities — see
+> `README.md`, `docs/ARCHITECTURE.md`, and `CHANGELOG.md`.
+
 > Audit date: 2026-10-07. Branch: `release/1.2.11-prep` (from main @ `6471317`).
 > **Final state: requirements below were then implemented and verified in
 > this cycle; the table reflects the END state. Verification commands are

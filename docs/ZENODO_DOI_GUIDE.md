@@ -1,8 +1,7 @@
 # Registering CorpusMind on Zenodo and Getting a DOI
 
 > This guide walks you through archiving CorpusMind releases on Zenodo and
-> minting a permanent, citable DOI for each version. No em dashes are used
-> in this document.
+> minting a permanent, citable DOI for each version.
 
 ---
 
@@ -274,18 +273,18 @@ general references.
 
 ### 8.1 APA Style
 
-> Mandour, W., & Ibrahim, W. (2026). CorpusMind (Version 0.1.0)
-> [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.YYYYYYY
+> Mandour, W., & Ibrahim, W. (2026). CorpusMind (Version 2.0.5)
+> [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.23216073
 
 ### 8.2 Chicago Style
 
-> Mandour, Waleed, and Wesam Ibrahim. 2026. "CorpusMind." Version 0.1.0.
-> Zenodo. https://doi.org/10.5281/zenodo.YYYYYYY.
+> Mandour, Waleed, and Wesam Ibrahim. 2026. "CorpusMind." Version 2.0.5.
+> Zenodo. https://doi.org/10.5281/zenodo.23216073.
 
 ### 8.3 IEEE Style
 
-> W. Mandour and W. Ibrahim, "CorpusMind, version 0.1.0," Jan. 2026.
-> doi: 10.5281/zenodo.YYYYYYY.
+> W. Mandour and W. Ibrahim, "CorpusMind, version 2.0.5," Dec. 2026.
+> doi: 10.5281/zenodo.23216073.
 
 ### 8.4 BibTeX
 
@@ -294,12 +293,12 @@ general references.
   author       = {Mandour, Waleed and Ibrahim, Wesam},
   title        = {{CorpusMind: Local-first, AI-native research environment
                    for corpus linguistics and multimodal discourse analysis}},
-  month        = jan,
+  month        = dec,
   year         = 2026,
-  version      = {0.1.0},
+  version      = {2.0.5},
   publisher    = {Zenodo},
-  doi          = {10.5281/zenodo.YYYYYYY},
-  url          = {https://doi.org/10.5281/zenodo.YYYYYYY}
+  doi          = {10.5281/zenodo.23216073},
+  url          = {https://doi.org/10.5281/zenodo.23216073}
 }
 ```
 
@@ -313,24 +312,39 @@ to auto-generate the citation metadata. Create one:
 cff-version: 1.2.0
 message: "If you use CorpusMind in your research, please cite it as below."
 title: "CorpusMind: Local-first, AI-native research environment for corpus linguistics and multimodal discourse analysis"
-abstract: "CorpusMind lets a linguist go from raw texts and images to publication-ready quantitative and qualitative analysis without writing code, without sending unpublished data to a third-party server unless they explicitly choose to, and without losing the methodological transparency that peer review demands."
+abstract: "CorpusMind is a local-first, AI-native research environment for corpus linguistics and multimodal discourse analysis."
 authors:
   - family-names: Mandour
     given-names: Waleed
-    affiliation: "Sultan Qaboos University"
-    orcid: "https://orcid.org/0000-0000-0000-0000"
+    affiliation: "Sultan Qaboos University, Center for Preparatory Studies"
+    orcid: "https://orcid.org/0000-0002-9262-5993"
+    email: "w.abumandour@squ.edu.om"
   - family-names: Ibrahim
     given-names: Wesam
+    affiliation: "Princess Nourah Bint Abdulrahman University"
+    orcid: "https://orcid.org/0000-0003-0710-6038"
 keywords:
   - corpus linguistics
   - discourse analysis
   - multimodal analysis
   - Arabic NLP
   - visual grammar
+  - critical discourse analysis
+  - multimodal discourse analysis
+  - local-first software
+  - research software
+  - Tauri
+  - FastAPI
+  - spaCy
+  - CAMeL Tools
+type: software
 license: AGPL-3.0-only
 repository-code: "https://github.com/waleedmandour/CorpusMind"
-version: 0.1.0
-date-released: 2026-01-07
+version: 2.0.5
+date-released: "2026-12-07"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.23216073"
 preferred-citation:
   type: software
   authors:
@@ -342,8 +356,10 @@ preferred-citation:
   year: 2026
 ```
 
-Replace the ORCID with your actual ORCID iD. When you create the next
-GitHub release, Zenodo will read this file and pre-fill the metadata.
+This mirrors the repository's actual `CITATION.cff` (kept in lockstep with
+the engine version by `engine/tests/test_version_lockstep.py`). When you
+create the next GitHub release, Zenodo will read this file and pre-fill
+the metadata.
 
 ---
 
@@ -351,11 +367,18 @@ GitHub release, Zenodo will read this file and pre-fill the metadata.
 
 When you release v0.2.0, v1.0.0, etc.:
 
-1. Update the version in:
+1. Update the version in (all surfaces enforced by
+   `engine/tests/test_version_lockstep.py`; easiest via
+   `scripts/v2_0_5_bump.py`):
+   - `engine/pyproject.toml` (`version = "..."`) and `engine/app/__init__.py` (`__version__`)
+   - root `package.json`, `web/package.json`, `shared/package.json`, and both `package-lock.json` files (project-own pins)
    - `desktop/src-tauri/tauri.conf.json` (the `"version"` field)
-   - `engine/pyproject.toml` (`version = "..."`)
-   - `web/package.json` (`"version"`)
+   - `desktop/src-tauri/Cargo.toml` (`version = "..."`) and the `corpusmind-desktop` pin in `desktop/src-tauri/Cargo.lock`
+   - `web/src/hooks/useEngineVersion.ts` (`FALLBACK_VERSION`)
+   - `infra/docker-compose.yml` (image tag)
+   - `scripts/generate_user_guide_pdf.py` and `scripts/generate_arabic_guide_pdf.py`
    - `CITATION.cff` (`version` and `date-released`)
+   - `README.md` (release badge, "Current release" line, BibTeX)
 
 2. Commit and push to main:
    ```bash
@@ -430,9 +453,10 @@ Common failures:
   just unsigned. Users get the "unidentified developer" warning.
 - PyInstaller missing a hidden import → add it to `_hidden_imports` in
   `engine/corpusmind-engine.spec` and rebuild.
-- Tauri sidecar not found → make sure the build script copied the binary
-  to `desktop/src-tauri/binaries/corpusmind-engine-<triple>` before
-  running `cargo tauri build`.
+- Tauri sidecar not found → make sure the build script copied the engine
+  one-dir bundle to the `desktop/src-tauri/binaries/corpusmind-engine/`
+  directory (mapped as a Tauri resource, not a `binaries/<triple>` file)
+  before running `cargo tauri build`.
 
 ### I want a DOI before the first release (preprint)
 

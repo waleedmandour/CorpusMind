@@ -68,9 +68,11 @@ The AI Assistant never assumes where the model lives — it calls a
 ### Consequence for the desktop app
 
 On first launch, `corpusmind-desktop` detects whether Ollama/LM Studio is
-already installed and running; if not, it offers to launch a bundled sidecar
-Ollama and lets the user pick/pull a model sized to their detected hardware
-(RAM/VRAM). The Rust supervisor in `desktop/src-tauri/src/lib.rs` handles
+already installed and running; if Ollama is installed but not running, it
+offers to start it, and lets the user pick/pull a model sized to their
+detected hardware (RAM/VRAM) — Ollama itself is not bundled, and if it is
+missing the app points the user to https://ollama.com. The Rust supervisor
+in `desktop/src-tauri/src/lib.rs` handles
 the sidecar lifecycle per the known pitfalls (§3.4 of the build prompt):
 target-triple binary naming, macOS quarantine stripping, log-to-file (not
 piped — piped stdout hangs on buffer-size limits), and full child-process
@@ -86,7 +88,7 @@ detachment on app exit to avoid orphaned "zombie" Ollama processes.
 | `engine/api/` | REST routes (health, system, AI chat) | 0 ✅ |
 | `engine/stats/measures.py` | All §12 formulas — collocation, keyness, dispersion, STTR | 0 ✅ |
 | `engine/ingestion/` | Upload, cleaning, encoding/language detection | 1 |
-| `engine/nlp/general/` | spaCy / Stanza / Trankit pipelines | 1 |
+| `engine/nlp/general/` | spaCy / Stanza pipelines (Stanza optional for ur/hi/fa) | 1 |
 | `engine/nlp/arabic/` | CAMeL Tools, Farasa, SinaTools wrappers | 3 |
 | `engine/discourse/` | Metadiscourse, stance/appraisal, metaphor (MIP/MIPVU), sentiment | 2 |
 | `engine/vision/` | OCR, object/scene detection, composition/color | 4 |
@@ -95,7 +97,7 @@ detachment on app exit to avoid orphaned "zombie" Ollama processes.
 | `web/src/` | React + Vite + TS web app | 0 ✅ (shell) |
 | `desktop/src-tauri/` | Tauri 2 shell + Rust sidecar supervisor | 0 ✅ |
 | `shared/` | OpenAPI-generated TS client (scaffold) | 0 ✅ |
-| `reference-data/frameworks/` | Theoretical-lens prompt templates (§11.3) | 0 ✅ (one) |
+| `reference-data/frameworks/` | Theoretical-lens prompt templates (§11.3) | 12 ✅ (one per framework) |
 | `infra/` | Docker Compose for self-hosted engine | 0 ✅ |
 
 ## Cross-cutting concerns
@@ -123,11 +125,11 @@ The Assistant is a tool-using agent, not a chatbot. On every user question:
    flags it as **UNGROUND** rather than silently presenting it as equal-weight
    fact — this is the load-bearing implementation of Principle 2.
 
-The Phase 0 scaffold implements all four steps for the trivial `ping` tool;
-Phase 1 expands the tool surface to `search_concordance`, `get_frequency`,
-`compute_collocations`, `compute_keyness`, `get_dispersion`, `run_pos_query`,
-`get_dependency_matches`, `describe_image_region`, `get_alignment`, and
-`get_framework_template` (§11.2).
+The Phase 0 scaffold implemented all four steps for the trivial `ping` tool;
+Phase 1 expanded the tool surface to `search_concordance`, `get_frequency`,
+`compute_collocations`, `compute_keyness`, `get_dispersion`,
+`get_pos_analysis`, `dependency_query`, `visual_grammar`, `list_image_sets`,
+and `get_image_set_summary` (§11.2). The registry now exposes 28 tools.
 
 ### Privacy (§4 Principle 1, §13.2)
 

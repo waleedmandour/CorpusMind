@@ -20,9 +20,9 @@ the device unless the user explicitly configures a remote AI provider.
 
 ```
 TIER 1: USER INTERFACE (React 18 web app + Vite + TypeScript)
-├── Ribbon navigation (8 analytical suites)
+├── Ribbon navigation (7 sidebar groups, 11 views)
 ├── Command palette (Ctrl/Cmd+K)
-├── Views: Home, Concordancer, Analysis, Arabic, Vision, Assistant, Corpus Manager, Settings, About
+├── Views: Home, Corpus Selection, Concordancer, Analysis, Arabic, Learner Research, Student Connect, Assistant, User Guide, Settings, About
 ├── State: Zustand (app + UI stores)
 ├── Data fetching: native fetch to localhost:8765
 └── Web: RTL Arabic support (browser page, no install)
@@ -40,21 +40,21 @@ TIER 2: DESKTOP SHELL (Tauri 2 / Rust)
         │  Spawns child process + polls /api/v1/health
         ▼
 TIER 3: ANALYTICAL ENGINE (FastAPI / Python 3.12 / Uvicorn)
-├── 85 API routes across 11 routers
+├── 227 API routes across 26 routers
 ├── SQLAlchemy 2.0 async (SQLite + optional AES-256-GCM encryption)
 ├── spaCy NLP pipeline (en_core_web_sm)
-├── CAMeL Tools Arabic pipeline (morphology, dialect ID, NER)
+├── CAMeL Tools Arabic pipeline (morphology, dialect ID)
 ├── OpenCV + Pillow vision pipeline
-├── 20 statistical formulas (7 collocation + 6 keyness + 4 dispersion + 3 more)
+├── 21 statistical formulas (collocation, keyness, dispersion, lexical diversity, readability)
 ├── 12 discourse-analysis frameworks (YAML schemas)
-├── AI Assistant: 25 tool-calling agent, citation-enforced
+├── AI Assistant: 28 tool-calling agent, citation-enforced
 └── Provenance: YAML record for every operation
         │
         │  Optional (user-elected)
         ▼
 EXTERNAL (OPTIONAL): AI MODEL PROVIDERS
 ├── Local: Ollama (127.0.0.1:11434), LM Studio (127.0.0.1:1234)
-└── Remote (opt-in): OpenAI, Anthropic, Google
+└── Remote (opt-in): cloud provider (Anthropic, OpenAI, Gemini, any OpenAI-compatible API)
 ```
 
 ---
@@ -67,7 +67,7 @@ EXTERNAL (OPTIONAL): AI MODEL PROVIDERS
                     ┌─────────────────┐
                     │  FastAPI App    │
                     │  (app/main.py)  │
-                    │  85 routes      │
+                    │  227 routes     │
                     └────────┬────────┘
                              │
         ┌────────────────────┼────────────────────┐
@@ -78,14 +78,14 @@ EXTERNAL (OPTIONAL): AI MODEL PROVIDERS
 │  ingestion/   │  │     nlp/         │  │   storage/    │
 │               │  │                  │  │               │
 │ • parsing.py  │  │ • general/       │  │ • models.py   │
-│   (TXT,DOCX,  │  │   (spaCy:        │  │   (15 tables) │
+│   (TXT,DOCX,  │  │   (spaCy:        │  │   (18 tables) │
 │   PDF,HTML,   │  │   tokenize,      │  │ • session.py  │
 │   XML,CSV,MD) │  │   lemma,POS,     │  │   (async DB)  │
-│ • service.py  │  │   dep,NER)       │  │ • encryption  │
+│ • service.py  │  │   dep)           │  │ • encryption  │
 │   (charset,   │  │ • arabic/        │  │   (AES-256)   │
 │   language ID)│  │   (CAMeL Tools:  │  │ • research.py │
 │               │  │   morphology,    │  │   (saved      │
-│               │  │   dialect,NER)   │  │   searches,   │
+│               │  │   dialect)       │  │   searches,   │
 │               │  │ • bilingual.py   │  │   bookmarks)  │
 └───────────────┘  │   (alignment)    │  └───────────────┘
                    └──────────────────┘
@@ -100,16 +100,16 @@ EXTERNAL (OPTIONAL): AI MODEL PROVIDERS
 │   (MI, T-score│  │   (OpenCV:       │  │   grammar.py  │
 │   LL, Dice,   │  │   objects, faces,│  │   (Kress &    │
 │   LogDice,    │  │   OCR, colour,   │  │   van Leeuwen)│
-│   chi-sq,DP)  │  │   composition)   │  │ • alignment.py│
+│   chisq,F,DP) │  │   composition)   │  │ • alignment.py│
 │ • keyness     │  │ • facial.py      │  │   (image-text)│
 │   (LL, chi-sq,│  │   (age,gender,   │  │ • discourse.py│
-│   LogRatio,   │  │   emotion)       │  │   (8 frameworks│
-│   %DIFF,      │  │                  │  │   on images)  │
+│   LogRatio,   │  │   emotion)       │  │   (frameworks │
+│   %DIFF, SMath│  │                  │  │   for images) │
 │   OddsRatio)  │  │                  │  │               │
 │ • dispersion  │  │                  │  │               │
 │   (Juilland D,│  │                  │  │               │
 │   Gries DP,   │  │                  │  │               │
-│   ARF, AWT)   │  │                  │  │               │
+│   DP-norm)    │  │                  │  │               │
 └───────────────┘  └──────────────────┘  └───────────────┘
         ┌────────────────────┼────────────────────┐
         │                    │                    │
@@ -121,14 +121,14 @@ EXTERNAL (OPTIONAL): AI MODEL PROVIDERS
 │ • service.py  │  │ • providers.py   │  │ • Excel (.xlsx│
 │   (12         │  │   (Ollama,       │  │   concordance,│
 │   frameworks: │  │   LM Studio,     │  │   frequency,  │
-│   SFL, Visual │  │   OpenAI,        │  │   collocations│
-│   Grammar,    │  │   Anthropic)     │  │   keyness)    │
-│   CDA, DHA,   │  │ • tools.py       │  │ • Word (.docx)│
-│   SCA, MCDA,  │  │   (25 tools:     │  │ • PDF         │
+│   SFL, Visual │  │   cloud: OpenAI- │  │   collocations│
+│   Grammar,    │  │   compatible)    │  │   keyness)    │
+│   CDA, DHA,   │  │ • tools.py       │  │ • CSV/TSV/TXT │
+│   SCA, MCDA,  │  │   (28 tools:     │  │ • PDF         │
 │   Appraisal,  │  │   concordance,   │  │   (methods.pdf│
 │   CMT,        │  │   collocation,   │  │    with       │
 │   Toulmin,    │  │   keyness,       │  │    citations) │
-│   Aristotle)  │  │   vision, etc.)  │  │ • LaTeX       │
+│   Aristotle)  │  │   vision, etc.)  │  │ • Charts(SVG) │
 │               │  │ • assistant.py   │  │ • YAML        │
 │               │  │   (citation-     │  │   (provenance)│
 │               │  │   enforced agent)│  │               │
@@ -156,9 +156,9 @@ CREATION         INGESTION        PROCESSING       TOOLS
 │         │     │ MD      │      │ POS tag │     │         │
 │         │     └─────────┘      │ Dep     │     │ Freq    │
 │         │                      │ parse   │     │ (STTR)  │
-│         │                      │ NER     │     │         │
+│         │                      │         │     │         │
 │         │                      │         │     │ Colloc  │
-│         │                      │ Arabic: │     │ (7      │
+│         │                      │ Arabic: │     │ (8      │
 │         │                      │ CAMeL   │     │ measures│
 │         │                      │ Tools   │     │         │
 │         │                      │ (root,  │     │ Keyness │
@@ -239,14 +239,14 @@ CREATION         INGESTION        PROCESSING       TOOLS
          │  AI ASSISTANT AGENT     │
          │  (ai/assistant.py)      │
          │                         │
-         │  Selects from 25 tools: │
+         │  Selects from 28 tools: │
          │  • search_concordance   │
          │  • compute_collocations │
          │  • get_frequency        │
          │  • compute_keyness      │
          │  • arabic_morphology    │
          │  • visual_grammar       │
-         │  • ... (19 more)        │
+         │  • ... (22 more)        │
          └────────────┬─────────────┘
                       │
                       ▼
@@ -363,49 +363,49 @@ CREATION         INGESTION        PROCESSING       TOOLS
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │  USER INTERFACE LAYER                                       │
-│  React 18 · Vite 5 · TypeScript 5.6 · Zustand             │
+│  React 18 · Vite 5 · TypeScript 5.6 · Zustand               │
 │  TanStack Query · full RTL Arabic support                   │
 ├─────────────────────────────────────────────────────────────┤
 │  DESKTOP SHELL LAYER                                        │
-│  Tauri 2 (Rust) · reqwest (blocking) · tokio               │
-│  tauri-plugin-shell · dialog · fs · http                   │
+│  Tauri 2 (Rust) · reqwest (blocking) · tokio                │
+│  tauri-plugin-shell · dialog · fs · http                    │
 │  EngineSidecar supervisor · CSP enforcement                 │
 ├─────────────────────────────────────────────────────────────┤
 │  API LAYER                                                  │
 │  FastAPI · Pydantic 2 · Uvicorn · OpenAPI auto-docs         │
-│  85 routes across 11 routers · CORS (localhost only)        │
+│  227 routes across 26 routers · CORS (localhost only)       │
 ├─────────────────────────────────────────────────────────────┤
 │  NLP LAYER                                                  │
-│  spaCy (en_core_web_sm) — tokenize, lemma, POS, dep, NER   │
-│  CAMeL Tools — Arabic morphology, dialect ID, NER          │
-│  SinaTools — Arabic tokenize/lemma                         │
-│  Farasa — Arabic segmentation                              │
+│  spaCy (en_core_web_sm) — tokenize, lemma, POS, dep         │
+│  CAMeL Tools — Arabic morphology, dialect ID                │
+│  SinaTools — Arabic tokenize/lemma                          │
+│  Farasa — Arabic segmentation                               │
 ├─────────────────────────────────────────────────────────────┤
 │  STATISTICS LAYER                                           │
-│  NumPy · SciPy · statsmodels · pingouin                    │
-│  7 collocation measures · 6 keyness measures               │
-│  4 dispersion measures · STTR · n-grams                    │
+│  NumPy · SciPy · statsmodels · pingouin                     │
+│  8 collocation measures · 6 keyness statistics              │
+│  3 dispersion measures · STTR · n-grams                     │
 ├─────────────────────────────────────────────────────────────┤
 │  VISION LAYER                                               │
-│  OpenCV · Pillow · Tesseract OCR (with Arabic pack)        │
-│  Object detection · facial analysis · colour · composition │
+│  OpenCV · Pillow · Tesseract OCR (with Arabic pack)         │
+│  Object detection · facial analysis · colour · composition  │
 ├─────────────────────────────────────────────────────────────┤
 │  DISCOURSE LAYER                                            │
 │  12 framework YAML schemas:                                 │
-│  Halliday SFL · Kress & van Leeuwen Visual Grammar         │
-│  Barthes · Peirce · Fairclough CDA · Wodak DHA             │
-│  van Dijk SCA · Machin & Mayr MCDA · Martin & White        │
-│  Lakoff & Johnson CMT · Toulmin · Aristotle                │
+│  Halliday SFL · Kress & van Leeuwen Visual Grammar          │
+│  Barthes · Peirce · Fairclough CDA · Wodak DHA              │
+│  van Dijk SCA · Machin & Mayr MCDA · Martin & White         │
+│  Lakoff & Johnson CMT · Toulmin · Aristotle                 │
 ├─────────────────────────────────────────────────────────────┤
 │  AI ASSISTANT LAYER                                         │
 │  25 tool-calling agent · citation-enforced contract         │
-│  Providers: Ollama · LM Studio · OpenAI · Anthropic        │
+│  Providers: Ollama · LM Studio · OpenAI · Anthropic         │
 │  Grounded (cited) or Unsupported (flagged)                  │
 ├─────────────────────────────────────────────────────────────┤
 │  STORAGE LAYER                                              │
-│  SQLAlchemy 2.0 async · SQLite · aiosqlite                 │
-│  15 tables (Project, Corpus, Document, Token, etc.)        │
-│  Optional AES-256-GCM at-rest encryption (PBKDF2, 600k)    │
+│  SQLAlchemy 2.0 async · SQLite · aiosqlite                  │
+│  18 tables (Project, Corpus, Document, Token, etc.)         │
+│  Optional AES-256-GCM at-rest encryption (PBKDF2, 600k)     │
 ├─────────────────────────────────────────────────────────────┤
 │  PROVENANCE LAYER                                           │
 │  YAML records for every operation                           │
@@ -413,8 +413,8 @@ CREATION         INGESTION        PROCESSING       TOOLS
 │  Reproducible by design — peer-review ready                 │
 ├─────────────────────────────────────────────────────────────┤
 │  FOUNDATION                                                 │
-│  Python 3.12 · Rust 1.77+ · Node 20 · AGPL-3.0-only        │
-│  Cross-platform: macOS (arm64 + x86_64) · Windows · Linux  │
+│  Python 3.12 · Rust 1.77+ · Node 20 · AGPL-3.0-only         │
+│  Cross-platform: macOS (arm64 + x86_64) · Windows · Linux   │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -422,14 +422,14 @@ CREATION         INGESTION        PROCESSING       TOOLS
 
 ## Key Numbers (for diagram annotations)
 
-- **85** API routes
-- **25** AI assistant tools
+- **227** API routes across **26** routers
+- **28** AI assistant tools
 - **12** discourse-analysis frameworks
-- **20** statistical formulas (7 collocation + 6 keyness + 4 dispersion + 3 more)
-- **15** database tables
-- **8** analytical suites in the UI
-- **6** export formats (Excel, Word, PDF, LaTeX, YAML, methods.pdf)
-- **4** AI model providers (Ollama, LM Studio, OpenAI, Anthropic)
+- **21** distinct statistical formulas (8 collocation association measures — log-likelihood and χ² shared with keyness — 6 keyness statistics incl. 4 effect sizes, 3 dispersion measures, 2 lexical-diversity measures, 4 readability formulas)
+- **18** database tables
+- **7** sidebar navigation groups and **11** views in the UI
+- **5** table export formats (xlsx, csv, tsv, txt, json) plus methods.pdf, YAML provenance records, and chart SVG/PNG
+- **3** AI providers in the registry (Ollama, LM Studio, cloud: Anthropic / OpenAI / Gemini / OpenAI-compatible)
 - **3** tiers (UI, desktop shell, engine)
 - **2** NLP pipelines (English via spaCy, Arabic via CAMeL Tools)
 - **1** citation-enforced contract (grounded or unsupported)
