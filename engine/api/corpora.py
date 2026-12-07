@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
@@ -486,11 +487,23 @@ async def set_corpus_tagset(
     from nlp.tagsets import is_valid_tagset, valid_tagsets_for_language
 
     language = corpus.language or "en"
-    if not is_valid_tagset(body.tagset, language):
+    # post-2.0.4: the UI's tagset selector (AnalysisView POSPanel, TagsetSelector)
+    # offers USAS alongside the grammatical tagsets, but every choice was
+    # validated with the default kind="grammatical" — so picking USAS in the
+    # UI always failed with 422 and the choice could never be persisted.
+    # USAS is a semantic tagset: validate it against the semantic list
+    # (en + ar lexicons) instead.
+    kind: Literal["grammatical", "semantic"] = (
+        "semantic" if body.tagset == "usas" else "grammatical"
+    )
+    if not is_valid_tagset(body.tagset, language, kind=kind):
+        valid = ", ".join(valid_tagsets_for_language(language))
+        if language in ("en", "ar"):
+            valid += ", usas"
         raise HTTPException(
             422,
             f"Tagset '{body.tagset}' is not valid for a '{language}' corpus. "
-            f"Valid tagsets: {', '.join(valid_tagsets_for_language(language))}.",
+            f"Valid tagsets: {valid}.",
         )
 
     new_recipe = dict(corpus.pipeline_recipe or {})
