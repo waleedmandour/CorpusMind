@@ -2020,6 +2020,23 @@ fn rtf_encoding_for_codepage(cp: u32) -> &'static encoding_rs::Encoding {
     }
 }
 
+/// v2.0.6 lockstep: the five undefined windows-1252 slots (0x81, 0x8D, 0x8F,
+/// 0x90, 0x9D). encoding_rs follows the WHATWG index, which maps them to the
+/// C1 controls U+0081/U+008D/U+008F/U+0090/U+009D; Python's cp1252 codec
+/// raises on those bytes, so the engine's `errors="replace"` flush yields
+/// U+FFFD for them instead. Remap on the windows-1252 path only — for every
+/// other legacy codepage the two implementations already agree (defined
+/// bytes decode identically, remaining holes error to U+FFFD in both).
+/// CI round 1 caught this via the `v206_replacement_chars_reported` fixture.
+fn remap_windows1252_holes(encoding: &encoding_rs::Encoding, mut s: String) -> String {
+    if encoding.name() == "windows-1252" {
+        for c in ["\u{0081}", "\u{008D}", "\u{008F}", "\u{0090}", "\u{009D}"] {
+            s = s.replace(c, "\u{FFFD}");
+        }
+    }
+    s
+}
+
 /// v2.0.6: \fcharsetN → code page, per the RTF spec. Word writes the byte
 /// encoding per FONT (\fcharset178 Arabic inside the font table), not only
 /// \ansicpg per document — an Arabic file with \fcharset178 but NO \ansicpg
@@ -2878,7 +2895,7 @@ fn rtf_to_text_with_diagnostics(raw: &[u8]) -> (String, Vec<String>) {
                         }
                         _ => {
                             let (decoded, _, _) = resolved.decode(&pending_bytes);
-                            decoded_str = decoded.into_owned();
+                            decoded_str = remap_windows1252_holes(resolved, decoded.into_owned());
                         }
                     }
                 } else {
@@ -4616,11 +4633,15 @@ mod rtf_tests {
 
     #[test]
     fn v206_raw_bytes_blend_with_hex_escapes_in_order() {
-        // mixing \'hh and raw bytes inside one run keeps document order
+        // mixing \'hh and raw bytes inside one run keeps document order.
+        // Literal care: br"\'d3" is the 4-byte escape sequence \ ' d 3 — a
+        // plain b"\'d3" would DROP the backslash (\' is just an escaped
+        // quote in a non-raw byte string) and the fixture would feed ASCII
+        // text instead of an RTF escape. (CI round 1 caught exactly that.)
         let mut rtf: Vec<u8> = br"{\rtf1\ansi\ansicpg1256 ".to_vec();
-        rtf.extend_from_slice(b"\'d3");
+        rtf.extend_from_slice(br"\'d3");
         rtf.extend_from_slice(b" \xe1 "); // raw cp1256 byte ل in the body
-        rtf.extend_from_slice(b"\'c7\'e3");
+        rtf.extend_from_slice(br"\'c7\'e3");
         rtf.push(b'}');
         assert_eq!(
             rtf_to_text(&rtf),

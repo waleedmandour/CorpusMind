@@ -76,6 +76,15 @@ fixtures in `engine/tests/test_rtf_parsing.py`,
   "Convert to TXT" result (`warnings` per file plus an aggregate list) and
   in the engine ingest log. "Converted" no longer silently means
   "deformed".
+- **Exact lockstep on the undefined windows-1252 slots** (found by CI's
+  first `cargo test` run of the mirrored fixtures). encoding_rs follows
+  the WHATWG index, which maps the five undefined cp1252 bytes (0x81, 0x8D,
+  0x8F, 0x90, 0x9D) to C1 control characters, while the engine's cp1252
+  codec rejects them and reports U+FFFD + a warning. The desktop converter
+  now remaps those five C1 controls to U+FFFD on the windows-1252 path, so
+  both parsers report the same text and the same diagnostics for the same
+  file. No effect on Arabic runs — cp1256 defines those bytes (پ, ZWNJ)
+  and both implementations agreed there already.
 
 ## [2.0.5] — 2026-12-07
 
