@@ -20,8 +20,9 @@ import csv
 import io
 import re
 import unicodedata
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from bs4 import BeautifulSoup
 from charset_normalizer import from_bytes
@@ -630,15 +631,17 @@ def parse_rtf_with_diagnostics(raw: bytes) -> tuple[str, dict[str, Any]]:
                 digits_start = i
                 while i < n and chr(raw[i]).isascii() and chr(raw[i]).isdigit():
                     i += 1
-                num = int(raw[digits_start:i]) if i > digits_start else None
+                # scan-local name: the main body loop below declares its own
+                # `num` — a shared name would rebind it (mypy no-redef).
+                scan_num = int(raw[digits_start:i]) if i > digits_start else None
                 if i < n and raw[i] == 0x20:
                     i += 1
                 if any(g[2] == "fonttbl" for g in group_stack):
-                    if word == "f" and num is not None and num >= 0:
-                        pending_fontentry = num
-                    elif (word == "fcharset" and num is not None
+                    if word == "f" and scan_num is not None and scan_num >= 0:
+                        pending_fontentry = scan_num
+                    elif (word == "fcharset" and scan_num is not None
                           and pending_fontentry is not None):
-                        font_charsets[pending_fontentry] = num
+                        font_charsets[pending_fontentry] = scan_num
             else:
                 i += 1
             continue
@@ -908,7 +911,11 @@ def parse_file(filename: str, raw: bytes, *, language: str | None = None) -> tup
             text = _clean_text(text)
         else:
             # md/html/xml/csv reuse the single decode instead of re-running
-            # charset_normalizer on the same bytes.
-            text = _PARSERS[fmt](raw, decoded=(text, encoding))
+            # charset_normalizer on the same bytes. cast: the joint _PARSERS
+            # view also includes parsers without a `decoded` kwarg (txt/
+            # docx/pdf/rtf) — unreachable here by the branches above, but
+            # mypy cannot narrow a dict lookup by membership in string sets.
+            parser = cast("Callable[..., str]", _PARSERS[fmt])
+            text = parser(raw, decoded=(text, encoding))
     log.info("ingest_parsed", filename=filename, format=fmt, encoding=encoding, chars=len(text))
     return text, fmt, encoding

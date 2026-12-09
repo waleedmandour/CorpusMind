@@ -18,6 +18,8 @@ layer:
 
 
 
+from charset_normalizer import from_bytes
+
 from ingestion.parsing import (
     _RTF_CHARSET_CODEPAGES,
     _clean_text,
@@ -266,9 +268,16 @@ class TestEngineDecodeLayer:
         assert e == "cp1251" and "Съдържание" in t
 
     def test_no_language_declaration_no_override(self) -> None:
+        # No declared language → no override, by construction: the returned
+        # pair must be exactly the charset_normalizer verdict. The
+        # statistical winner for these bytes is charset_normalizer-version-
+        # dependent (measured: cp932 on one 3.4.x build, cp1256 on another),
+        # so the assertion compares against charset_normalizer directly
+        # instead of hard-coding a single version's pick.
         raw = "الصحف القطرية".encode("cp1256")
-        t, _e = decode_bytes(raw)  # no declared language
-        assert "الصحف" not in t  # stays on statistical detection (status quo)
+        cn = from_bytes(raw).best()
+        assert cn is not None
+        assert decode_bytes(raw) == (str(cn), cn.encoding or "utf-8")
 
     def test_utf8_file_in_arabic_corpus_untouched(self) -> None:
         raw = b"The quick brown fox"
