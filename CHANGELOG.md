@@ -6,6 +6,86 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
+## [2.0.6] — 2026-12-09 (pre-release)
+
+Arabic encoding robustness release. Field report: converting an Arabic RTF
+corpus to TXT with v2.0.5 produced deformed Arabic. Root-caused against the
+reporter's real 41 MB newspaper RTF (v2.0.5 output: 639,883 Latin-1
+mojibake chars vs 3,486 Arabic letters) and fixed in BOTH parsers in
+lockstep — engine `parse_rtf` and desktop `rtf_to_text` — with the same
+fixtures in `engine/tests/test_rtf_parsing.py`,
+`engine/tests/test_v206_arabic_encoding.py` and the Rust `rtf_tests` module.
+
+### Fixed
+- **Arabic RTF deformed when the document declares its encoding per font.**
+  Word writes byte encodings per font (`\fcharset178` Arabic inside the
+  font table) and frequently omits `\ansicpg`; v2.0.5 fell back to cp1252
+  and shredded every letter into Latin-1 mojibake. Codepage resolution now
+  walks: byte run's font → `\fcharset` → document `\ansicpg` → spec default
+  cp1252, with `\ansicpg65001` (UTF-8) honored directly. Measured on the
+  field-report file: 639,883 mojibake chars → 904 (the remainder is
+  legitimate Latin accents in the text). `\f`/`\plain` flush buffered byte
+  runs so bytes never decode under the wrong font's charset.
+- **Raw codepage bytes in the RTF body were read as Latin-1.** The parsers
+  treated every literal byte ≥ 0x80 as a Unicode code point (`chr(b)` /
+  `b as char`), corrupting producers that emit bare cp1256/cp1252 bytes in
+  the body. High bytes now route through the codepage-decoded run; ASCII
+  stays on the fast path with ordering preserved.
+- **UTF-8 written into `\'hh` under a legacy codepage declaration.** Broken
+  converters declare cp1256/cp1252 but store UTF-8 bytes; byte runs now
+  decode as UTF-8 when they pass strict validation with ≥ 2 multi-byte
+  characters. The two-character threshold is evidence-based: a naive sniff
+  mis-decodes 60 accidental cp1256 "letter+punctuation" pairs (`\'c7\'a1`
+  = "ا،") in the field-report file — those are valid UTF-8 by coincidence.
+- **`\ansicpg` leaked across RTF groups.** A nested declaration no longer
+  changes the encoding of text after its closing brace (group-scoped).
+- **Malformed `\'hh` crashed the engine parser.** Two non-ASCII bytes after
+  `\'` raised an uncaught UnicodeDecodeError (the Rust side was already
+  safe); both now skip the bad escape and keep scanning.
+- **Arabic presentation forms split one word into several types.** Files
+  that store shaped glyphs/ligatures (U+FB50–FDFF, U+FE70–FEFF — some PDF
+  extractors, legacy Mac toolchains, some RTF producers) made the same word
+  count as two or more types, silently inflating type counts and corrupting
+  frequencies/collocations. Every ingest path now folds the two Arabic
+  presentation blocks to base letters (restricted NFKC — "ﬁ" and "①" are
+  deliberately NOT folded; blanket NFKC would be a linguistic change far
+  beyond Arabic script).
+- **Plain-text legacy encodings: the declared corpus language now anchors
+  detection.** Measured with charset_normalizer 3.4.x: short Arabic text
+  detects as cp932 (Japanese) and short Hebrew as cp1251 (Russian). When
+  the corpus language is declared, the bytes are also decoded under that
+  language's legacy codepage (cp1256/cp1255/cp1251/cp1253/cp874) and the
+  decode is kept only at near-certainty — ≥ 85 % of letters in the
+  declared script AND ≤ 10 % in the statistical pick. The measured
+  counter-case (a Russian file inside a declared-Arabic corpus decodes
+  under cp1256 to ~2/3 "Arabic" letters) stays untouched: when in doubt,
+  the statistical result is never worse than v2.0.5.
+- **The engine decoded every file twice.** `parse_file` ran
+  charset_normalizer over the raw bytes for all text formats — for .rtf
+  that was a full statistical pass over RTF markup (minutes on a 41 MB
+  file) whose result was thrown away before the real parser ran. Each
+  format now decodes exactly once, and exact encodings (BOM-marked
+  UTF-16/32/8, strict UTF-8) take an O(n) deterministic path instead of
+  the statistical detector.
+
+### Added
+- **Honest conversion diagnostics (desktop + engine).** The converter
+  reports per file: no codepage declared (spec cp1252 fallback), N byte
+  runs decoded as UTF-8 against the declared codepage, N undecodable bytes
+  (U+FFFD), N presentation-form glyphs folded. Surfaced in the desktop
+  "Convert to TXT" result (`warnings` per file plus an aggregate list) and
+  in the engine ingest log. "Converted" no longer silently means
+  "deformed".
+- **Exact lockstep on the undefined windows-1252 slots** (found by CI's
+  first `cargo test` run of the mirrored fixtures). encoding_rs follows
+  the WHATWG index, which maps the five undefined cp1252 bytes (0x81, 0x8D,
+  0x8F, 0x90, 0x9D) to C1 control characters, while the engine's cp1252
+  codec rejects them and reports U+FFFD + a warning. The desktop converter
+  now remaps those five C1 controls to U+FFFD on the windows-1252 path, so
+  both parsers report the same text and the same diagnostics for the same
+  file. No effect on Arabic runs — cp1256 defines those bytes (پ, ZWNJ)
+  and both implementations agreed there already.
+
 ## [2.0.5] — 2026-12-07
 
 First release after the v2.0.4 pre-release. Bumped by

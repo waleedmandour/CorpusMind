@@ -121,9 +121,13 @@ class TestRtfParsing:
         assert parse_rtf(rtf) == "\u8fde"
 
     def test_negative_unicode_escape_arabic_presentation(self) -> None:
-        # U+FDF2 (ﷲ, ARABIC LIGATURE BISMILLAH) = 65010 → \u-526
+        # U+FDF2 (ﷲ, ARABIC LIGATURE ALLAH) = 65010 → \u-526.
+        # v2.0.6: the converter folds Arabic presentation forms to their
+        # base letters (restricted NFKC), so the ligature arrives as the
+        # word itself — the same word must count as one type, not as a
+        # shaped-glyph variant.
         rtf = rb"{\rtf1\ansi \u-526 ?}"
-        assert parse_rtf(rtf) == "\ufdf2"
+        assert parse_rtf(rtf) == "\u0627\u0644\u0644\u0647"
 
     def test_surrogate_pair_emoji(self) -> None:
         # U+1F600 = \uD83D\uDE00 → written as \u-10179 ?\u-8704 ?

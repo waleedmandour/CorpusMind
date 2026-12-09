@@ -1324,6 +1324,8 @@ function DocumentUploader({ cid }: { cid: string }) {
       }
       for (const s of result.skipped) msgs.push(`Skipped: ${s}`);
       for (const e of result.errors) msgs.push(`Error: ${e}`);
+      // v2.0.6: surface encoding diagnostics next to the success message.
+      for (const w of result.warnings ?? []) msgs.push(`Warning: ${w}`);
       setUploadStatus(msgs.join(" "));
     } catch (e: any) {
       setUploadStatus(`✗ Conversion failed: ${e?.message || String(e)}`);
@@ -2074,6 +2076,8 @@ function ReferenceUpload() {
       }
       for (const s of result.skipped) msgs.push(`Skipped: ${s}`);
       for (const e of result.errors) msgs.push(`Error: ${e}`);
+      // v2.0.6: surface encoding diagnostics next to the success message.
+      for (const w of result.warnings ?? []) msgs.push(`Warning: ${w}`);
       setStatusMsg(msgs.join(" "));
     } catch (e: any) {
       setStatusMsg(`✗ Conversion failed: ${e?.message || String(e)}`);
