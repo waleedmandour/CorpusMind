@@ -673,16 +673,24 @@ export async function nativeUploadCorpusFiles(
 // next to the originals; the outputs are auto-registered so the very next
 // "Upload & Tag" accepts them without re-picking. Arabic RTF is handled
 // faithfully: \'hh byte runs are decoded with the document's declared code
-// page (\ansicpg — 1256 = Windows Arabic) and \uN escapes map directly.
+// page (\fcharset178 per font, \ansicpg as the document-wide fallback —
+// 1256 = Windows Arabic), \ansicpg65001 is UTF-8, and \'hh runs that are
+// strictly UTF-8 with 2+ characters are sniffed as UTF-8. \uN escapes map
+// directly. v2.0.6: per-file encoding diagnostics come back in `warnings`.
 
 export interface NativeConvertResult {
   ok: boolean;
-  converted: Array<{ src: string; dst: string; bytes_in: number; bytes_out: number }>;
+  converted: Array<{ src: string; dst: string; bytes_in: number; bytes_out: number; warnings?: string[] }>;
   converted_paths: string[];
   bytes_in: number;
   bytes_out: number;
   errors: string[];
   skipped: string[];
+  // v2.0.6: honest conversion diagnostics — the converter reports (per file
+  // and aggregated) whenever a decision could affect the text: missing
+  // codepage declaration, UTF-8-sniffed byte runs, U+FFFD, presentation
+  // forms folded. "Converted" must never silently mean "deformed".
+  warnings?: string[];
 }
 
 export async function nativeConvertCorpusFiles(

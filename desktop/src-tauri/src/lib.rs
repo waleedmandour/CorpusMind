@@ -1993,6 +1993,11 @@ const RTF_SKIP_DESTINATIONS: &[&str] = &[
 /// Map an RTF \ansicpg code page to an encoding_rs encoding. Single-byte
 /// Windows code pages are stateless, so per-run byte decoding is safe;
 /// the CJK multi-byte pages are listed too and handled via run buffering.
+/// v2.0.6: 65001 = UTF-8. Some producers (macOS TextEdit, pandoc, several
+/// docx→rtf converters) declare \ansicpg65001 and write UTF-8 bytes in
+/// \'hh runs; without this entry those bytes decoded as cp1252 → mojibake.
+/// Declared UTF-8 needs no sniffing at all. Mirrors _RTF_CODEPAGES in
+/// engine/ingestion/parsing.py.
 fn rtf_encoding_for_codepage(cp: u32) -> &'static encoding_rs::Encoding {
     match cp {
         874 => encoding_rs::WINDOWS_874,
@@ -2000,6 +2005,7 @@ fn rtf_encoding_for_codepage(cp: u32) -> &'static encoding_rs::Encoding {
         936 => encoding_rs::GBK,
         949 => encoding_rs::EUC_KR,
         950 => encoding_rs::BIG5,
+        65001 => encoding_rs::UTF_8,
         10000 => encoding_rs::MACINTOSH, // Mac Roman
         1250 => encoding_rs::WINDOWS_1250,
         1251 => encoding_rs::WINDOWS_1251,
@@ -2014,6 +2020,781 @@ fn rtf_encoding_for_codepage(cp: u32) -> &'static encoding_rs::Encoding {
     }
 }
 
+/// v2.0.6: \fcharsetN → code page, per the RTF spec. Word writes the byte
+/// encoding per FONT (\fcharset178 Arabic inside the font table), not only
+/// \ansicpg per document — an Arabic file with \fcharset178 but NO \ansicpg
+/// decoded every \'hh byte as cp1252 in v2.0.5 and shredded Arabic into
+/// Latin-1 mojibake (validated against a real 41 MB newspaper RTF:
+/// 639,883 mojibake chars → 904 after this fix). Charsets absent from this
+/// map (0/1 = ANSI/default, plus unknowns) fall back to the document
+/// codepage. Kept in lockstep with _RTF_CHARSET_CODEPAGES in
+/// engine/ingestion/parsing.py: charset 130 (Johab) and 255 (OEM)
+/// deliberately fall back to the document codepage in BOTH parsers (no
+/// cross-runtime codec pair exists), and charset 2 (Symbol) has no codepage
+/// at all — same fallback. The mapping VALUE is the \ansicpg number, so the
+/// existing codepage→encoding table stays the single point of truth.
+fn rtf_encoding_for_charset(charset: i32) -> Option<u32> {
+    match charset {
+        77 => Some(10000), // Mac Roman
+        128 => Some(932),  // Shift-JIS
+        129 => Some(949),  // Korean Wansung
+        134 => Some(936),  // GB2312/GBK
+        136 => Some(950),  // Big5
+        161 => Some(1253), // Greek
+        162 => Some(1254), // Turkish
+        163 => Some(1258), // Vietnamese
+        177 => Some(1255), // Hebrew
+        178 => Some(1256), // Arabic
+        186 => Some(1257), // Baltic
+        204 => Some(1251), // Cyrillic
+        222 => Some(874),  // Thai
+        238 => Some(1250), // Central European
+        _ => None,         // 0/1/2/130/255/unknown → document codepage
+    }
+}
+
+/// Static NFKC fold table for the Arabic presentation blocks
+/// (U+FB50-U+FDFF Arabic Presentation Forms-A, U+FE70-U+FEFF Arabic
+/// Presentation Forms-B). Generated from the Unicode character database
+/// (same data as Python's unicodedata) by scripts/gen_rust_fold_table.py;
+/// regenerate that table and this one together. Entries sorted by code
+/// point for binary search. Only code points whose NFKC differs from
+/// themselves are listed.
+static RTF_PRESENTATION_NFKC: &[(u32, &str)] = &[
+    (0xFB50, "ٱ"),
+    (0xFB51, "ٱ"),
+    (0xFB52, "ٻ"),
+    (0xFB53, "ٻ"),
+    (0xFB54, "ٻ"),
+    (0xFB55, "ٻ"),
+    (0xFB56, "پ"),
+    (0xFB57, "پ"),
+    (0xFB58, "پ"),
+    (0xFB59, "پ"),
+    (0xFB5A, "ڀ"),
+    (0xFB5B, "ڀ"),
+    (0xFB5C, "ڀ"),
+    (0xFB5D, "ڀ"),
+    (0xFB5E, "ٺ"),
+    (0xFB5F, "ٺ"),
+    (0xFB60, "ٺ"),
+    (0xFB61, "ٺ"),
+    (0xFB62, "ٿ"),
+    (0xFB63, "ٿ"),
+    (0xFB64, "ٿ"),
+    (0xFB65, "ٿ"),
+    (0xFB66, "ٹ"),
+    (0xFB67, "ٹ"),
+    (0xFB68, "ٹ"),
+    (0xFB69, "ٹ"),
+    (0xFB6A, "ڤ"),
+    (0xFB6B, "ڤ"),
+    (0xFB6C, "ڤ"),
+    (0xFB6D, "ڤ"),
+    (0xFB6E, "ڦ"),
+    (0xFB6F, "ڦ"),
+    (0xFB70, "ڦ"),
+    (0xFB71, "ڦ"),
+    (0xFB72, "ڄ"),
+    (0xFB73, "ڄ"),
+    (0xFB74, "ڄ"),
+    (0xFB75, "ڄ"),
+    (0xFB76, "ڃ"),
+    (0xFB77, "ڃ"),
+    (0xFB78, "ڃ"),
+    (0xFB79, "ڃ"),
+    (0xFB7A, "چ"),
+    (0xFB7B, "چ"),
+    (0xFB7C, "چ"),
+    (0xFB7D, "چ"),
+    (0xFB7E, "ڇ"),
+    (0xFB7F, "ڇ"),
+    (0xFB80, "ڇ"),
+    (0xFB81, "ڇ"),
+    (0xFB82, "ڍ"),
+    (0xFB83, "ڍ"),
+    (0xFB84, "ڌ"),
+    (0xFB85, "ڌ"),
+    (0xFB86, "ڎ"),
+    (0xFB87, "ڎ"),
+    (0xFB88, "ڈ"),
+    (0xFB89, "ڈ"),
+    (0xFB8A, "ژ"),
+    (0xFB8B, "ژ"),
+    (0xFB8C, "ڑ"),
+    (0xFB8D, "ڑ"),
+    (0xFB8E, "ک"),
+    (0xFB8F, "ک"),
+    (0xFB90, "ک"),
+    (0xFB91, "ک"),
+    (0xFB92, "گ"),
+    (0xFB93, "گ"),
+    (0xFB94, "گ"),
+    (0xFB95, "گ"),
+    (0xFB96, "ڳ"),
+    (0xFB97, "ڳ"),
+    (0xFB98, "ڳ"),
+    (0xFB99, "ڳ"),
+    (0xFB9A, "ڱ"),
+    (0xFB9B, "ڱ"),
+    (0xFB9C, "ڱ"),
+    (0xFB9D, "ڱ"),
+    (0xFB9E, "ں"),
+    (0xFB9F, "ں"),
+    (0xFBA0, "ڻ"),
+    (0xFBA1, "ڻ"),
+    (0xFBA2, "ڻ"),
+    (0xFBA3, "ڻ"),
+    (0xFBA4, "ۀ"),
+    (0xFBA5, "ۀ"),
+    (0xFBA6, "ہ"),
+    (0xFBA7, "ہ"),
+    (0xFBA8, "ہ"),
+    (0xFBA9, "ہ"),
+    (0xFBAA, "ھ"),
+    (0xFBAB, "ھ"),
+    (0xFBAC, "ھ"),
+    (0xFBAD, "ھ"),
+    (0xFBAE, "ے"),
+    (0xFBAF, "ے"),
+    (0xFBB0, "ۓ"),
+    (0xFBB1, "ۓ"),
+    (0xFBD3, "ڭ"),
+    (0xFBD4, "ڭ"),
+    (0xFBD5, "ڭ"),
+    (0xFBD6, "ڭ"),
+    (0xFBD7, "ۇ"),
+    (0xFBD8, "ۇ"),
+    (0xFBD9, "ۆ"),
+    (0xFBDA, "ۆ"),
+    (0xFBDB, "ۈ"),
+    (0xFBDC, "ۈ"),
+    (0xFBDD, "ۇٴ"),
+    (0xFBDE, "ۋ"),
+    (0xFBDF, "ۋ"),
+    (0xFBE0, "ۅ"),
+    (0xFBE1, "ۅ"),
+    (0xFBE2, "ۉ"),
+    (0xFBE3, "ۉ"),
+    (0xFBE4, "ې"),
+    (0xFBE5, "ې"),
+    (0xFBE6, "ې"),
+    (0xFBE7, "ې"),
+    (0xFBE8, "ى"),
+    (0xFBE9, "ى"),
+    (0xFBEA, "ئا"),
+    (0xFBEB, "ئا"),
+    (0xFBEC, "ئە"),
+    (0xFBED, "ئە"),
+    (0xFBEE, "ئو"),
+    (0xFBEF, "ئو"),
+    (0xFBF0, "ئۇ"),
+    (0xFBF1, "ئۇ"),
+    (0xFBF2, "ئۆ"),
+    (0xFBF3, "ئۆ"),
+    (0xFBF4, "ئۈ"),
+    (0xFBF5, "ئۈ"),
+    (0xFBF6, "ئې"),
+    (0xFBF7, "ئې"),
+    (0xFBF8, "ئې"),
+    (0xFBF9, "ئى"),
+    (0xFBFA, "ئى"),
+    (0xFBFB, "ئى"),
+    (0xFBFC, "ی"),
+    (0xFBFD, "ی"),
+    (0xFBFE, "ی"),
+    (0xFBFF, "ی"),
+    (0xFC00, "ئج"),
+    (0xFC01, "ئح"),
+    (0xFC02, "ئم"),
+    (0xFC03, "ئى"),
+    (0xFC04, "ئي"),
+    (0xFC05, "بج"),
+    (0xFC06, "بح"),
+    (0xFC07, "بخ"),
+    (0xFC08, "بم"),
+    (0xFC09, "بى"),
+    (0xFC0A, "بي"),
+    (0xFC0B, "تج"),
+    (0xFC0C, "تح"),
+    (0xFC0D, "تخ"),
+    (0xFC0E, "تم"),
+    (0xFC0F, "تى"),
+    (0xFC10, "تي"),
+    (0xFC11, "ثج"),
+    (0xFC12, "ثم"),
+    (0xFC13, "ثى"),
+    (0xFC14, "ثي"),
+    (0xFC15, "جح"),
+    (0xFC16, "جم"),
+    (0xFC17, "حج"),
+    (0xFC18, "حم"),
+    (0xFC19, "خج"),
+    (0xFC1A, "خح"),
+    (0xFC1B, "خم"),
+    (0xFC1C, "سج"),
+    (0xFC1D, "سح"),
+    (0xFC1E, "سخ"),
+    (0xFC1F, "سم"),
+    (0xFC20, "صح"),
+    (0xFC21, "صم"),
+    (0xFC22, "ضج"),
+    (0xFC23, "ضح"),
+    (0xFC24, "ضخ"),
+    (0xFC25, "ضم"),
+    (0xFC26, "طح"),
+    (0xFC27, "طم"),
+    (0xFC28, "ظم"),
+    (0xFC29, "عج"),
+    (0xFC2A, "عم"),
+    (0xFC2B, "غج"),
+    (0xFC2C, "غم"),
+    (0xFC2D, "فج"),
+    (0xFC2E, "فح"),
+    (0xFC2F, "فخ"),
+    (0xFC30, "فم"),
+    (0xFC31, "فى"),
+    (0xFC32, "في"),
+    (0xFC33, "قح"),
+    (0xFC34, "قم"),
+    (0xFC35, "قى"),
+    (0xFC36, "قي"),
+    (0xFC37, "كا"),
+    (0xFC38, "كج"),
+    (0xFC39, "كح"),
+    (0xFC3A, "كخ"),
+    (0xFC3B, "كل"),
+    (0xFC3C, "كم"),
+    (0xFC3D, "كى"),
+    (0xFC3E, "كي"),
+    (0xFC3F, "لج"),
+    (0xFC40, "لح"),
+    (0xFC41, "لخ"),
+    (0xFC42, "لم"),
+    (0xFC43, "لى"),
+    (0xFC44, "لي"),
+    (0xFC45, "مج"),
+    (0xFC46, "مح"),
+    (0xFC47, "مخ"),
+    (0xFC48, "مم"),
+    (0xFC49, "مى"),
+    (0xFC4A, "مي"),
+    (0xFC4B, "نج"),
+    (0xFC4C, "نح"),
+    (0xFC4D, "نخ"),
+    (0xFC4E, "نم"),
+    (0xFC4F, "نى"),
+    (0xFC50, "ني"),
+    (0xFC51, "هج"),
+    (0xFC52, "هم"),
+    (0xFC53, "هى"),
+    (0xFC54, "هي"),
+    (0xFC55, "يج"),
+    (0xFC56, "يح"),
+    (0xFC57, "يخ"),
+    (0xFC58, "يم"),
+    (0xFC59, "يى"),
+    (0xFC5A, "يي"),
+    (0xFC5B, "ذٰ"),
+    (0xFC5C, "رٰ"),
+    (0xFC5D, "ىٰ"),
+    (0xFC5E, " ٌّ"),
+    (0xFC5F, " ٍّ"),
+    (0xFC60, " َّ"),
+    (0xFC61, " ُّ"),
+    (0xFC62, " ِّ"),
+    (0xFC63, " ّٰ"),
+    (0xFC64, "ئر"),
+    (0xFC65, "ئز"),
+    (0xFC66, "ئم"),
+    (0xFC67, "ئن"),
+    (0xFC68, "ئى"),
+    (0xFC69, "ئي"),
+    (0xFC6A, "بر"),
+    (0xFC6B, "بز"),
+    (0xFC6C, "بم"),
+    (0xFC6D, "بن"),
+    (0xFC6E, "بى"),
+    (0xFC6F, "بي"),
+    (0xFC70, "تر"),
+    (0xFC71, "تز"),
+    (0xFC72, "تم"),
+    (0xFC73, "تن"),
+    (0xFC74, "تى"),
+    (0xFC75, "تي"),
+    (0xFC76, "ثر"),
+    (0xFC77, "ثز"),
+    (0xFC78, "ثم"),
+    (0xFC79, "ثن"),
+    (0xFC7A, "ثى"),
+    (0xFC7B, "ثي"),
+    (0xFC7C, "فى"),
+    (0xFC7D, "في"),
+    (0xFC7E, "قى"),
+    (0xFC7F, "قي"),
+    (0xFC80, "كا"),
+    (0xFC81, "كل"),
+    (0xFC82, "كم"),
+    (0xFC83, "كى"),
+    (0xFC84, "كي"),
+    (0xFC85, "لم"),
+    (0xFC86, "لى"),
+    (0xFC87, "لي"),
+    (0xFC88, "ما"),
+    (0xFC89, "مم"),
+    (0xFC8A, "نر"),
+    (0xFC8B, "نز"),
+    (0xFC8C, "نم"),
+    (0xFC8D, "نن"),
+    (0xFC8E, "نى"),
+    (0xFC8F, "ني"),
+    (0xFC90, "ىٰ"),
+    (0xFC91, "ير"),
+    (0xFC92, "يز"),
+    (0xFC93, "يم"),
+    (0xFC94, "ين"),
+    (0xFC95, "يى"),
+    (0xFC96, "يي"),
+    (0xFC97, "ئج"),
+    (0xFC98, "ئح"),
+    (0xFC99, "ئخ"),
+    (0xFC9A, "ئم"),
+    (0xFC9B, "ئه"),
+    (0xFC9C, "بج"),
+    (0xFC9D, "بح"),
+    (0xFC9E, "بخ"),
+    (0xFC9F, "بم"),
+    (0xFCA0, "به"),
+    (0xFCA1, "تج"),
+    (0xFCA2, "تح"),
+    (0xFCA3, "تخ"),
+    (0xFCA4, "تم"),
+    (0xFCA5, "ته"),
+    (0xFCA6, "ثم"),
+    (0xFCA7, "جح"),
+    (0xFCA8, "جم"),
+    (0xFCA9, "حج"),
+    (0xFCAA, "حم"),
+    (0xFCAB, "خج"),
+    (0xFCAC, "خم"),
+    (0xFCAD, "سج"),
+    (0xFCAE, "سح"),
+    (0xFCAF, "سخ"),
+    (0xFCB0, "سم"),
+    (0xFCB1, "صح"),
+    (0xFCB2, "صخ"),
+    (0xFCB3, "صم"),
+    (0xFCB4, "ضج"),
+    (0xFCB5, "ضح"),
+    (0xFCB6, "ضخ"),
+    (0xFCB7, "ضم"),
+    (0xFCB8, "طح"),
+    (0xFCB9, "ظم"),
+    (0xFCBA, "عج"),
+    (0xFCBB, "عم"),
+    (0xFCBC, "غج"),
+    (0xFCBD, "غم"),
+    (0xFCBE, "فج"),
+    (0xFCBF, "فح"),
+    (0xFCC0, "فخ"),
+    (0xFCC1, "فم"),
+    (0xFCC2, "قح"),
+    (0xFCC3, "قم"),
+    (0xFCC4, "كج"),
+    (0xFCC5, "كح"),
+    (0xFCC6, "كخ"),
+    (0xFCC7, "كل"),
+    (0xFCC8, "كم"),
+    (0xFCC9, "لج"),
+    (0xFCCA, "لح"),
+    (0xFCCB, "لخ"),
+    (0xFCCC, "لم"),
+    (0xFCCD, "له"),
+    (0xFCCE, "مج"),
+    (0xFCCF, "مح"),
+    (0xFCD0, "مخ"),
+    (0xFCD1, "مم"),
+    (0xFCD2, "نج"),
+    (0xFCD3, "نح"),
+    (0xFCD4, "نخ"),
+    (0xFCD5, "نم"),
+    (0xFCD6, "نه"),
+    (0xFCD7, "هج"),
+    (0xFCD8, "هم"),
+    (0xFCD9, "هٰ"),
+    (0xFCDA, "يج"),
+    (0xFCDB, "يح"),
+    (0xFCDC, "يخ"),
+    (0xFCDD, "يم"),
+    (0xFCDE, "يه"),
+    (0xFCDF, "ئم"),
+    (0xFCE0, "ئه"),
+    (0xFCE1, "بم"),
+    (0xFCE2, "به"),
+    (0xFCE3, "تم"),
+    (0xFCE4, "ته"),
+    (0xFCE5, "ثم"),
+    (0xFCE6, "ثه"),
+    (0xFCE7, "سم"),
+    (0xFCE8, "سه"),
+    (0xFCE9, "شم"),
+    (0xFCEA, "شه"),
+    (0xFCEB, "كل"),
+    (0xFCEC, "كم"),
+    (0xFCED, "لم"),
+    (0xFCEE, "نم"),
+    (0xFCEF, "نه"),
+    (0xFCF0, "يم"),
+    (0xFCF1, "يه"),
+    (0xFCF2, "ـَّ"),
+    (0xFCF3, "ـُّ"),
+    (0xFCF4, "ـِّ"),
+    (0xFCF5, "طى"),
+    (0xFCF6, "طي"),
+    (0xFCF7, "عى"),
+    (0xFCF8, "عي"),
+    (0xFCF9, "غى"),
+    (0xFCFA, "غي"),
+    (0xFCFB, "سى"),
+    (0xFCFC, "سي"),
+    (0xFCFD, "شى"),
+    (0xFCFE, "شي"),
+    (0xFCFF, "حى"),
+    (0xFD00, "حي"),
+    (0xFD01, "جى"),
+    (0xFD02, "جي"),
+    (0xFD03, "خى"),
+    (0xFD04, "خي"),
+    (0xFD05, "صى"),
+    (0xFD06, "صي"),
+    (0xFD07, "ضى"),
+    (0xFD08, "ضي"),
+    (0xFD09, "شج"),
+    (0xFD0A, "شح"),
+    (0xFD0B, "شخ"),
+    (0xFD0C, "شم"),
+    (0xFD0D, "شر"),
+    (0xFD0E, "سر"),
+    (0xFD0F, "صر"),
+    (0xFD10, "ضر"),
+    (0xFD11, "طى"),
+    (0xFD12, "طي"),
+    (0xFD13, "عى"),
+    (0xFD14, "عي"),
+    (0xFD15, "غى"),
+    (0xFD16, "غي"),
+    (0xFD17, "سى"),
+    (0xFD18, "سي"),
+    (0xFD19, "شى"),
+    (0xFD1A, "شي"),
+    (0xFD1B, "حى"),
+    (0xFD1C, "حي"),
+    (0xFD1D, "جى"),
+    (0xFD1E, "جي"),
+    (0xFD1F, "خى"),
+    (0xFD20, "خي"),
+    (0xFD21, "صى"),
+    (0xFD22, "صي"),
+    (0xFD23, "ضى"),
+    (0xFD24, "ضي"),
+    (0xFD25, "شج"),
+    (0xFD26, "شح"),
+    (0xFD27, "شخ"),
+    (0xFD28, "شم"),
+    (0xFD29, "شر"),
+    (0xFD2A, "سر"),
+    (0xFD2B, "صر"),
+    (0xFD2C, "ضر"),
+    (0xFD2D, "شج"),
+    (0xFD2E, "شح"),
+    (0xFD2F, "شخ"),
+    (0xFD30, "شم"),
+    (0xFD31, "سه"),
+    (0xFD32, "شه"),
+    (0xFD33, "طم"),
+    (0xFD34, "سج"),
+    (0xFD35, "سح"),
+    (0xFD36, "سخ"),
+    (0xFD37, "شج"),
+    (0xFD38, "شح"),
+    (0xFD39, "شخ"),
+    (0xFD3A, "طم"),
+    (0xFD3B, "ظم"),
+    (0xFD3C, "اً"),
+    (0xFD3D, "اً"),
+    (0xFD50, "تجم"),
+    (0xFD51, "تحج"),
+    (0xFD52, "تحج"),
+    (0xFD53, "تحم"),
+    (0xFD54, "تخم"),
+    (0xFD55, "تمج"),
+    (0xFD56, "تمح"),
+    (0xFD57, "تمخ"),
+    (0xFD58, "جمح"),
+    (0xFD59, "جمح"),
+    (0xFD5A, "حمي"),
+    (0xFD5B, "حمى"),
+    (0xFD5C, "سحج"),
+    (0xFD5D, "سجح"),
+    (0xFD5E, "سجى"),
+    (0xFD5F, "سمح"),
+    (0xFD60, "سمح"),
+    (0xFD61, "سمج"),
+    (0xFD62, "سمم"),
+    (0xFD63, "سمم"),
+    (0xFD64, "صحح"),
+    (0xFD65, "صحح"),
+    (0xFD66, "صمم"),
+    (0xFD67, "شحم"),
+    (0xFD68, "شحم"),
+    (0xFD69, "شجي"),
+    (0xFD6A, "شمخ"),
+    (0xFD6B, "شمخ"),
+    (0xFD6C, "شمم"),
+    (0xFD6D, "شمم"),
+    (0xFD6E, "ضحى"),
+    (0xFD6F, "ضخم"),
+    (0xFD70, "ضخم"),
+    (0xFD71, "طمح"),
+    (0xFD72, "طمح"),
+    (0xFD73, "طمم"),
+    (0xFD74, "طمي"),
+    (0xFD75, "عجم"),
+    (0xFD76, "عمم"),
+    (0xFD77, "عمم"),
+    (0xFD78, "عمى"),
+    (0xFD79, "غمم"),
+    (0xFD7A, "غمي"),
+    (0xFD7B, "غمى"),
+    (0xFD7C, "فخم"),
+    (0xFD7D, "فخم"),
+    (0xFD7E, "قمح"),
+    (0xFD7F, "قمم"),
+    (0xFD80, "لحم"),
+    (0xFD81, "لحي"),
+    (0xFD82, "لحى"),
+    (0xFD83, "لجج"),
+    (0xFD84, "لجج"),
+    (0xFD85, "لخم"),
+    (0xFD86, "لخم"),
+    (0xFD87, "لمح"),
+    (0xFD88, "لمح"),
+    (0xFD89, "محج"),
+    (0xFD8A, "محم"),
+    (0xFD8B, "محي"),
+    (0xFD8C, "مجح"),
+    (0xFD8D, "مجم"),
+    (0xFD8E, "مخج"),
+    (0xFD8F, "مخم"),
+    (0xFD92, "مجخ"),
+    (0xFD93, "همج"),
+    (0xFD94, "همم"),
+    (0xFD95, "نحم"),
+    (0xFD96, "نحى"),
+    (0xFD97, "نجم"),
+    (0xFD98, "نجم"),
+    (0xFD99, "نجى"),
+    (0xFD9A, "نمي"),
+    (0xFD9B, "نمى"),
+    (0xFD9C, "يمم"),
+    (0xFD9D, "يمم"),
+    (0xFD9E, "بخي"),
+    (0xFD9F, "تجي"),
+    (0xFDA0, "تجى"),
+    (0xFDA1, "تخي"),
+    (0xFDA2, "تخى"),
+    (0xFDA3, "تمي"),
+    (0xFDA4, "تمى"),
+    (0xFDA5, "جمي"),
+    (0xFDA6, "جحى"),
+    (0xFDA7, "جمى"),
+    (0xFDA8, "سخى"),
+    (0xFDA9, "صحي"),
+    (0xFDAA, "شحي"),
+    (0xFDAB, "ضحي"),
+    (0xFDAC, "لجي"),
+    (0xFDAD, "لمي"),
+    (0xFDAE, "يحي"),
+    (0xFDAF, "يجي"),
+    (0xFDB0, "يمي"),
+    (0xFDB1, "ممي"),
+    (0xFDB2, "قمي"),
+    (0xFDB3, "نحي"),
+    (0xFDB4, "قمح"),
+    (0xFDB5, "لحم"),
+    (0xFDB6, "عمي"),
+    (0xFDB7, "كمي"),
+    (0xFDB8, "نجح"),
+    (0xFDB9, "مخي"),
+    (0xFDBA, "لجم"),
+    (0xFDBB, "كمم"),
+    (0xFDBC, "لجم"),
+    (0xFDBD, "نجح"),
+    (0xFDBE, "جحي"),
+    (0xFDBF, "حجي"),
+    (0xFDC0, "مجي"),
+    (0xFDC1, "فمي"),
+    (0xFDC2, "بحي"),
+    (0xFDC3, "كمم"),
+    (0xFDC4, "عجم"),
+    (0xFDC5, "صمم"),
+    (0xFDC6, "سخي"),
+    (0xFDC7, "نجي"),
+    (0xFDF0, "صلے"),
+    (0xFDF1, "قلے"),
+    (0xFDF2, "الله"),
+    (0xFDF3, "اكبر"),
+    (0xFDF4, "محمد"),
+    (0xFDF5, "صلعم"),
+    (0xFDF6, "رسول"),
+    (0xFDF7, "عليه"),
+    (0xFDF8, "وسلم"),
+    (0xFDF9, "صلى"),
+    (0xFDFA, "صلى الله عليه وسلم"),
+    (0xFDFB, "جل جلاله"),
+    (0xFDFC, "ریال"),
+    (0xFE70, " ً"),
+    (0xFE71, "ـً"),
+    (0xFE72, " ٌ"),
+    (0xFE74, " ٍ"),
+    (0xFE76, " َ"),
+    (0xFE77, "ـَ"),
+    (0xFE78, " ُ"),
+    (0xFE79, "ـُ"),
+    (0xFE7A, " ِ"),
+    (0xFE7B, "ـِ"),
+    (0xFE7C, " ّ"),
+    (0xFE7D, "ـّ"),
+    (0xFE7E, " ْ"),
+    (0xFE7F, "ـْ"),
+    (0xFE80, "ء"),
+    (0xFE81, "آ"),
+    (0xFE82, "آ"),
+    (0xFE83, "أ"),
+    (0xFE84, "أ"),
+    (0xFE85, "ؤ"),
+    (0xFE86, "ؤ"),
+    (0xFE87, "إ"),
+    (0xFE88, "إ"),
+    (0xFE89, "ئ"),
+    (0xFE8A, "ئ"),
+    (0xFE8B, "ئ"),
+    (0xFE8C, "ئ"),
+    (0xFE8D, "ا"),
+    (0xFE8E, "ا"),
+    (0xFE8F, "ب"),
+    (0xFE90, "ب"),
+    (0xFE91, "ب"),
+    (0xFE92, "ب"),
+    (0xFE93, "ة"),
+    (0xFE94, "ة"),
+    (0xFE95, "ت"),
+    (0xFE96, "ت"),
+    (0xFE97, "ت"),
+    (0xFE98, "ت"),
+    (0xFE99, "ث"),
+    (0xFE9A, "ث"),
+    (0xFE9B, "ث"),
+    (0xFE9C, "ث"),
+    (0xFE9D, "ج"),
+    (0xFE9E, "ج"),
+    (0xFE9F, "ج"),
+    (0xFEA0, "ج"),
+    (0xFEA1, "ح"),
+    (0xFEA2, "ح"),
+    (0xFEA3, "ح"),
+    (0xFEA4, "ح"),
+    (0xFEA5, "خ"),
+    (0xFEA6, "خ"),
+    (0xFEA7, "خ"),
+    (0xFEA8, "خ"),
+    (0xFEA9, "د"),
+    (0xFEAA, "د"),
+    (0xFEAB, "ذ"),
+    (0xFEAC, "ذ"),
+    (0xFEAD, "ر"),
+    (0xFEAE, "ر"),
+    (0xFEAF, "ز"),
+    (0xFEB0, "ز"),
+    (0xFEB1, "س"),
+    (0xFEB2, "س"),
+    (0xFEB3, "س"),
+    (0xFEB4, "س"),
+    (0xFEB5, "ش"),
+    (0xFEB6, "ش"),
+    (0xFEB7, "ش"),
+    (0xFEB8, "ش"),
+    (0xFEB9, "ص"),
+    (0xFEBA, "ص"),
+    (0xFEBB, "ص"),
+    (0xFEBC, "ص"),
+    (0xFEBD, "ض"),
+    (0xFEBE, "ض"),
+    (0xFEBF, "ض"),
+    (0xFEC0, "ض"),
+    (0xFEC1, "ط"),
+    (0xFEC2, "ط"),
+    (0xFEC3, "ط"),
+    (0xFEC4, "ط"),
+    (0xFEC5, "ظ"),
+    (0xFEC6, "ظ"),
+    (0xFEC7, "ظ"),
+    (0xFEC8, "ظ"),
+    (0xFEC9, "ع"),
+    (0xFECA, "ع"),
+    (0xFECB, "ع"),
+    (0xFECC, "ع"),
+    (0xFECD, "غ"),
+    (0xFECE, "غ"),
+    (0xFECF, "غ"),
+    (0xFED0, "غ"),
+    (0xFED1, "ف"),
+    (0xFED2, "ف"),
+    (0xFED3, "ف"),
+    (0xFED4, "ف"),
+    (0xFED5, "ق"),
+    (0xFED6, "ق"),
+    (0xFED7, "ق"),
+    (0xFED8, "ق"),
+    (0xFED9, "ك"),
+    (0xFEDA, "ك"),
+    (0xFEDB, "ك"),
+    (0xFEDC, "ك"),
+    (0xFEDD, "ل"),
+    (0xFEDE, "ل"),
+    (0xFEDF, "ل"),
+    (0xFEE0, "ل"),
+    (0xFEE1, "م"),
+    (0xFEE2, "م"),
+    (0xFEE3, "م"),
+    (0xFEE4, "م"),
+    (0xFEE5, "ن"),
+    (0xFEE6, "ن"),
+    (0xFEE7, "ن"),
+    (0xFEE8, "ن"),
+    (0xFEE9, "ه"),
+    (0xFEEA, "ه"),
+    (0xFEEB, "ه"),
+    (0xFEEC, "ه"),
+    (0xFEED, "و"),
+    (0xFEEE, "و"),
+    (0xFEEF, "ى"),
+    (0xFEF0, "ى"),
+    (0xFEF1, "ي"),
+    (0xFEF2, "ي"),
+    (0xFEF3, "ي"),
+    (0xFEF4, "ي"),
+    (0xFEF5, "لآ"),
+    (0xFEF6, "لآ"),
+    (0xFEF7, "لأ"),
+    (0xFEF8, "لأ"),
+    (0xFEF9, "لإ"),
+    (0xFEFA, "لإ"),
+    (0xFEFB, "لا"),
+    (0xFEFC, "لا"),
+];
+
+
 /// Convert raw RTF bytes to plain text (UTF-8).
 ///
 /// Hand-rolled subset of the RTF 1.9 grammar, mirroring what striprtf/
@@ -2021,16 +2802,32 @@ fn rtf_encoding_for_codepage(cp: u32) -> &'static encoding_rs::Encoding {
 ///   - group nesting via brace depth; skip-destination groups are dropped
 ///   - `{\*...}` optional-destination groups are dropped (extensions)
 ///   - \uN unicode escapes (16-bit signed) → direct UTF-8, honoring \ucN
-///   - \'hh hex bytes → decoded in runs with the document code page
+///   - \'hh hex bytes → decoded in runs with the effective code page
 ///   - \par/\line/\sect/\page/\row → newlines; \tab/\cell → tabs
 ///   - common symbolic escapes (\emdash, \lquote, \~, \- ...) mapped
 ///   - unknown control words ignored (text flows through)
+///
+/// Text output is IDENTICAL to the engine parser (parse_rtf in
+/// engine/ingestion/parsing.py) — every change is mirrored there and the
+/// fixtures in the rtf_tests module below match the Python test fixtures.
 fn rtf_to_text(raw: &[u8]) -> String {
+    rtf_to_text_with_diagnostics(raw).0
+}
+
+/// v2.0.6: rtf_to_text plus honest diagnostics — the converter never
+/// silently deforms. The warnings are surfaced per converted file in the
+/// convert_corpus_files result (and logged by the engine on ingest):
+///   - "no codepage declared ...": \ansicpg/\fcharset absent → cp1252 fallback
+///   - "N byte run(s) decoded as UTF-8 ...": producer disagrees with its header
+///   - "N undecodable byte(s)": became U+FFFD
+///   - "N Arabic presentation-form glyph(s) folded": shaped glyphs → letters
+fn rtf_to_text_with_diagnostics(raw: &[u8]) -> (String, Vec<String>) {
     let mut out = String::with_capacity(raw.len() / 3);
     let mut depth = 0usize;
-    // stack entry: (skip_group, saw_control_word, control_word)
-    let mut group_stack: Vec<(bool, bool, String)> = Vec::new();
+    // stack entry: (skip_group, saw_control_word, control_word, codepage_at_entry)
+    let mut group_stack: Vec<(bool, bool, String, u32)> = Vec::new();
     let mut codepage: u32 = 1252;
+    let mut declared_codepage: Option<u32> = None;
     let mut uc_n: i32 = 1;
     let mut skip_pending: i32 = 0;
     // v2.0.3: RTF encodes astral-plane code points (emoji, some CJK) as two
@@ -2040,16 +2837,57 @@ fn rtf_to_text(raw: &[u8]) -> String {
     // low half. Unresolved halves become U+FFFD, never a lone surrogate.
     let mut pending_high: Option<u32> = None;
     let mut pending_bytes: Vec<u8> = Vec::new();
+    // v2.0.6: per-font byte encoding. \fN switches fonts; each font's
+    // \fcharsetN (captured from the font table) picks that font's codepage.
+    let mut font_charsets: std::collections::HashMap<i32, i32> = std::collections::HashMap::new();
+    let mut cur_font: Option<i32> = None; // font in effect for NEW text
+    let mut pending_font: Option<i32> = None; // font stamped when a byte run starts
+    let mut pending_fontentry: Option<i32> = None; // font number being read in fonttbl
+    let mut utf8_sniffed_runs: usize = 0;
     let n = raw.len();
     let mut i = 0usize;
 
     macro_rules! flush_bytes {
         () => {
             if !pending_bytes.is_empty() {
-                let enc = rtf_encoding_for_codepage(codepage);
-                let (decoded, _, _) = enc.decode(&pending_bytes);
-                out.push_str(&decoded);
+                // v2.0.6: resolve the run's codepage from its stamped font
+                // (font-table \fcharset), falling back to the document
+                // \ansicpg. Mirrors resolve_codepage() in the Python parser.
+                let resolved = pending_font
+                    .and_then(|f| font_charsets.get(&f).copied())
+                    .and_then(rtf_encoding_for_charset)
+                    .map(rtf_encoding_for_codepage)
+                    .unwrap_or_else(|| rtf_encoding_for_codepage(codepage));
+                let decoded_str: String;
+                if resolved.name() != "UTF-8" {
+                    // v2.0.6: UTF-8 sniff — strict UTF-8 validation with TWO
+                    // OR MORE multi-byte characters. Two is the evidence-based
+                    // threshold: on a real 41 MB cp1256 newspaper RTF, single
+                    // letter+punctuation pairs (e.g. \'c7\'a1 = "ا،") happen
+                    // to be VALID UTF-8 and a naive sniff mis-decoded 60 of
+                    // them; word-length runs (2+ chars) never occur as
+                    // accidental cp1256/cp1255 pairs, while genuine
+                    // UTF-8-in-\'hh producers emit whole words. Files that
+                    // declare \ansicpg65001 take the UTF-8 branch below
+                    // directly, no sniffing.
+                    let sniffed = std::str::from_utf8(&pending_bytes).ok();
+                    match sniffed {
+                        Some(s) if s.chars().filter(|c| !c.is_ascii()).count() >= 2 => {
+                            decoded_str = s.to_string();
+                            utf8_sniffed_runs += 1;
+                        }
+                        _ => {
+                            let (decoded, _, _) = resolved.decode(&pending_bytes);
+                            decoded_str = decoded.into_owned();
+                        }
+                    }
+                } else {
+                    let (decoded, _, _) = resolved.decode(&pending_bytes);
+                    decoded_str = decoded.into_owned();
+                }
+                out.push_str(&decoded_str);
                 pending_bytes.clear();
+                pending_font = None;
             }
         };
     }
@@ -2059,7 +2897,7 @@ fn rtf_to_text(raw: &[u8]) -> String {
         if b == b'{' {
             flush_bytes!();
             depth += 1;
-            group_stack.push((false, false, String::new()));
+            group_stack.push((false, false, String::new(), codepage));
             i += 1;
             continue;
         }
@@ -2068,7 +2906,12 @@ fn rtf_to_text(raw: &[u8]) -> String {
             if depth > 0 {
                 depth -= 1;
             }
-            group_stack.pop();
+            if let Some(g) = group_stack.pop() {
+                // v2.0.6: \ansicpg is group-scoped — a nested declaration can
+                // no longer leak past its closing brace onto the rest of the
+                // document. (Mirrors the Python parser.)
+                codepage = g.3;
+            }
             i += 1;
             continue;
         }
@@ -2079,12 +2922,27 @@ fn rtf_to_text(raw: &[u8]) -> String {
                 i += 1;
                 continue;
             }
-            let ch = b as char;
             if skip_pending > 0 {
                 skip_pending -= 1;
+                i += 1;
+                continue;
+            }
+            if b >= 0x80 {
+                // v2.0.6: raw high bytes are NOT Unicode — they are bytes in
+                // the codepage in effect (the RTF spec limits binary content
+                // to \'hh, but real-world producers emit bare cp1256/cp1252
+                // bytes in the body). `b as char` turned 0xD3 into "Ó" and
+                // shredded entire cp1256 documents into Latin-1 mojibake;
+                // route them through the pending codepage run instead.
+                // ASCII stays on the fast path, and every ASCII push flushes
+                // the run first, so ordering is preserved exactly.
+                if pending_bytes.is_empty() {
+                    pending_font = cur_font;
+                }
+                pending_bytes.push(b);
             } else {
                 flush_bytes!();
-                out.push(ch);
+                out.push(b as char);
             }
             i += 1;
             continue;
@@ -2096,20 +2954,48 @@ fn rtf_to_text(raw: &[u8]) -> String {
         }
         let c = raw[i] as char;
         if in_skip_group {
-            // still consume control words properly for brace matching
+            // still consume control words properly for brace matching;
+            // v2.0.6 also captures \fN (font number) and \fcharsetN (byte
+            // encoding) from font-table entries so body byte runs can
+            // resolve their codepage. (Mirrors the Python parser.)
             if c.is_ascii_alphabetic() {
+                let word_start = i;
                 while i < n && (raw[i] as char).is_ascii_alphabetic() {
                     i += 1;
                 }
+                let word = std::str::from_utf8(&raw[word_start..i]).unwrap_or("");
                 // optional numeric parameter
                 if i < n && (raw[i] == b'-' || raw[i] == b'+') {
                     i += 1;
                 }
+                let digits_start = i;
                 while i < n && raw[i].is_ascii_digit() {
                     i += 1;
                 }
+                let num: Option<i32> = if i > digits_start {
+                    std::str::from_utf8(&raw[digits_start..i])
+                        .ok()
+                        .and_then(|s| s.parse().ok())
+                } else {
+                    None
+                };
                 if i < n && raw[i] == b' ' {
                     i += 1;
+                }
+                if group_stack.iter().any(|g| g.2 == "fonttbl") {
+                    if word == "f" {
+                        if let Some(fnum) = num {
+                            if fnum >= 0 {
+                                pending_fontentry = Some(fnum);
+                            }
+                        }
+                    } else if word == "fcharset" {
+                        if let (Some(cs), Some(fe)) = (num, pending_fontentry) {
+                            if cs >= 0 {
+                                font_charsets.insert(fe, cs);
+                            }
+                        }
+                    }
                 }
             } else {
                 i += 1;
@@ -2153,6 +3039,9 @@ fn rtf_to_text(raw: &[u8]) -> String {
                     if skip_pending > 0 {
                         skip_pending -= 1;
                     } else {
+                        if pending_bytes.is_empty() {
+                            pending_font = cur_font;
+                        }
                         pending_bytes.push((h * 16 + l) as u8);
                     }
                     i += 3;
@@ -2232,6 +3121,7 @@ fn rtf_to_text(raw: &[u8]) -> String {
                 if starred || is_dest {
                     g.0 = true;
                     pending_bytes.clear();
+                    pending_font = None;
                     continue;
                 }
             }
@@ -2295,10 +3185,30 @@ fn rtf_to_text(raw: &[u8]) -> String {
             "uc" => {
                 uc_n = num.unwrap_or(1);
             }
+            "f" => {
+                // v2.0.6: font switch — flush so bytes already buffered under
+                // the previous font's codepage never blend with the next
+                // run's, and stamp new text with the font whose \fcharset
+                // picks its codepage. (Mirrors the Python parser.)
+                if let Some(fnum) = num {
+                    if fnum >= 0 {
+                        flush_bytes!();
+                        cur_font = Some(fnum);
+                    }
+                }
+            }
+            "plain" => {
+                // v2.0.6: \plain resets character formatting including the font.
+                flush_bytes!();
+                cur_font = None;
+            }
             "ansicpg" => {
                 if let Some(cp) = num {
                     if cp > 0 {
                         codepage = cp as u32;
+                        if declared_codepage.is_none() {
+                            declared_codepage = Some(cp as u32);
+                        }
                     }
                 }
             }
@@ -2342,7 +3252,65 @@ fn rtf_to_text(raw: &[u8]) -> String {
         out.push('\u{FFFD}'); // truncated pair at end of input
     }
     flush_bytes!();
-    out
+    // v2.0.6: fold Arabic presentation forms (shaped glyphs / ligatures) to
+    // their base letters — the same word stored as ﻟ / ﻠ / ﻼ must count as
+    // one type, not three. Restricted NFKC via the generated
+    // RTF_PRESENTATION_NFKC table; mirrored by _fold_arabic_presentation in
+    // the Python parser (same Unicode data → identical results).
+    let (text, folded) = fold_arabic_presentation(&out);
+    let replacement_chars = text.matches('\u{FFFD}').count();
+    let mut warnings: Vec<String> = Vec::new();
+    if declared_codepage.is_none() && font_charsets.is_empty() {
+        warnings.push(
+            "no codepage declared (no \\ansicpg, no \\fcharset): non-UTF-8 \
+             byte runs were decoded as Windows-1252 (RTF spec default)"
+                .to_string(),
+        );
+    }
+    if utf8_sniffed_runs > 0 {
+        warnings.push(format!(
+            "{} byte run(s) decoded as UTF-8 although a legacy codepage was \
+             declared — the producer disagrees with its own header",
+            utf8_sniffed_runs
+        ));
+    }
+    if replacement_chars > 0 {
+        warnings.push(format!(
+            "{} undecodable byte(s) became U+FFFD",
+            replacement_chars
+        ));
+    }
+    if folded > 0 {
+        warnings.push(format!(
+            "{} Arabic presentation-form glyph(s) folded to base letters",
+            folded
+        ));
+    }
+    (text, warnings)
+}
+
+/// v2.0.6: fold Arabic presentation-form glyphs (U+FB50-U+FDFF /
+/// U+FE70-FEFF) to their base letters using the generated
+/// RTF_PRESENTATION_NFKC table. Returns (folded_text, chars_changed).
+/// Code points in the blocks but absent from the table have identity NFKC
+/// and pass through unchanged — identical to the Python per-char NFKC.
+fn fold_arabic_presentation(s: &str) -> (String, usize) {
+    let mut folded = String::with_capacity(s.len());
+    let mut count = 0usize;
+    for ch in s.chars() {
+        let cp = ch as u32;
+        let in_block =
+            (0xFB50..=0xFDFF).contains(&cp) || (0xFE70..=0xFEFF).contains(&cp);
+        if in_block {
+            if let Ok(idx) = RTF_PRESENTATION_NFKC.binary_search_by_key(&cp, |e| e.0) {
+                folded.push_str(RTF_PRESENTATION_NFKC[idx].1);
+                count += 1;
+                continue;
+            }
+        }
+        folded.push(ch);
+    }
+    (folded, count)
 }
 
 /// Convert RTF files to plain UTF-8 text ("convert to low-size format").
@@ -2370,6 +3338,10 @@ async fn convert_corpus_files(
     let mut converted_paths: Vec<String> = Vec::new();
     let mut errors: Vec<String> = Vec::new();
     let mut skipped: Vec<String> = Vec::new();
+    // v2.0.6: honest conversion diagnostics — "converted" must never
+    // silently mean "deformed" (e.g. a file with no declared codepage falls
+    // back to cp1252 per the spec, and the user deserves to know).
+    let mut warnings: Vec<String> = Vec::new();
 
     let rtf_paths: Vec<&String> = paths
         .iter()
@@ -2431,7 +3403,15 @@ async fn convert_corpus_files(
             continue;
         }
 
-        let text = rtf_to_text(&raw);
+        let (text, file_warnings) = rtf_to_text_with_diagnostics(&raw);
+        for w in &file_warnings {
+            warn!(
+                target: "convert",
+                "{}: {}",
+                filename, w
+            );
+            warnings.push(format!("'{}': {}", filename, w));
+        }
         if text.trim().is_empty() {
             errors.push(format!(
                 "'{}': conversion produced no text (the file may not be a valid RTF document)",
@@ -2476,6 +3456,7 @@ async fn convert_corpus_files(
                     "dst": target_str,
                     "bytes_in": bytes_in,
                     "bytes_out": bytes_out,
+                    "warnings": file_warnings,
                 }));
             }
             Err(e) => {
@@ -2511,6 +3492,7 @@ async fn convert_corpus_files(
         "bytes_out": total_out,
         "errors": errors,
         "skipped": skipped,
+        "warnings": warnings,
     }).to_string()
 }
 
@@ -3345,7 +4327,7 @@ mod upload_registry_tests {
 
 #[cfg(test)]
 mod rtf_tests {
-    use super::rtf_to_text;
+    use super::{fold_arabic_presentation, rtf_encoding_for_charset, rtf_to_text, rtf_to_text_with_diagnostics, RTF_PRESENTATION_NFKC};
 
     #[test]
     fn plain_ascii_text_flows_through() {
@@ -3447,9 +4429,13 @@ mod rtf_tests {
 
     #[test]
     fn negative_unicode_escape_arabic_presentation() {
-        // U+FDF2 (ﷲ, ARABIC LIGATURE BISMILLAH) = 65010 → \u-526
+        // U+FDF2 (ﷲ, ARABIC LIGATURE ALLAH) = 65010 → \u-526.
+        // v2.0.6: the converter folds Arabic presentation forms to their
+        // base letters (restricted NFKC), so the ligature arrives as the
+        // word itself — the same word must count as one type, not as a
+        // shaped-glyph variant. (Python fixture: test_rtf_parsing.py)
         let rtf: &[u8] = br"{\rtf1\ansi \u-526 ?}";
-        assert_eq!(rtf_to_text(rtf), "\u{FDF2}");
+        assert_eq!(rtf_to_text(rtf), "\u{0627}\u{0644}\u{0644}\u{0647}");
     }
 
     #[test]
@@ -3535,6 +4521,273 @@ mod rtf_tests {
         // end of the \u arm).
         let rtf: &[u8] = br"{\rtf1\ansi\uc1\u1575\u1604 }";
         assert_eq!(rtf_to_text(rtf), "\u{0627}\u{0644}");
+    }
+
+    // ───────────────── v2.0.6: Arabic encoding robustness ─────────────────
+    // Same fixtures as engine/tests/test_v206_arabic_encoding.py — the two
+    // parsers must stay in lockstep. Field report: Arabic RTF converted to
+    // TXT by v2.0.5 came out deformed; root causes fixed here are raw high
+    // bytes (F1), UTF-8 sniffing (F2), \fcharset resolution (F3),
+    // presentation-form folding (F4), \ansicpg group scoping (F5), and
+    // honest diagnostics (F6).
+
+    fn hh(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("\\'{b:02x}")).collect()
+    }
+
+    #[test]
+    fn v206_fcharset178_without_ansicpg_decodes_arabic() {
+        // Word writes the byte encoding per FONT: an Arabic document can
+        // carry \fcharset178 and no \ansicpg at all. v2.0.5 fell back to
+        // cp1252 and shredded every letter. This is the user's real case.
+        let mut rtf = String::from(
+            "{\\rtf1\\ansi{\\fonttbl{\\f0\\fswiss\\fcharset178 Arabic Font;}}\\f0\\fs24 ",
+        );
+        rtf.push_str(&hh(&[0xC7, 0xE1, 0xCC, 0xE3, 0xC7, 0xE4]));
+        rtf.push('}');
+        assert_eq!(
+            rtf_to_text(rtf.as_bytes()),
+            "\u{0627}\u{0644}\u{062c}\u{0645}\u{0627}\u{0646}" // الجمان
+        );
+    }
+
+    #[test]
+    fn v206_fcharset178_wins_over_cp1252_default_per_font() {
+        // Latin font 0 (charset 0 → document codepage) and Arabic font 1
+        // (\fcharset178): each run decodes under its own font's charset.
+        let mut rtf = String::from(
+            "{\\rtf1\\ansi{\\fonttbl{\\f0\\fcharset0 Times New Roman;}{\\f1\\fcharset178 Arabic;}}\\f0 ",
+        );
+        rtf.push_str(&hh(&[0xE9]));
+        rtf.push_str(" \\f1 ");
+        rtf.push_str(&hh(&[0xC7, 0xE1]));
+        rtf.push('}');
+        assert_eq!(rtf_to_text(rtf.as_bytes()), "\u{00e9} \u{0627}\u{0644}");
+    }
+
+    #[test]
+    fn v206_ansicpg_still_used_when_font_charset_is_ansi() {
+        // \fcharset0 = ANSI = the document codepage per the spec.
+        let mut rtf = String::from(
+            "{\\rtf1\\ansi\\ansicpg1256{\\fonttbl{\\f0\\fcharset0 Arial;}}\\f0 ",
+        );
+        rtf.push_str(&hh(&[0xC7, 0xE1]));
+        rtf.push('}');
+        assert_eq!(rtf_to_text(rtf.as_bytes()), "\u{0627}\u{0644}");
+    }
+
+    #[test]
+    fn v206_font_table_never_leaks_into_output() {
+        let rtf: &[u8] =
+            br"{\rtf1\ansi{\fonttbl{\f0\fswiss\fcharset178 Arabic Font;}}\f0 text}";
+        let out = rtf_to_text(rtf);
+        assert_eq!(out, "text");
+        assert!(!out.contains("Arabic Font"));
+    }
+
+    #[test]
+    fn v206_unknown_charset_falls_back_to_document_codepage() {
+        // charset 130 (Johab) and 255 (OEM) have no cross-runtime codec —
+        // both parsers deliberately fall back to the document codepage.
+        assert_eq!(rtf_encoding_for_charset(130), None);
+        assert_eq!(rtf_encoding_for_charset(255), None);
+        assert_eq!(rtf_encoding_for_charset(178), Some(1256));
+        let mut rtf = String::from(
+            "{\\rtf1\\ansi\\ansicpg1256{\\fonttbl{\\f0\\fcharset130 Weird;}}\\f0 ",
+        );
+        rtf.push_str(&hh(&[0xC7, 0xE1]));
+        rtf.push('}');
+        assert_eq!(rtf_to_text(rtf.as_bytes()), "\u{0627}\u{0644}");
+    }
+
+    #[test]
+    fn v206_raw_cp1256_body_bytes_decode() {
+        // F1: bare codepage bytes in the body are bytes, not Latin-1.
+        // The bytes are سلام's cp1256 encoding (d3 e1 c7 e3), asserted via
+        // the decoder itself in the Python fixture.
+        let mut rtf: Vec<u8> = br"{\rtf1\ansi\ansicpg1256 ".to_vec();
+        rtf.extend_from_slice(&[0xD3, 0xE1, 0xC7, 0xE3]);
+        rtf.push(b'}');
+        assert_eq!(
+            rtf_to_text(&rtf),
+            "\u{0633}\u{0644}\u{0627}\u{0645}"
+        );
+    }
+
+    #[test]
+    fn v206_raw_bytes_blend_with_hex_escapes_in_order() {
+        // mixing \'hh and raw bytes inside one run keeps document order
+        let mut rtf: Vec<u8> = br"{\rtf1\ansi\ansicpg1256 ".to_vec();
+        rtf.extend_from_slice(b"\'d3");
+        rtf.extend_from_slice(b" \xe1 "); // raw cp1256 byte ل in the body
+        rtf.extend_from_slice(b"\'c7\'e3");
+        rtf.push(b'}');
+        assert_eq!(
+            rtf_to_text(&rtf),
+            "\u{0633} \u{0644} \u{0627}\u{0645}" // س ل ا م
+        );
+    }
+
+    #[test]
+    fn v206_utf8_word_in_hex_escapes_is_sniffed() {
+        // F2: UTF-8 bytes in \'hh under a cp1256 declaration (broken
+        // producer) — word-length run decodes as UTF-8 + a warning is raised.
+        let utf8 = "\u{0633}\u{0644}\u{0627}\u{0645}".as_bytes(); // سلام
+        let mut rtf = String::from("{\\rtf1\\ansi\\ansicpg1256 ");
+        rtf.push_str(&hh(utf8));
+        rtf.push('}');
+        let (text, warnings) = rtf_to_text_with_diagnostics(rtf.as_bytes());
+        assert_eq!(text, "\u{0633}\u{0644}\u{0627}\u{0645}");
+        assert!(warnings.iter().any(|w| w.contains("UTF-8")));
+    }
+
+    #[test]
+    fn v206_single_utf8_char_pair_does_not_sniff() {
+        // ONE multi-byte char — stays on the declared codepage. The
+        // evidence-based threshold: real cp1256 files contain hundreds of
+        // accidental valid-UTF-8 letter+punct PAIRS (60 in the user's file).
+        let mut rtf = String::from("{\\rtf1\\ansi\\ansicpg1256 ");
+        rtf.push_str(&hh(&[0xC3, 0xA9]));
+        rtf.push('}');
+        let (text, warnings) = rtf_to_text_with_diagnostics(rtf.as_bytes());
+        // cp1256 decode (c3 → أ, a9 → ©), NOT the UTF-8 é
+        assert_eq!(text, "\u{0623}\u{00a9}");
+        assert!(warnings.iter().all(|w| !w.contains("UTF-8")));
+    }
+
+    #[test]
+    fn v206_cp1256_letter_punct_pair_never_sniffs() {
+        // THE measured false positive: ا، (c7 a1) is valid UTF-8 — a naive
+        // sniff turned 60 of these into Latin-ext gibberish on the real file.
+        let rtf: &[u8] = br"{\rtf1\ansi\ansicpg1256 \'c7\'a1}";
+        let (text, warnings) = rtf_to_text_with_diagnostics(rtf);
+        assert_eq!(text, "\u{0627}\u{060c}"); // ا،
+        assert!(warnings.iter().all(|w| !w.contains("UTF-8")));
+    }
+
+    #[test]
+    fn v206_ansicpg65001_decodes_utf8_directly() {
+        // declared UTF-8 — no sniffing, exact decode
+        let utf8 = "\u{0627}\u{0644}\u{0633}\u{0644}\u{0627}\u{0645} \u{0639}\u{0644}\u{064a}\u{0643}\u{0645}".as_bytes();
+        let mut rtf = String::from("{\\rtf1\\ansi\\ansicpg65001 ");
+        rtf.push_str(&hh(utf8));
+        rtf.push('}');
+        let (text, warnings) = rtf_to_text_with_diagnostics(rtf.as_bytes());
+        assert_eq!(
+            text,
+            "\u{0627}\u{0644}\u{0633}\u{0644}\u{0627}\u{0645} \u{0639}\u{0644}\u{064a}\u{0643}\u{0645}"
+        );
+        assert!(warnings.iter().all(|w| !w.contains("UTF-8")));
+    }
+
+    #[test]
+    fn v206_lam_alef_ligature_folds() {
+        // F4: U+FEFB lam-alef isolated ligature → لا
+        let rtf: &[u8] = br"{\rtf1\ansi \u65275?}";
+        let (text, warnings) = rtf_to_text_with_diagnostics(rtf);
+        assert_eq!(text, "\u{0644}\u{0627}");
+        assert!(warnings
+            .iter()
+            .any(|w| w.contains("presentation-form")));
+    }
+
+    #[test]
+    fn v206_shaped_letters_fold() {
+        // U+FEDD/FEDE/FEDF/FEE0 = ل in its four presentation shapes
+        let rtf: &[u8] =
+            br"{\rtf1\ansi \u65245?\u65246?\u65247?\u65248?}";
+        let (text, warnings) = rtf_to_text_with_diagnostics(rtf);
+        assert_eq!(text, "\u{0644}\u{0644}\u{0644}\u{0644}");
+        assert!(warnings
+            .iter()
+            .any(|w| w.contains("4 Arabic presentation-form")));
+    }
+
+    #[test]
+    fn v206_fold_is_restricted_to_arabic_blocks() {
+        // ﬁ (U+FB01) and ① (U+2460) are compatibility mappings too but MUST
+        // NOT fold — blanket NFKC is a linguistic change far beyond Arabic.
+        // ﬁ lives OUTSIDE the two presentation blocks → untouched.
+        assert_eq!(fold_arabic_presentation("\u{FB01}").0, "\u{FB01}");
+        assert_eq!(fold_arabic_presentation("\u{2460}").0, "\u{2460}");
+        assert_eq!(fold_arabic_presentation("\u{0644}").0, "\u{0644}");
+    }
+
+    #[test]
+    fn v206_ansicpg_is_group_scoped() {
+        // F5: a nested \ansicpg cannot leak past its closing brace
+        let rtf: &[u8] = br"{\rtf1\ansi{\ansicpg1256 \'c7\'e1}\par \'e9}";
+        assert_eq!(rtf_to_text(rtf), "\u{0627}\u{0644}\n\n\u{00e9}");
+    }
+
+    #[test]
+    fn v206_font_switch_flushes_byte_run() {
+        // bytes under font 1 (cp1256) must not blend into font 0's run
+        let mut rtf = String::from(
+            "{\\rtf1\\ansi{\\fonttbl{\\f0\\fcharset0 Times;}{\\f1\\fcharset178 Arabic;}}\\f1 ",
+        );
+        rtf.push_str(&hh(&[0xC7, 0xE1]));
+        rtf.push_str("\\f0 x}");
+        assert_eq!(rtf_to_text(rtf.as_bytes()), "\u{0627}\u{0644}x");
+    }
+
+    #[test]
+    fn v206_plain_resets_font() {
+        let mut rtf = String::from(
+            "{\\rtf1\\ansi{\\fonttbl{\\f0\\fcharset0 Times;}{\\f1\\fcharset178 Arabic;}}\\f1 x\\plain ",
+        );
+        rtf.push_str(&hh(&[0xE9]));
+        rtf.push('}');
+        assert_eq!(rtf_to_text(rtf.as_bytes()), "x\u{00e9}");
+    }
+
+    #[test]
+    fn v206_no_codepage_declaration_warns_cp1252() {
+        // F6: spec-correct cp1252 fallback, honestly reported
+        let rtf: &[u8] = br"{\rtf1\ansi \'c7\'e1}";
+        let (text, warnings) = rtf_to_text_with_diagnostics(rtf);
+        assert_eq!(text, "\u{00c7}\u{00e1}");
+        assert!(warnings.iter().any(|w| w.contains("Windows-1252")));
+    }
+
+    #[test]
+    fn v206_replacement_chars_reported() {
+        // cp1252 has undefined slots (0x81, 0x8D, 0x8F, 0x90, 0x9D)
+        let rtf: &[u8] = br"{\rtf1\ansi\ansicpg1252 \'81\'8d\'8f}";
+        let (text, warnings) = rtf_to_text_with_diagnostics(rtf);
+        assert_eq!(text.matches('\u{FFFD}').count(), 3);
+        assert!(warnings.iter().any(|w| w.contains("U+FFFD")));
+    }
+
+    #[test]
+    fn v206_clean_file_has_no_warnings() {
+        let mut rtf = String::from("{\\rtf1\\ansi\\ansicpg1256 ");
+        rtf.push_str(&hh(&[0xD3, 0xE1, 0xC7, 0xE3]));
+        rtf.push('}');
+        let (_text, warnings) = rtf_to_text_with_diagnostics(rtf.as_bytes());
+        assert!(warnings.is_empty(), "unexpected warnings: {warnings:?}");
+    }
+
+    #[test]
+    fn v206_fold_table_matches_python_unicodedata_samples() {
+        // The RTF_PRESENTATION_NFKC table was generated from the Unicode
+        // character database (scripts/gen_rust_fold_table.py). These sample
+        // entries pin the data both parsers rely on; the Python side uses
+        // unicodedata directly and asserts the same values.
+        let cases: &[(u32, &str)] = &[
+            (0xFEFB, "\u{0644}\u{0627}"), // lam-alef isolated ligature
+            (0xFEFC, "\u{0644}\u{0627}"), // lam-alef final ligature
+            (0xFDF2, "\u{0627}\u{0644}\u{0644}\u{0647}"), // Allah ligature
+            (0xFEDD, "\u{0644}"),         // lam isolated
+            (0xFEE0, "\u{0644}"),         // lam medial
+            (0xFE70, " \u{064B}"),        // fathatan isolated (leading space!)
+        ];
+        for (cp, want) in cases {
+            let idx = RTF_PRESENTATION_NFKC
+                .binary_search_by_key(cp, |e| e.0)
+                .expect("code point must be in the fold table");
+            assert_eq!(RTF_PRESENTATION_NFKC[idx].1, *want, "cp {cp:#x}");
+        }
     }
 }
 
