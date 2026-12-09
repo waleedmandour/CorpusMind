@@ -2028,7 +2028,9 @@ fn rtf_encoding_for_codepage(cp: u32) -> &'static encoding_rs::Encoding {
 /// other legacy codepage the two implementations already agree (defined
 /// bytes decode identically, remaining holes error to U+FFFD in both).
 /// CI round 1 caught this via the `v206_replacement_chars_reported` fixture.
-fn remap_windows1252_holes(encoding: &encoding_rs::Encoding, mut s: String) -> String {
+/// (&'static: Encoding::name takes &'static self; every encoding_rs encoding
+/// is a static constant, so the flush site's `resolved` reference qualifies.)
+fn remap_windows1252_holes(encoding: &'static encoding_rs::Encoding, mut s: String) -> String {
     if encoding.name() == "windows-1252" {
         for c in ["\u{0081}", "\u{008D}", "\u{008F}", "\u{0090}", "\u{009D}"] {
             s = s.replace(c, "\u{FFFD}");
