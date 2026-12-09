@@ -34,7 +34,12 @@ async def ingest_document(
     # MB/s) and was called directly in this async function — a 50 MB RTF
     # froze the event loop for ~15 s. Same rationale as the parse_document
     # to_thread wrap below (Fix #2).
-    cleaned_text, fmt, encoding = await asyncio.to_thread(parse_file, filename, raw)
+    # v2.0.6: the declared corpus language is passed through so legacy
+    # single-byte codepage text (cp1256 Arabic, cp1255 Hebrew, …) gets a
+    # deterministic decode candidate instead of statistical guesswork.
+    cleaned_text, fmt, encoding = await asyncio.to_thread(
+        parse_file, filename, raw, language=lang
+    )
 
     # Detect language if not pinned (best-effort — falls back to corpus default)
     detected = lang

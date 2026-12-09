@@ -15,8 +15,11 @@ Each parser returns the cleaned plain text. Supported formats:
 """
 from __future__ import annotations
 
+import codecs
 import csv
 import io
+import re
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -40,13 +43,166 @@ def detect_format(filename: str) -> str:
     return ext
 
 
-def decode_bytes(raw: bytes) -> tuple[str, str]:
-    """Detect encoding and return (text, encoding_name)."""
+# v2.0.6: language-prior candidates for legacy single-byte codepages.
+# Evidence (measured with charset_normalizer 3.4.x, scripts/audit_…):
+#   - a full sentence of cp1256 Arabic can be detected as cp932 (short text),
+#   - a full sentence of cp1255 Hebrew can be detected as cp1251.
+# When the corpus language is DECLARED by the user, that declaration is a
+# stronger prior than statistical detection: decode the bytes under the
+# language's legacy codepage too and keep the decode whose letters actually
+# belong to the declared language's script. Language-agnostic by design —
+# every script gets its own block set; nothing here special-cases Arabic.
+# Restricted to scripts with DISTINCT Unicode blocks (where the score can
+# discriminate); Latin-script languages and CJK stay on charset_normalizer.
+_LANGUAGE_CODEPAGE_PRIORS: dict[str, str] = {
+    "ar": "cp1256", "fa": "cp1256", "ur": "cp1256",
+    "he": "cp1255",
+    "ru": "cp1251", "uk": "cp1251", "bg": "cp1251",
+    "el": "cp1253",
+    "th": "cp874",
+}
+
+_LANGUAGE_SCRIPT_BLOCKS: dict[str, tuple[tuple[int, int], ...]] = {
+    "ar": ((0x0600, 0x06FF), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF)),
+    "fa": ((0x0600, 0x06FF), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF)),
+    "ur": ((0x0600, 0x06FF), (0xFB50, 0xFDFF), (0xFE70, 0xFEFF)),
+    "he": ((0x0590, 0x05FF), (0xFB1D, 0xFB4F)),
+    "ru": ((0x0400, 0x04FF),),
+    "uk": ((0x0400, 0x04FF),),
+    "bg": ((0x0400, 0x04FF),),
+    "el": ((0x0370, 0x03FF), (0x1F00, 0x1FFF)),
+    "th": ((0x0E00, 0x0E7F),),
+}
+
+
+def _script_plausibility(text: str, language: str) -> float:
+    """Fraction of non-space letters that belong to the language's script.
+
+    0.0 when the language has no block set or the text has no letters —
+    an implausible candidate never wins on a zero score.
+    """
+    blocks = _LANGUAGE_SCRIPT_BLOCKS.get((language or "").lower())
+    if not blocks:
+        return 0.0
+    total = 0
+    in_script = 0
+    for ch in text:
+        if ch.isspace():
+            continue
+        o = ord(ch)
+        if not ch.isalpha():
+            continue
+        total += 1
+        if any(lo <= o <= hi for lo, hi in blocks):
+            in_script += 1
+    if total == 0:
+        return 0.0
+    return in_script / total
+
+
+def decode_bytes(raw: bytes, language: str | None = None) -> tuple[str, str]:
+    """Detect encoding and return (text, encoding_name).
+
+    v2.0.6: exact encodings are resolved deterministically before the
+    statistical fallback, in this order:
+
+      1. BOM-marked UTF-32/UTF-16/UTF-8 (the BOM is the declaration).
+      2. strict UTF-8 — a byte string that passes strict UTF-8 validation IS
+         UTF-8; guessing cp1252/cp1256 for it would be a bug, not a
+         heuristic. This also makes UTF-8 detection O(n) instead of the
+         much slower charset_normalizer pass on large corpus files.
+      3. charset_normalizer (unchanged fallback) for legacy single-byte
+         codepages such as cp1256 Arabic, cp1255 Hebrew, cp1251 Cyrillic.
+      4. declared-language prior: when the corpus language is known and maps
+         to a legacy codepage, the bytes are ALSO decoded under that codepage
+         and kept if the letters land in the language's own script block —
+         charset_normalizer alone mis-detects short Arabic/Hebrew text (measured:
+         cp1256 → cp932, cp1255 → cp1251). No declaration → no override.
+    """
+    if raw.startswith(codecs.BOM_UTF8):
+        return raw.decode("utf-8-sig"), "utf-8-sig"
+    if raw.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        return raw.decode("utf-32"), "utf-32"
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return raw.decode("utf-16"), "utf-16"
+    try:
+        return raw.decode("utf-8"), "utf-8"
+    except UnicodeDecodeError:
+        pass
     result = from_bytes(raw).best()
     if result is None:
         # Last-resort UTF-8 with replacement chars
         return raw.decode("utf-8", errors="replace"), "utf-8-replacement"
-    return str(result), result.encoding or "utf-8"
+    text = str(result)
+    encoding = result.encoding or "utf-8"
+    # Declared-language prior (step 4).
+    prior_enc = _LANGUAGE_CODEPAGE_PRIORS.get((language or "").lower())
+    if prior_enc and prior_enc != encoding:
+        try:
+            prior_text = raw.decode(prior_enc)
+        except UnicodeDecodeError:
+            prior_text = None
+        if prior_text is not None:
+            prior_score = _script_plausibility(prior_text, language or "")
+            best_score = _script_plausibility(text, language or "")
+            # Near-certainty conditions, asymmetric on purpose: the override
+            # may only fire when the charset_normalizer decode contains
+            # (almost) NO letters of the declared script AND the prior decode
+            # is (almost) entirely such letters. Measured counter-case: a
+            # cp1251 Russian file inside a declared-ar corpus decodes under
+            # cp1256 to ~2/3 "Arabic" letters — coherent-enough mojibake —
+            # so a mere "prior beats alternative" comparison would silently
+            # corrupt real Russian files. With the tight pair below the
+            # Russian case scores 0.667/0.0 and stays on charset_normalizer,
+            # while genuinely mis-detected short Arabic/Hebrew files score
+            # ~1.0/~0.0 and get rescued. When in doubt, do nothing: the
+            # statistical result is at least never worse than v2.0.5.
+            if prior_score >= 0.85 and best_score <= 0.10:
+                log.info(
+                    "encoding_prior_override",
+                    charset_normalizer=encoding,
+                    chosen=prior_enc,
+                    script_score=round(prior_score, 3),
+                )
+                return prior_text, prior_enc
+    return text, encoding
+
+
+# v2.0.6: Arabic presentation forms (U+FB50-U+FDFF Arabic Presentation
+# Forms-A, U+FE70-U+FEFF Forms-B) are pre-shaped glyphs — ligatures and
+# positional variants the font renders from the SAME underlying letters.
+# Files that store text in these forms (some PDF extractors, old Mac/legacy
+# toolchains, some RTF producers) must be folded back to standard letters
+# (NFKC restricted to exactly these two blocks), or the same word counts as
+# two different types and silently corrupts frequencies, collocations and
+# type counts. Restricted — NOT blanket NFKC, which would also fold "ﬁ"
+# → "fi", "①" → "1" etc., a linguistic change far beyond Arabic.
+_ARABIC_PRESENTATION_RE = re.compile("[\uFB50-\uFDFF\uFE70-\uFEFF]")
+
+
+def _fold_arabic_presentation(text: str) -> tuple[str, int]:
+    """Fold Arabic presentation-form glyphs to their base letters.
+
+    Returns (folded_text, number_of_chars_changed). Per-character NFKC
+    restricted to the two presentation blocks; no other character is
+    touched. The Rust converter (desktop/src-tauri/src/lib.rs) folds with
+    the RTF_PRESENTATION_NFKC table generated from the same Unicode data —
+    keep the two sides in lockstep (see scripts/gen_rust_fold_table.py).
+    """
+    if _ARABIC_PRESENTATION_RE.search(text) is None:
+        return text, 0
+    chars: list[str] = []
+    folded = 0
+    for ch in text:
+        o = ord(ch)
+        if 0xFB50 <= o <= 0xFDFF or 0xFE70 <= o <= 0xFEFF:
+            n = unicodedata.normalize("NFKC", ch)
+            if n != ch:
+                folded += 1
+            chars.append(n)
+        else:
+            chars.append(ch)
+    return "".join(chars), folded
 
 
 def _clean_text(text: str) -> str:
@@ -59,7 +215,12 @@ def _clean_text(text: str) -> str:
     # decomposed form (NFD, é = U+0065 + U+0301). This inflates type
     # counts and breaks frequency/collocation accuracy. Arabic is
     # especially affected — many text editors produce NFD.
-    import unicodedata
+    # v2.0.6: fold Arabic presentation forms first (same word must not be
+    # counted as two types when a file stores shaped glyphs — affects every
+    # ingest path, e.g. PDF/DOCX extractors that emit presentation forms).
+    text, folded = _fold_arabic_presentation(text)
+    if folded:
+        log.info("ingest_presentation_forms_folded", count=folded)
     text = unicodedata.normalize("NFC", text)
     # Normalize Unicode line endings + collapse runs of whitespace
     text = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -85,8 +246,10 @@ def parse_txt(raw: bytes) -> str:
     return _clean_text(text)
 
 
-def parse_md(raw: bytes) -> str:
-    text, _ = decode_bytes(raw)
+def parse_md(raw: bytes, decoded: tuple[str, str] | None = None) -> str:
+    # v2.0.6: optional pre-decoded (text, encoding) — parse_file decodes once
+    # for every text-based format instead of paying charset_normalizer twice.
+    text, _ = decoded if decoded is not None else decode_bytes(raw)
     # Conservative markdown strip: headers, emphasis, code, links
     out_lines = []
     in_code = False
@@ -135,8 +298,8 @@ def parse_pdf(raw: bytes) -> str:
     return _clean_text("\n".join(parts))
 
 
-def parse_html(raw: bytes) -> str:
-    text, _enc = decode_bytes(raw)
+def parse_html(raw: bytes, decoded: tuple[str, str] | None = None) -> str:
+    text, _enc = decoded if decoded is not None else decode_bytes(raw)
     soup = BeautifulSoup(text, "lxml")
     # Strip script/style
     for tag in soup(["script", "style", "noscript"]):
@@ -149,7 +312,7 @@ def parse_html(raw: bytes) -> str:
     return _clean_text(soup.get_text(separator="\n"))
 
 
-def parse_xml(raw: bytes) -> str:
+def parse_xml(raw: bytes, decoded: tuple[str, str] | None = None) -> str:
     """Parse XML files, preserving structural boundaries for corpus linguistics.
 
     Handles TEI (Text Encoding Initiative) and BNC-style XML corpora by:
@@ -161,7 +324,7 @@ def parse_xml(raw: bytes) -> str:
 
     For non-TEI XML, falls back to extracting all text content with \\n separators.
     """
-    text, _ = decode_bytes(raw)
+    text, _ = decoded if decoded is not None else decode_bytes(raw)
     # Fix #12: Use defusedxml to prevent XXE attacks when parsing untrusted XML.
     # BeautifulSoup with "lxml-xml" uses lxml under the hood, which is vulnerable
     # to XXE by default. defusedxml is a drop-in replacement that blocks
@@ -255,8 +418,8 @@ def _extract_children(node, parts: list[str], is_tei: bool) -> None:
         _extract_text_recursive(child, parts, is_tei)
 
 
-def parse_csv(raw: bytes) -> str:
-    text, _enc = decode_bytes(raw)
+def parse_csv(raw: bytes, decoded: tuple[str, str] | None = None) -> str:
+    text, _enc = decoded if decoded is not None else decode_bytes(raw)
     reader = csv.DictReader(io.StringIO(text))
     # Prefer a column literally named 'text', otherwise the first column
     field = "text" if "text" in (reader.fieldnames or []) else (reader.fieldnames or ["text"])[0]
@@ -301,14 +464,56 @@ _RTF_CODEPAGES: dict[int, str] = {
     874: "cp874", 932: "cp932", 936: "gbk", 949: "cp949", 950: "big5",
     10000: "mac_roman", 1250: "cp1250", 1251: "cp1251", 1253: "cp1253",
     1254: "cp1254", 1255: "cp1255", 1256: "cp1256", 1257: "cp1257", 1258: "cp1258",
+    # v2.0.6: UTF-8 documents. Some producers (macOS TextEdit, pandoc,
+    # several docx→rtf converters) declare \ansicpg65001 and write UTF-8
+    # bytes in \'hh runs; without this entry those bytes were decoded as
+    # cp1252 → mojibake. Declared UTF-8 needs no sniffing at all.
+    65001: "utf-8",
+}
+
+# v2.0.6: \fcharsetN → Windows codepage, per the RTF spec. Word writes the
+# byte encoding per FONT (\fcharset178 Arabic inside the font table), not
+# only \ansicpg per document — an Arabic file with \fcharset178 but NO
+# \ansicpg decoded every \ 'hh byte as cp1252 in v2.0.5 and shredded Arabic
+# into Latin-1 mojibake (validated against a real 41 MB newspaper RTF:
+# 639,883 mojibake chars → 904 after this fix). Values 0/1 (ANSI/default)
+# and any unmapped charset fall back to the document codepage.
+# Kept in lockstep with RTF_CHARSET_CODEPAGES in desktop/src-tauri/src/lib.rs:
+# charset 130 (Johab) and 255 (OEM) deliberately fall back to the document
+# codepage in BOTH parsers (no cross-runtime codec pair exists), and
+# charset 2 (Symbol) has no codepage at all — same fallback.
+_RTF_CHARSET_CODEPAGES: dict[int, str] = {
+    77: "mac_roman", 128: "cp932", 129: "cp949", 134: "gbk", 136: "big5",
+    161: "cp1253", 162: "cp1254", 163: "cp1258", 177: "cp1255", 178: "cp1256",
+    186: "cp1257", 204: "cp1251", 222: "cp874", 238: "cp1250",
 }
 
 
 def parse_rtf(raw: bytes) -> str:
     """Convert raw RTF bytes to plain text (mirror of the desktop converter)."""
+    return parse_rtf_with_diagnostics(raw)[0]
+
+
+def parse_rtf_with_diagnostics(raw: bytes) -> tuple[str, dict[str, Any]]:
+    """parse_rtf plus honest diagnostics — the converter never silently
+    deforms. Returns (text, diagnostics) where diagnostics carries:
+
+      declared_codepage          \\ansicpg value as str, else None
+      utf8_sniffed_runs          byte runs decoded as UTF-8 despite a
+                                 non-UTF-8 codepage (producer mismatch)
+      replacement_chars          U+FFFD produced by undecodable bytes
+      folded_presentation_forms  Arabic shaped glyphs folded to letters
+      warnings                   human-readable list, logged at ingest
+
+    Text output is IDENTICAL to the desktop Rust converter (rtf_to_text in
+    desktop/src-tauri/src/lib.rs) — every change here is mirrored there and
+    the fixtures in tests/test_rtf_parsing.py and the Rust rtf_tests module
+    stay the same.
+    """
     out: list[str] = []
-    group_stack: list[list[Any]] = []  # [skip_group, starred, first_control_word]
+    group_stack: list[list[Any]] = []  # [skip_group, starred, first_control_word, codepage_at_entry]
     codepage = "cp1252"
+    declared_codepage: str | None = None
     uc_n = 1
     skip_pending = 0
     # v2.0.3: RTF encodes astral-plane code points (emoji, some CJK) as two
@@ -318,26 +523,69 @@ def parse_rtf(raw: bytes) -> str:
     # anything unresolved becomes U+FFFD instead of a lone surrogate.
     pending_high: int | None = None
     pending = bytearray()
+    # v2.0.6: per-font byte encoding. \fN switches fonts; each font's
+    # \fcharsetN (captured from the font table) picks that font's codepage.
+    font_charsets: dict[int, int] = {}
+    cur_font: int | None = None           # font in effect for NEW text
+    pending_font: int | None = None       # font stamped when a byte run starts
+    pending_fontentry: int | None = None  # font number being read in fonttbl
+    utf8_sniffed_runs = 0
     n = len(raw)
     i = 0
 
+    def resolve_codepage(font: int | None) -> str:
+        cs = font_charsets.get(font) if font is not None else None
+        if cs is None or cs in (0, 1):
+            return codepage
+        return _RTF_CHARSET_CODEPAGES.get(cs) or codepage
+
     def flush() -> None:
-        nonlocal pending
-        if pending:
-            out.append(pending.decode(codepage, errors="replace"))
-            pending = bytearray()
+        nonlocal pending, pending_font, utf8_sniffed_runs
+        if not pending:
+            return
+        cp = resolve_codepage(pending_font)
+        text: str
+        if cp != "utf-8":
+            # v2.0.6: UTF-8 sniff — strict UTF-8 validation with TWO OR MORE
+            # multi-byte characters. Two is the evidence-based threshold: on
+            # a real 41 MB cp1256 newspaper RTF, single letter+punctuation
+            # pairs (e.g. \'c7\'a1 = "ا،") happen to be VALID UTF-8 and a
+            # naive sniff mis-decoded 60 of them; word-length runs (2+ chars)
+            # never occur as accidental cp1256/cp1255 pairs, while genuine
+            # UTF-8-in-\'hh producers emit whole words. Sniffing is a safety
+            # net for producers that write UTF-8 into \'hh while declaring a
+            # legacy codepage; files that declare \ansicpg65001 are decoded
+            # as UTF-8 directly, no sniffing.
+            try:
+                decoded = pending.decode("utf-8")
+                if sum(1 for ch in decoded if ord(ch) > 0x7F) >= 2:
+                    text = decoded
+                    utf8_sniffed_runs += 1
+                else:
+                    text = pending.decode(cp, errors="replace")
+            except UnicodeDecodeError:
+                text = pending.decode(cp, errors="replace")
+        else:
+            text = pending.decode("utf-8", errors="replace")
+        out.append(text)
+        pending = bytearray()
+        pending_font = None
 
     while i < n:
         b = raw[i]
         if b == 0x7B:  # {
             flush()
-            group_stack.append([False, False, ""])
+            group_stack.append([False, False, "", codepage])
             i += 1
             continue
         if b == 0x7D:  # }
             flush()
             if group_stack:
-                group_stack.pop()
+                g = group_stack.pop()
+                # v2.0.6: \ansicpg is group-scoped — a nested declaration can
+                # no longer leak past its closing brace onto the rest of the
+                # document.
+                codepage = g[3]
             i += 1
             continue
         in_skip = any(g[0] for g in group_stack)
@@ -347,6 +595,18 @@ def parse_rtf(raw: bytes) -> str:
                 continue
             if skip_pending > 0:
                 skip_pending -= 1
+            elif b >= 0x80:
+                # v2.0.6: raw high bytes are NOT Unicode — they are bytes in
+                # the codepage in effect (the RTF spec limits binary content
+                # to \'hh, but real-world producers emit bare cp1256/cp1252
+                # bytes in the body). chr(b) here turned 0xD3 into "Ó" and
+                # shredded entire cp1256 documents into Latin-1 mojibake;
+                # route them through the pending codepage run instead.
+                # ASCII stays on the fast path, and every ASCII push flushes
+                # the run first, so ordering is preserved exactly.
+                if not pending:
+                    pending_font = cur_font
+                pending.append(b)
             else:
                 flush()
                 out.append(chr(b))
@@ -357,16 +617,28 @@ def parse_rtf(raw: bytes) -> str:
             break
         c = chr(raw[i])
         if in_skip:
-            # consume control words for correct brace tracking
+            # consume control words for correct brace tracking; v2.0.6 also
+            # captures \fN (font number) and \fcharsetN (byte encoding) from
+            # font-table entries so body byte runs can resolve their codepage.
             if c.isascii() and c.isalpha():
+                word_start = i
                 while i < n and chr(raw[i]).isascii() and chr(raw[i]).isalpha():
                     i += 1
+                word = raw[word_start:i].decode("ascii")
                 if i < n and raw[i] in (0x2D, 0x2B):
                     i += 1
+                digits_start = i
                 while i < n and chr(raw[i]).isascii() and chr(raw[i]).isdigit():
                     i += 1
+                num = int(raw[digits_start:i]) if i > digits_start else None
                 if i < n and raw[i] == 0x20:
                     i += 1
+                if any(g[2] == "fonttbl" for g in group_stack):
+                    if word == "f" and num is not None and num >= 0:
+                        pending_fontentry = num
+                    elif (word == "fcharset" and num is not None
+                          and pending_fontentry is not None):
+                        font_charsets[pending_fontentry] = num
             else:
                 i += 1
             continue
@@ -391,17 +663,26 @@ def parse_rtf(raw: bytes) -> str:
                 group_stack[-1][1] = True
             i += 1
             continue
-        if c == "'":  # \'hh — one hex byte in the document code page
+        if c == "'":  # \'hh — one hex byte in the effective code page
             if i + 2 < n:
                 try:
-                    pending.append(int(raw[i + 1:i + 3].decode("ascii"), 16))
-                    if skip_pending > 0:
-                        skip_pending -= 1
-                        pending.pop()
-                    i += 3
+                    hex_byte = int(raw[i + 1:i + 3].decode("ascii"), 16)
+                except (ValueError, UnicodeDecodeError):
+                    # v2.0.6: malformed hex after \' — skip the escape marker
+                    # and keep scanning (the Rust mirror's to_digit(16) path).
+                    # The old code caught only ValueError, so two non-ASCII
+                    # bytes after \' crashed the whole parse with an
+                    # unhandled UnicodeDecodeError.
+                    i += 1
                     continue
-                except ValueError:
-                    pass
+                if skip_pending > 0:
+                    skip_pending -= 1
+                else:
+                    if not pending:
+                        pending_font = cur_font
+                    pending.append(hex_byte)
+                i += 3
+                continue
             i += 1
             continue
         if c in "|-:\n\r":
@@ -457,6 +738,7 @@ def parse_rtf(raw: bytes) -> str:
                 if g[1] or word in _RTF_SKIP_DESTINATIONS:
                     g[0] = True
                     pending = bytearray()
+                    pending_font = None
                     continue
 
         if word in ("par", "sect", "page"):
@@ -498,9 +780,22 @@ def parse_rtf(raw: bytes) -> str:
             skip_pending = max(uc_n, 0)
         elif word == "uc":
             uc_n = num if num is not None else 1
+        elif word == "f":
+            # v2.0.6: font switch — flush so bytes already buffered under the
+            # previous font's codepage never blend with the next run's, and
+            # stamp new text with the font whose \fcharset picks its codepage.
+            if num is not None and num >= 0:
+                flush()
+                cur_font = num
+        elif word == "plain":
+            # v2.0.6: \plain resets character formatting including the font.
+            flush()
+            cur_font = None
         elif word == "ansicpg":
             if num is not None and num > 0:
                 codepage = _RTF_CODEPAGES.get(num, "cp1252")
+                if declared_codepage is None:
+                    declared_codepage = str(num)
         elif word == "emdash":
             flush()
             out.append("\u2014")
@@ -529,7 +824,42 @@ def parse_rtf(raw: bytes) -> str:
         out.append("\ufffd")  # truncated pair at end of input
         pending_high = None
     flush()
-    return "".join(out)
+    text = "".join(out)
+    # v2.0.6: fold Arabic presentation forms (shaped glyphs / ligatures) to
+    # their base letters — the same word stored as ﻟ / ﻠ / ﻼ must count as
+    # one type, not three. Restricted NFKC, mirrored in the Rust converter
+    # via the generated RTF_PRESENTATION_NFKC table.
+    text, folded = _fold_arabic_presentation(text)
+    replacement_chars = text.count("\ufffd")
+    warnings: list[str] = []
+    if declared_codepage is None and not font_charsets:
+        warnings.append(
+            "no codepage declared (no \\ansicpg, no \\fcharset): non-UTF-8 "
+            "byte runs were decoded as Windows-1252 (RTF spec default)"
+        )
+    if utf8_sniffed_runs:
+        warnings.append(
+            f"{utf8_sniffed_runs} byte run(s) decoded as UTF-8 although a "
+            "legacy codepage was declared — the producer disagrees with "
+            "its own header"
+        )
+    if replacement_chars:
+        warnings.append(
+            f"{replacement_chars} undecodable byte(s) became U+FFFD"
+        )
+    if folded:
+        warnings.append(
+            f"{folded} Arabic presentation-form glyph(s) folded to base letters"
+        )
+    diagnostics: dict[str, Any] = {
+        "declared_codepage": declared_codepage,
+        "font_charsets": dict(font_charsets),
+        "utf8_sniffed_runs": utf8_sniffed_runs,
+        "replacement_chars": replacement_chars,
+        "folded_presentation_forms": folded,
+        "warnings": warnings,
+    }
+    return text, diagnostics
 
 
 _PARSERS = {
@@ -544,17 +874,41 @@ _PARSERS = {
 }
 
 
-def parse_file(filename: str, raw: bytes) -> tuple[str, str, str]:
-    """Parse a file's raw bytes → (cleaned_text, format, detected_encoding)."""
+def parse_file(filename: str, raw: bytes, *, language: str | None = None) -> tuple[str, str, str]:
+    """Parse a file's raw bytes → (cleaned_text, format, detected_encoding).
+
+    v2.0.6: each format is decoded exactly ONCE. The old code ran
+    charset_normalizer over the raw bytes for EVERY non-binary format even
+    though the format parsers re-decode internally — for .rtf that meant a
+    full statistical-encoding pass over raw RTF markup (meaningless AND
+    minutes-long on a 41 MB file) before the real parser ran. The declared
+    corpus language is passed through so legacy-codepage text (cp1256
+    Arabic, cp1255 Hebrew, …) gets a deterministic decode candidate.
+    """
     fmt = detect_format(filename)
     if fmt not in _PARSERS:
         raise ValueError(f"No parser for format: {fmt}")
-    # For binary formats (docx, pdf) the parser handles its own decoding.
     if fmt in {"docx", "pdf"}:
+        # Binary formats: the parser handles its own decoding.
         text = _PARSERS[fmt](raw)
         encoding = "binary-decoded"
+    elif fmt == "rtf":
+        # Byte-level RTF conversion (mirror of the desktop converter), then
+        # the same uniform cleaning every other format gets (NFC, BOM,
+        # presentation-form folding). Conversion warnings are logged —
+        # "converted" must never silently mean "deformed".
+        text, diagnostics = parse_rtf_with_diagnostics(raw)
+        for warning in diagnostics["warnings"]:
+            log.warning("rtf_conversion_warning", filename=filename, warning=warning)
+        text = _clean_text(text)
+        encoding = "rtf-codepage"
     else:
-        text, encoding = decode_bytes(raw)
-        text = _clean_text(text) if fmt in {"txt"} else _PARSERS[fmt](raw)
+        text, encoding = decode_bytes(raw, language=language)
+        if fmt == "txt":
+            text = _clean_text(text)
+        else:
+            # md/html/xml/csv reuse the single decode instead of re-running
+            # charset_normalizer on the same bytes.
+            text = _PARSERS[fmt](raw, decoded=(text, encoding))
     log.info("ingest_parsed", filename=filename, format=fmt, encoding=encoding, chars=len(text))
     return text, fmt, encoding
