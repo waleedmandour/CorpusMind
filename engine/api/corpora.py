@@ -614,12 +614,15 @@ async def recompile_corpus(cid: str, session: AsyncSession = Depends(get_session
     failed: list[dict] = []
     total_tokens = 0
     all_texts: set[str] = set()
-    parsed_rows: list[list[tuple]] = []
+    # Compact per-token row: (document_id, sentence_idx, token_idx, text,
+    # lemma, pos, pos_fine, morph, dep_head, dep_rel, is_punct, is_stop).
+    _TokenRow = tuple[str, int, int, str, str, str, str, int, str, bool, bool]
+    parsed_rows: list[list[_TokenRow]] = []
     for doc in docs:
         try:
             # Re-parse from the stored cleaned text
             parsed = await asyncio.to_thread(pipeline.parse_document, doc.cleaned_text)
-            rows: list[tuple] = []
+            rows: list[_TokenRow] = []
             for sent_idx, sent in enumerate(parsed.sentences):
                 for tok_idx, tok in enumerate(sent.tokens):
                     # v1.2.11 parity with ingestion: whitespace-only tokens
