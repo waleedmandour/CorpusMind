@@ -134,38 +134,29 @@ RECOMMENDED_OLLAMA_MODELS: list[dict] = [
         "recommended": False,
         "task": "text",
     },
+    # --- IBM Granite 4.2 (v2.0.7 — replaces the retired Qwen 2.5 cards) ---
+    # Field request: add IBM Granite models (Granite 4.2 3B) and delete the
+    # Qwen 2.5 ones. Card verified 2026-12-10 on ollama.com/library/granite4.2
+    # (+ /tags): granite4.2:3b — "2.2GB · 128K context window · Text",
+    # Apache-2.0, dense decoder-only reasoning family (3B/8B/30B, announced
+    # on research.ibm.com/blog/introducing-granite-4-2) with native tool
+    # usage and a built-in thinking mode. The engine already sends
+    # think:false to every Ollama model, so the thinking mode stays off and
+    # no <think> text can leak into assistant answers. Granite's multilingual
+    # coverage (per IBM's model card) includes Arabic — the same slot the
+    # retired qwen2.5 cards occupied. The model is pulled by the user through
+    # Ollama — never bundled.
     {
-        "name": "qwen2.5:3b",
-        "size": "2.0 GB",
-        "size_bytes": 2000000000,
+        "name": "granite4.2:3b",
+        "size": "2.2 GB",
+        "size_bytes": 2200000000,
         "params": "3B",
         "ram": "4 GB",
-        "description": "Qwen 2.5 - strong multilingual support including Arabic. Good for bilingual workflows.",
-        "languages": ["en", "ar", "zh"],
+        "description": "IBM Granite 4.2 3B - dense reasoning model, 128K context, native tool calling. Built-in thinking mode stays off (the engine requests think:false for latency). Strong multilingual support including Arabic. Apache-2.0.",
+        "languages": ["en", "ar", "fr", "de", "es", "zh", "ja"],
         "recommended": True,
         "task": "text",
-    },
-    {
-        "name": "qwen2.5:7b",
-        "size": "4.7 GB",
-        "size_bytes": 4700000000,
-        "params": "7B",
-        "ram": "8 GB",
-        "description": "Larger Qwen 2.5 - better quality, needs more RAM. Excellent Arabic support.",
-        "languages": ["en", "ar", "zh"],
-        "recommended": False,
-        "task": "text",
-    },
-    {
-        "name": "qwen2.5-coder:3b",
-        "size": "2.0 GB",
-        "size_bytes": 2000000000,
-        "params": "3B",
-        "ram": "4 GB",
-        "description": "Qwen 2.5 Coder - specialized for code generation. Useful if you want the Assistant to write Python/R snippets.",
-        "languages": ["en"],
-        "recommended": False,
-        "task": "text",
+        "url": "https://ollama.com/library/granite4.2:3b",
     },
     {
         "name": "phi3.5:3.8b",

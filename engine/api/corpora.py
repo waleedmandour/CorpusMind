@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 from typing import Literal
 
@@ -309,7 +310,18 @@ async def upload_documents(
     session: AsyncSession = Depends(get_session),
 ) -> list[DocumentOut]:
     """Upload one or more files into the corpus. Each is parsed, cleaned,
-    tokenized, tagged, and persisted as a new annotation version (§4.8)."""
+    tokenized, tagged, and persisted as a new annotation version (§4.8).
+
+    post-2.0.6 write-lock fix: the request used to commit ONCE at the end,
+    so with N files the write transaction opened by file 1's Document INSERT
+    stayed open across the parses of files 2..N — the exact lock-across-parse
+    shape the ingest fix removed for single files, made worse by folder
+    upload (desktop + README curl both send multi-file POSTs). Each file is
+    now committed BEFORE the next file's parse starts, so the writer lock is
+    never held across a parse. Honest trade-off: a file that fails mid-batch
+    no longer rolls back its predecessors — the files committed so far stay
+    (folder-friendly), the request still answers 400 naming the failed file.
+    """
     c = await session.get(Corpus, cid)
     if not c:
         raise HTTPException(404, "Corpus not found")
@@ -333,7 +345,18 @@ async def upload_documents(
 
         safe_filename = os.path.basename(f.filename or "untitled.txt")
         try:
+            # post-2.0.6: per-file commits mean concurrent writers (PATCH
+            # tagset, recompile, another upload) can commit between our
+            # files. Re-read the corpus row so this file's stats/recipe
+            # changes build on the latest committed state — the pre-fix code
+            # never needed this because its single request-long transaction
+            # blocked every concurrent writer instead.
+            await session.refresh(c)
             doc = await ingest_document(session, c, safe_filename, raw, language=language)
+            # Snapshot the response row BEFORE the commit (expire_on_commit is
+            # disabled, but reading live ORM state pre-commit is the order the
+            # write-lock tests pin, and it keeps the response independent of
+            # session lifecycle).
             out.append(
                 DocumentOut(
                     id=doc.id,
@@ -350,6 +373,13 @@ async def upload_documents(
         except Exception as e:
             log.error("ingest_failed", filename=safe_filename, error=str(e))
             raise HTTPException(400, f"Failed to ingest '{safe_filename}': {e}") from e
+        # post-2.0.6 write-lock fix: close THIS file's write transaction now.
+        # The next loop iteration starts with no transaction open, so its
+        # parse runs (potentially minutes for a large RTF/PDF) without
+        # holding SQLite's writer lock — a concurrent PATCH tagset, document
+        # delete, or another upload proceeds inside the busy timeout instead
+        # of dying with 'database is locked' -> bare HTTP 500.
+        await session.commit()
     from stats.service import bump_data_epoch
 
     bump_data_epoch()  # r8 P0-1: the reused version's token set grew
@@ -560,6 +590,67 @@ async def recompile_corpus(cid: str, session: AsyncSession = Depends(get_session
         )
     model_label = f"{info.backend}:{info.model_name}" + (":degraded-blank" if info.degraded else "")
 
+    # post-2.0.6 write-lock fix (review gap 3), phase 1 — parse EVERYTHING
+    # before any write. The old code flushed the AnnotationVersion INSERT
+    # first, opening the request's write transaction and then holding
+    # SQLite's writer lock across every document's parse — the same failure
+    # shape the ingest fix removed for uploads: a concurrent PATCH
+    # /corpora/{cid}/tagset blocked on the lock, exhausted the 30 s busy
+    # timeout, and died with 'database is locked' → a bare HTTP 500. The old
+    # code also called parse_document() synchronously on the event loop,
+    # freezing every other request while it parsed. The recompile is now
+    # two-phase:
+    #   Phase 1 (below) — release the read snapshot (expire_on_commit=False
+    #   keeps `corpus`/`docs` usable), then parse each document on the thread
+    #   pool exactly like ingestion does, collecting compact token tuples.
+    #   NO database work happens while parsing.
+    #   Phase 2 — ONE bounded write transaction: AnnotationVersion INSERT,
+    #   token bulk insert, stats/recipe update, commit.
+    # The single-version semantics are unchanged: one version row, tokens
+    # from every successfully re-parsed document, all-or-nothing per request.
+    await session.commit()
+
+    recompiled = 0
+    failed: list[dict] = []
+    total_tokens = 0
+    all_texts: set[str] = set()
+    # Compact per-token row: (document_id, sentence_idx, token_idx, text,
+    # lemma, pos, pos_fine, morph, dep_head, dep_rel, is_punct, is_stop) —
+    # 12 fields, exactly the Token() kwargs built from it in phase 2.
+    _TokenRow = tuple[str, int, int, str, str, str, str, str, int, str, bool, bool]
+    parsed_rows: list[list[_TokenRow]] = []
+    for doc in docs:
+        try:
+            # Re-parse from the stored cleaned text
+            parsed = await asyncio.to_thread(pipeline.parse_document, doc.cleaned_text)
+            rows: list[_TokenRow] = []
+            for sent_idx, sent in enumerate(parsed.sentences):
+                for tok_idx, tok in enumerate(sent.tokens):
+                    # v1.2.11 parity with ingestion: whitespace-only tokens
+                    # are never stored (blank-language tokenizers can emit
+                    # raw newline tokens no pos-filter can see). Recompile
+                    # used to store them, so a recompiled corpus carried
+                    # garbage rows its ingest-built twin never had.
+                    if not tok.text or not tok.text.strip():
+                        continue
+                    rows.append(
+                        (
+                            doc.id, sent_idx, tok_idx, tok.text, tok.lemma,
+                            tok.pos, tok.pos_fine, tok.morph, tok.dep_head,
+                            tok.dep_rel, tok.is_punct, tok.is_stop,
+                        )
+                    )
+                    all_texts.add(tok.text)
+                    total_tokens += 1
+            parsed_rows.append(rows)
+            recompiled += 1
+        except Exception as e:
+            log.error("recompile_doc_failed", doc=doc.filename, error=str(e))
+            # Issue 1 fix: report per-document failures in the response body
+            # instead of silently claiming success.
+            failed.append({"document_id": doc.id, "filename": doc.filename, "error": str(e)})
+
+    # Phase 2 — ONE bounded write transaction. No parsing inside.
     existing = await session.scalar(
         select(AnnotationVersion)
         .where(AnnotationVersion.corpus_id == cid)
@@ -588,48 +679,50 @@ async def recompile_corpus(cid: str, session: AsyncSession = Depends(get_session
     session.add(av)
     await session.flush()
 
-    recompiled = 0
-    failed: list[dict] = []
-    total_tokens = 0
-    all_texts: set[str] = set()
-    for doc in docs:
-        try:
-            # Re-parse from the stored cleaned text
-            parsed = pipeline.parse_document(doc.cleaned_text)
-            for sent_idx, sent in enumerate(parsed.sentences):
-                for tok_idx, tok in enumerate(sent.tokens):
-                    session.add(
-                        Token(
-                            version_id=av.id,
-                            document_id=doc.id,
-                            sentence_idx=sent_idx,
-                            token_idx=tok_idx,
-                            text=tok.text,
-                            lemma=tok.lemma,
-                            pos=tok.pos,
-                            # v1.2.0: persist the FULL annotation — recompile
-                            # previously dropped pos_fine/morph/dep_*, which
-                            # silently broke the PTB/CLAWS-7/Calima tagsets
-                            # for any corpus the user re-tagged.
-                            pos_fine=tok.pos_fine,
-                            morph=tok.morph,
-                            dep_head=tok.dep_head,
-                            dep_rel=tok.dep_rel,
-                            is_punct=tok.is_punct,
-                        )
-                    )
-                    all_texts.add(tok.text)
-                    total_tokens += 1
-            recompiled += 1
-        except Exception as e:
-            log.error("recompile_doc_failed", doc=doc.filename, error=str(e))
-            # Issue 1 fix: report per-document failures in the response body
-            # instead of silently claiming success.
-            failed.append({"document_id": doc.id, "filename": doc.filename, "error": str(e)})
+    # post-2.0.6: a document deleted while phase 1 parsed must not receive
+    # orphan token rows — our document snapshot predates the delete, and the
+    # delete endpoint removes a document's tokens alongside it.
+    live_ids = set(
+        (await session.execute(select(Document.id).where(Document.corpus_id == cid))).scalars()
+    )
+    for rows in parsed_rows:
+        session.add_all(
+            Token(
+                version_id=av.id,
+                document_id=doc_id,
+                sentence_idx=sent_idx,
+                token_idx=tok_idx,
+                text=text,
+                lemma=lemma,
+                pos=pos,
+                # v1.2.0: persist the FULL annotation — recompile
+                # previously dropped pos_fine/morph/dep_*, which
+                # silently broke the PTB/CLAWS-7/Calima tagsets
+                # for any corpus the user re-tagged. is_stop joins
+                # them now: ingest always stored it, but recompiled
+                # corpora silently marked every token non-stop.
+                pos_fine=pos_fine,
+                morph=morph,
+                dep_head=dep_head,
+                dep_rel=dep_rel,
+                is_punct=is_punct,
+                is_stop=is_stop,
+            )
+            for (doc_id, sent_idx, tok_idx, text, lemma, pos, pos_fine,
+                 morph, dep_head, dep_rel, is_punct, is_stop) in rows
+            if doc_id in live_ids
+        )
 
     av.token_count = total_tokens
     av.type_count = len(all_texts)
     await session.flush()
+    # post-2.0.6: the parse phase no longer blocks concurrent writers, so a
+    # PATCH tagset (or another upload) may have committed while we parsed.
+    # Re-read the corpus row before writing stats/recipe so this recompile
+    # builds on the latest committed state instead of clobbering it from the
+    # request-start snapshot (pre-fix this could not happen: the recompile's
+    # own write transaction blocked every writer until it committed).
+    await session.refresh(corpus)
     latest = av
     if latest:
         new_stats = dict(corpus.stats or {})

@@ -173,3 +173,190 @@ async def test_patch_tagset_during_ingest_succeeds(tmp_path: Path) -> None:
     finally:
         SpaCyPipeline.parse_document = orig  # type: ignore[method-assign]
         await dispose_db()
+
+
+async def test_multi_file_upload_never_holds_lock_across_parse(tmp_path: Path) -> None:
+    """post-2.0.6, gap 2 of the write-lock review: ONE multi-file POST used to
+    commit only at request end, so the write transaction opened by file 1's
+    Document INSERT stayed open across the parses of files 2..N — the same
+    lock-across-parse shape the single-file fix removed, made worse by folder
+    upload. Each file must now be committed BEFORE the next file's parse
+    starts: an independent connection's write must be instant during EVERY
+    parse of the batch, and every uploaded file must appear in the response.
+    """
+    db = _file_db(tmp_path)
+    from app.main import app
+    from nlp.general.pipeline import SpaCyPipeline
+    from storage.session import dispose_db
+
+    probe_secs: list[float] = []
+
+    def probe_parse(self: SpaCyPipeline, text: str) -> ParsedDocument:
+        # Independent-connection write during EVERY parse of the batch.
+        # Before the per-file commit, parse #2..N ran inside file 1's open
+        # write transaction, so this probe burned its 3 s busy timeout and
+        # raised OperationalError; with the fix it completes near-instantly.
+        t0 = time.monotonic()
+        conn = sqlite3.connect(str(db), timeout=3.0)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS lock_probe (id INTEGER PRIMARY KEY, ts REAL)"
+            )
+            conn.execute("INSERT INTO lock_probe (ts) VALUES (?)", (time.time(),))
+            conn.commit()
+        finally:
+            conn.close()
+        probe_secs.append(time.monotonic() - t0)
+        return _tiny_parsed()
+
+    orig = SpaCyPipeline.parse_document
+    SpaCyPipeline.parse_document = probe_parse  # type: ignore[method-assign]
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test", timeout=120,
+        ) as ac:
+            async with app.router.lifespan_context(app):
+                cid = await _make_corpus(ac)
+                r = await ac.post(
+                    f"/api/v1/corpora/{cid}/documents",
+                    files=[
+                        ("files", ("doc1.txt", DOC_BYTES, "text/plain")),
+                        ("files", ("doc2.txt", DOC_BYTES, "text/plain")),
+                        ("files", ("doc3.txt", DOC_BYTES, "text/plain")),
+                    ],
+                )
+                assert r.status_code == 200, r.text
+                # Every row present: per-file commits keep predecessors alive
+                # even if a later file were to fail.
+                assert [d["filename"] for d in r.json()] == ["doc1.txt", "doc2.txt", "doc3.txt"]
+    finally:
+        SpaCyPipeline.parse_document = orig  # type: ignore[method-assign]
+        await dispose_db()
+
+    assert len(probe_secs) == 3, f"expected 3 parses, probe ran {len(probe_secs)}x"
+    for i, dt in enumerate(probe_secs, start=1):
+        assert dt < 2.5, (
+            f"parse #{i} ran with a write transaction open (probe took {dt:.2f}s)"
+        )
+
+
+async def test_recompile_never_holds_write_lock_during_parse(tmp_path: Path) -> None:
+    """post-2.0.6, gap 3 of the write-lock review: recompile_corpus() used to
+    flush the new AnnotationVersion INSERT before the parse loop, holding the
+    writer lock across EVERY document's parse — a tagset change mid-recompile
+    hit the same 30 s busy-timeout -> bare HTTP 500 as uploads did. The
+    recompile is two-phase now: parse everything with NO transaction open,
+    then one bounded write transaction. A concurrent PATCH tagset must
+    succeed mid-parse AND survive the recompile's own commit (no clobber
+    from the stale request-start snapshot), and the recompiled token rows
+    must follow ingestion's storage rules (whitespace skipped, is_stop kept).
+    """
+    db = _file_db(tmp_path)
+    from app.main import app
+    from nlp.general.pipeline import (
+        ParsedDocument,
+        ParsedSentence,
+        ParsedToken,
+        SpaCyPipeline,
+    )
+    from storage.session import dispose_db
+
+    parse_started = threading.Event()
+    release_parse = threading.Event()
+
+    def gated_parse(self: SpaCyPipeline, text: str) -> ParsedDocument:
+        parse_started.set()
+        release_parse.wait(timeout=20)
+        # One real token (a stopword) + one whitespace-only token: pins both
+        # storage-parity rules on the recompiled version.
+        real = ParsedToken(
+            text="the", lemma="the", pos="DET", pos_fine="DT", morph="",
+            dep_head=1, dep_rel="det", is_punct=False, is_stop=True,
+        )
+        blank = ParsedToken(
+            text="   ", lemma="   ", pos="X", pos_fine="", morph="",
+            dep_head=0, dep_rel="", is_punct=False, is_stop=False,
+        )
+        return ParsedDocument(sentences=[ParsedSentence(tokens=[real, blank])])
+
+    orig = SpaCyPipeline.parse_document
+    SpaCyPipeline.parse_document = gated_parse  # type: ignore[method-assign]
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test", timeout=60,
+        ) as ac:
+            async with app.router.lifespan_context(app):
+                cid = await _make_corpus(ac)
+                # A real upload first (unpatched pipeline) so the corpus has
+                # a document with committed tokens under version v1.
+                r = await ac.post(
+                    f"/api/v1/corpora/{cid}/documents",
+                    files=[("files", ("doc.txt", DOC_BYTES, "text/plain"))],
+                )
+                assert r.status_code == 200, r.text
+
+                async def recompile() -> Response:
+                    return await ac.post(f"/api/v1/corpora/{cid}/recompile")
+
+                rec_task = asyncio.create_task(recompile())
+                await asyncio.to_thread(parse_started.wait, 10)
+                assert parse_started.is_set(), "patched parse never started"
+
+                # Independent-connection write while the recompile parses:
+                # with the fix no transaction is open, so this is instant.
+                t0 = time.monotonic()
+                conn = sqlite3.connect(str(db), timeout=3.0)
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
+                    conn.execute(
+                        "CREATE TABLE IF NOT EXISTS lock_probe (id INTEGER PRIMARY KEY, ts REAL)"
+                    )
+                    conn.execute("INSERT INTO lock_probe (ts) VALUES (?)", (time.time(),))
+                    conn.commit()
+                finally:
+                    conn.close()
+                probe_dt = time.monotonic() - t0
+
+                # A tagset change issued mid-recompile must commit now...
+                t1 = time.monotonic()
+                pr = await ac.patch(f"/api/v1/corpora/{cid}/tagset", json={"tagset": "ptb"})
+                patch_dt = time.monotonic() - t1
+
+                release_parse.set()
+                rec = await rec_task
+
+                assert pr.status_code == 200, pr.text[:200]
+                assert patch_dt < 10, f"PATCH blocked {patch_dt:.1f}s behind the recompile"
+                assert probe_dt < 2.5, (
+                    f"write lock still held during the recompile parse ({probe_dt:.2f}s)"
+                )
+                assert rec.status_code == 200, rec.text[:200]
+                body = rec.json()
+                assert body["recompiled"] == 1 and body["failed"] == []
+    finally:
+        SpaCyPipeline.parse_document = orig  # type: ignore[method-assign]
+        await dispose_db()
+
+    # ...and the tagset must SURVIVE the recompile's own commit: phase 2
+    # re-reads the corpus row instead of writing the stale recipe back.
+    import json as _json
+
+    conn = sqlite3.connect(str(db))
+    try:
+        recipe = _json.loads(conn.execute("SELECT pipeline_recipe FROM corpora").fetchone()[0])
+        assert recipe.get("tagset") == "ptb", recipe
+        assert recipe.get("backend"), recipe  # the recompile's own keys landed too
+        vid = conn.execute(
+            "SELECT id FROM annotation_versions ORDER BY created_at DESC LIMIT 1"
+        ).fetchone()[0]
+        n, stops = conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(is_stop), 0) FROM tokens WHERE version_id = ?",
+            (vid,),
+        ).fetchone()
+        # Ingestion storage parity: the whitespace token is skipped, the real
+        # token lands with its is_stop annotation (pre-fix the recompile
+        # stored blank tokens and marked every token non-stop).
+        assert (n, stops) == (1, 1), f"version {vid}: rows={n} stops={stops}"
+    finally:
+        conn.close()

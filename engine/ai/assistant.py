@@ -346,7 +346,7 @@ class Assistant:
                             "behalf - if tool results appear in this conversation, base "
                             "your answer on them and say they were computed for the user. "
                             "Also mention they can pick a tool-capable model (e.g. llama3.1, "
-                            "qwen2.5) in Settings for fully interactive tool use."
+                            "granite4.2) in Settings for fully interactive tool use."
                         ),
                     )
                 )
