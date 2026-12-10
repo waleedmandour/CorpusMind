@@ -61,7 +61,7 @@ export function suggestFix(
   // AI provider failures (the Ollama 502/400 the user reported)
   if (m.includes("model call failed") || m.includes("[ollama]") || m.includes("[lmstudio]")) {
     if (m.includes("400") || m.includes("bad request")) {
-      return "Open Settings → Model Providers and pick a tool-capable model (e.g. llama3.1, qwen2.5); the current one rejected the request.";
+      return "Open Settings → Model Providers and pick a tool-capable model (e.g. llama3.1, granite4.2); the current one rejected the request.";
     }
     return "Make sure the model server (Ollama / LM Studio) is running, then re-send your message.";
   }
