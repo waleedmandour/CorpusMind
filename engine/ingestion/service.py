@@ -146,7 +146,14 @@ async def ingest_document(
         "sentence_count": (corpus.stats or {}).get("sentence_count", 0) + len(parsed.sentences),
         "document_count": ((corpus.stats or {}).get("document_count", 0) + 1),
     }
+    # post-2.0.6: MERGE the pipeline keys into the current recipe instead of
+    # replacing it wholesale. The tagset selector stores the user's tagset
+    # choice under the same JSON ("tagset" key) — a wholesale replacement
+    # silently erased it whenever another writer's commit landed between our
+    # read and our write (possible again now that multi-file uploads commit
+    # per file instead of holding one request-long write transaction).
     corpus.pipeline_recipe = {
+        **(corpus.pipeline_recipe or {}),
         "backend": info.backend,
         "model_name": info.model_name,
         "model_version": info.model_version,
