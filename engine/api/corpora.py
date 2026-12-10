@@ -615,8 +615,9 @@ async def recompile_corpus(cid: str, session: AsyncSession = Depends(get_session
     total_tokens = 0
     all_texts: set[str] = set()
     # Compact per-token row: (document_id, sentence_idx, token_idx, text,
-    # lemma, pos, pos_fine, morph, dep_head, dep_rel, is_punct, is_stop).
-    _TokenRow = tuple[str, int, int, str, str, str, str, int, str, bool, bool]
+    # lemma, pos, pos_fine, morph, dep_head, dep_rel, is_punct, is_stop) —
+    # 12 fields, exactly the Token() kwargs built from it in phase 2.
+    _TokenRow = tuple[str, int, int, str, str, str, str, str, int, str, bool, bool]
     parsed_rows: list[list[_TokenRow]] = []
     for doc in docs:
         try:
