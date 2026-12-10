@@ -173,3 +173,69 @@ async def test_patch_tagset_during_ingest_succeeds(tmp_path: Path) -> None:
     finally:
         SpaCyPipeline.parse_document = orig  # type: ignore[method-assign]
         await dispose_db()
+
+
+async def test_multi_file_upload_never_holds_lock_across_parse(tmp_path: Path) -> None:
+    """post-2.0.6, gap 2 of the write-lock review: ONE multi-file POST used to
+    commit only at request end, so the write transaction opened by file 1's
+    Document INSERT stayed open across the parses of files 2..N — the same
+    lock-across-parse shape the single-file fix removed, made worse by folder
+    upload. Each file must now be committed BEFORE the next file's parse
+    starts: an independent connection's write must be instant during EVERY
+    parse of the batch, and every uploaded file must appear in the response.
+    """
+    db = _file_db(tmp_path)
+    from app.main import app
+    from nlp.general.pipeline import SpaCyPipeline
+    from storage.session import dispose_db
+
+    probe_secs: list[float] = []
+
+    def probe_parse(self: SpaCyPipeline, text: str) -> ParsedDocument:
+        # Independent-connection write during EVERY parse of the batch.
+        # Before the per-file commit, parse #2..N ran inside file 1's open
+        # write transaction, so this probe burned its 3 s busy timeout and
+        # raised OperationalError; with the fix it completes near-instantly.
+        t0 = time.monotonic()
+        conn = sqlite3.connect(str(db), timeout=3.0)
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS lock_probe (id INTEGER PRIMARY KEY, ts REAL)"
+            )
+            conn.execute("INSERT INTO lock_probe (ts) VALUES (?)", (time.time(),))
+            conn.commit()
+        finally:
+            conn.close()
+        probe_secs.append(time.monotonic() - t0)
+        return _tiny_parsed()
+
+    orig = SpaCyPipeline.parse_document
+    SpaCyPipeline.parse_document = probe_parse  # type: ignore[method-assign]
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://test", timeout=120,
+        ) as ac:
+            async with app.router.lifespan_context(app):
+                cid = await _make_corpus(ac)
+                r = await ac.post(
+                    f"/api/v1/corpora/{cid}/documents",
+                    files=[
+                        ("files", ("doc1.txt", DOC_BYTES, "text/plain")),
+                        ("files", ("doc2.txt", DOC_BYTES, "text/plain")),
+                        ("files", ("doc3.txt", DOC_BYTES, "text/plain")),
+                    ],
+                )
+                assert r.status_code == 200, r.text
+                # Every row present: per-file commits keep predecessors alive
+                # even if a later file were to fail.
+                assert [d["filename"] for d in r.json()] == ["doc1.txt", "doc2.txt", "doc3.txt"]
+    finally:
+        SpaCyPipeline.parse_document = orig  # type: ignore[method-assign]
+        await dispose_db()
+
+    assert len(probe_secs) == 3, f"expected 3 parses, probe ran {len(probe_secs)}x"
+    for i, dt in enumerate(probe_secs, start=1):
+        assert dt < 2.5, (
+            f"parse #{i} ran with a write transaction open (probe took {dt:.2f}s)"
+        )

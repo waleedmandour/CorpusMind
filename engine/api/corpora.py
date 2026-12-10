@@ -309,7 +309,18 @@ async def upload_documents(
     session: AsyncSession = Depends(get_session),
 ) -> list[DocumentOut]:
     """Upload one or more files into the corpus. Each is parsed, cleaned,
-    tokenized, tagged, and persisted as a new annotation version (§4.8)."""
+    tokenized, tagged, and persisted as a new annotation version (§4.8).
+
+    post-2.0.6 write-lock fix: the request used to commit ONCE at the end,
+    so with N files the write transaction opened by file 1's Document INSERT
+    stayed open across the parses of files 2..N — the exact lock-across-parse
+    shape the ingest fix removed for single files, made worse by folder
+    upload (desktop + README curl both send multi-file POSTs). Each file is
+    now committed BEFORE the next file's parse starts, so the writer lock is
+    never held across a parse. Honest trade-off: a file that fails mid-batch
+    no longer rolls back its predecessors — the files committed so far stay
+    (folder-friendly), the request still answers 400 naming the failed file.
+    """
     c = await session.get(Corpus, cid)
     if not c:
         raise HTTPException(404, "Corpus not found")
@@ -334,6 +345,10 @@ async def upload_documents(
         safe_filename = os.path.basename(f.filename or "untitled.txt")
         try:
             doc = await ingest_document(session, c, safe_filename, raw, language=language)
+            # Snapshot the response row BEFORE the commit (expire_on_commit is
+            # disabled, but reading live ORM state pre-commit is the order the
+            # write-lock tests pin, and it keeps the response independent of
+            # session lifecycle).
             out.append(
                 DocumentOut(
                     id=doc.id,
@@ -350,6 +365,13 @@ async def upload_documents(
         except Exception as e:
             log.error("ingest_failed", filename=safe_filename, error=str(e))
             raise HTTPException(400, f"Failed to ingest '{safe_filename}': {e}") from e
+        # post-2.0.6 write-lock fix: close THIS file's write transaction now.
+        # The next loop iteration starts with no transaction open, so its
+        # parse runs (potentially minutes for a large RTF/PDF) without
+        # holding SQLite's writer lock — a concurrent PATCH tagset, document
+        # delete, or another upload proceeds inside the busy timeout instead
+        # of dying with 'database is locked' -> bare HTTP 500.
+        await session.commit()
     from stats.service import bump_data_epoch
 
     bump_data_epoch()  # r8 P0-1: the reused version's token set grew
