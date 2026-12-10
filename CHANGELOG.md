@@ -6,6 +6,60 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
+## [2.0.7] — 2026-12-10 (pre-release)
+
+Post-2.0.6 write-lock hardening + model catalogue refresh. Follows the
+write-lock review of the v2.0.6 ingest fix: the two remaining code paths
+that could still hold SQLite's writer lock across a parse (multi-file
+upload requests, corpus recompile) are fixed, plus the user-requested
+model catalogue swap. Version bump across all lockstep surfaces (engine,
+web, shared, desktop, CITATION.cff, docker tag, README test-count claim
+1030+ → 1036+).
+
+### Fixed
+- **Multi-file uploads still held the write lock across later parses.**
+  POST `/corpora/{cid}/documents` committed once at request end, so with N
+  files the write transaction opened by file 1's Document INSERT stayed
+  open across the parses of files 2..N — the exact lock-across-parse shape
+  the ingest fix removed for single files, made worse by the new folder
+  upload (a folder batch is the common case now). Each file is committed
+  before the next file's parse starts, so the writer lock is never held
+  across a parse. Honest trade-off: a file that fails mid-batch no longer
+  rolls back its predecessors — the files committed so far stay
+  (folder-friendly), and the request still answers 400 naming the failed
+  file. Regression test: an independent connection writes instantly during
+  EVERY parse of a 3-file batch, and all three documents come back in the
+  response (`tests/test_ingest_write_lock.py`).
+- **Recompiling a corpus held the write lock across every parse.**
+  `recompile_corpus()` flushed the new AnnotationVersion INSERT before the
+  parse loop — a tagset change during a large recompile hit the same
+  30 s busy timeout → bare HTTP 500 as uploads did, and the synchronous
+  per-document parse also froze the event loop. The recompile is two-phase
+  now: parse every document with no transaction open (on the thread pool),
+  then one bounded write transaction. Single-version semantics unchanged.
+  A PATCH tagset issued mid-recompile now succeeds AND survives the
+  recompile's own commit (phase 2 re-reads the corpus row); a document
+  deleted mid-parse gets no orphan token rows. Regression test pins the
+  instant concurrent write, the surviving tagset, and the response body
+  (`tests/test_ingest_write_lock.py`).
+- **Recompiled corpora drifted from ingested ones at the token level.**
+  Recompile stored whitespace-only tokens (ingest never does, v1.2.11
+  rule) and dropped `is_stop`, so every recompiled token looked non-stop.
+  Both now follow ingestion's storage rules.
+
+### Changed
+- **Model catalogue: IBM Granite 4.2 3B replaces Qwen 2.5.** The three
+  qwen2.5 cards (3b, 7b, coder-3b) leave Settings → Models;
+  `granite4.2:3b` takes over the multilingual 3B slot as a recommended
+  card (2.2 GB, 128K context, Apache-2.0, native tool calling; verified on
+  ollama.com/library/granite4.2 on 2026-12-10). The engine already sends
+  think:false to every Ollama model, so Granite's built-in thinking mode
+  stays off and no think text leaks into assistant answers — disclosed on
+  the card. Qwen3 provider capability handling (think-stripping, VL
+  detection) and the Lens vision catalogues are unchanged. The two
+  user-facing tool-model hints that recommended qwen2.5 by name now point
+  at granite4.2.
+
 ## [2.0.6] — 2026-12-09 (pre-release)
 
 Arabic encoding robustness release. Field report: converting an Arabic RTF
