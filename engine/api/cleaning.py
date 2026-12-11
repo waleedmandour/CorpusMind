@@ -3,6 +3,21 @@
 POST /api/v1/corpora/{cid}/clean
   Apply user-selected cleaning operations to every document in the corpus,
   re-run the NLP pipeline, and replace the annotation version.
+
+v2.0.8 (corpus-cleaning audit):
+  - `strip_zwnj` and `strip_direction_marks` are real request fields now.
+    strip_zwnj existed in CleaningOptions since v1.2.11 but was missing here,
+    so pydantic silently dropped it and the documented ZWNJ convention was
+    unreachable from both the API and the UI. strip_direction_marks strips
+    the invisible bidi controls (LRM/RLM/embeddings) that leak out of
+    Word/RTF conversions.
+  - `create_new_version` is gone. It was accepted and silently ignored by
+    every caller (the code always deleted the old versions), and the module
+    docstring's §4.8 "preserve old annotations" promise was never
+    implemented. Cleaning rewrites the documents' text itself, so preserved
+    rows would reference text that no longer exists; recompile is the
+    surface that keeps version history. pydantic ignores unknown keys, so
+    clients that still send the flag are unaffected.
 """
 from __future__ import annotations
 
@@ -38,7 +53,8 @@ class CleaningRequest(BaseModel):
     normalize_arabic: bool = False
     strip_arabic_diacritics: bool = False
     remove_arabic_tatweel: bool = False
-    create_new_version: bool = True
+    strip_zwnj: bool = False
+    strip_direction_marks: bool = False
 
 
 class CleaningResponse(BaseModel):
@@ -85,7 +101,8 @@ async def clean_corpus_route(
         normalize_arabic=body.normalize_arabic,
         strip_arabic_diacritics=body.strip_arabic_diacritics,
         remove_arabic_tatweel=body.remove_arabic_tatweel,
-        create_new_version=body.create_new_version,
+        strip_zwnj=body.strip_zwnj,
+        strip_direction_marks=body.strip_direction_marks,
     )
 
     try:
