@@ -90,6 +90,26 @@ regression tests in `tests/test_cleaning_feature.py`).
   case-insensitive structure-preserving stopword removal, idempotence, and
   the recompile prune.
 
+### Post-release hardening (v2.0.8-1 build)
+- **Dependency pins stop build-time wheel drift.** Releases resolve
+  dependencies at build time (`pip install -e .`), so `spacy>=3.7.5` let the
+  shipped wheel change between builds with no source change — observed twice
+  (the spaCy wheel, then weasel by the v2.0.7 audit; identical source,
+  different engine bytes). `spacy==3.8.21` and `weasel==1.1.0` are now
+  exact-pinned to what the v2.0.8-1 build shipped (verified from the release
+  build logs), so the next build reproduces the shipped NLP stack until a
+  deliberate bump moves them together.
+- **`scripts/corpusmind_token_audit.py` (new): the 2M→5M token-inflation
+  auditor.** Read-only SQLite scan that quantifies, per corpus, the three
+  isolated causes of the field-reported 2M→5M growth: (1) superseded
+  annotation-version rows (pre-2.0.8 recompile never deleted them — this is
+  the 2M × 1.25 × 2 ≈ 5M arithmetic; v2.0.8's prune fix + one recompile
+  clears them, the auditor's duplicate-row probe confirms the signature),
+  (2) duplicate documents (identical text or same filename ingested
+  twice), (3) Word/RTF conversion residue (bidi controls, RTF hex escapes,
+  repeated header/footer lines, phantom whitespace rows). Prints a verdict
+  with the exact remediation for whatever it finds; never writes.
+
 ## [2.0.7] — 2026-12-10 (pre-release)
 
 Post-2.0.6 write-lock hardening + model catalogue refresh. Follows the
