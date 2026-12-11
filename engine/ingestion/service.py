@@ -138,37 +138,6 @@ async def ingest_document(
     else:
         av = existing
 
-    # Update corpus stats cache
-    corpus.stats = {
-        **(corpus.stats or {}),
-        "token_count": (corpus.stats or {}).get("token_count", 0) + parsed.token_count,
-        "type_count": (corpus.stats or {}).get("type_count", 0) + parsed.type_count,
-        "sentence_count": (corpus.stats or {}).get("sentence_count", 0) + len(parsed.sentences),
-        "document_count": ((corpus.stats or {}).get("document_count", 0) + 1),
-    }
-    # post-2.0.6: MERGE the pipeline keys into the current recipe instead of
-    # replacing it wholesale. The tagset selector stores the user's tagset
-    # choice under the same JSON ("tagset" key) — a wholesale replacement
-    # silently erased it whenever another writer's commit landed between our
-    # read and our write (possible again now that multi-file uploads commit
-    # per file instead of holding one request-long write transaction).
-    corpus.pipeline_recipe = {
-        **(corpus.pipeline_recipe or {}),
-        "backend": info.backend,
-        "model_name": info.model_name,
-        "model_version": info.model_version,
-        "spacy_version": info.spacy_version,
-        "language": info.language,
-        # v1.2.12: honest record of degraded (blank) tagging — the corpus
-        # list API surfaces this as tagging_degraded so the UI can ask for
-        # a recompile once the model is available.
-        "degraded": info.degraded,
-    }
-    # Update the annotation version's aggregate counts
-    av.token_count += parsed.token_count
-    av.type_count += parsed.type_count
-    av.sentence_count += len(parsed.sentences)
-
     # Bulk-insert tokens. SQLAlchemy 2.0 async uses session.add_all for bulk.
     # For very large corpora we'd switch to session.run_sync(session.bulk_insert_mappings),
     # but for Phase 1's MVP scale (single documents of <1 MB each) this is fine.
@@ -197,6 +166,44 @@ async def ingest_document(
                 is_stop=tok.is_stop,
             ))
     session.add_all(token_rows)
+
+    # Update corpus stats cache — v2.0.8: stored-row counts (see the
+    # version-count note below; sentence_count stays pipeline-reported).
+    corpus.stats = {
+        **(corpus.stats or {}),
+        "token_count": (corpus.stats or {}).get("token_count", 0) + len(token_rows),
+        "type_count": (corpus.stats or {}).get("type_count", 0) + len({r.text for r in token_rows}),
+        "sentence_count": (corpus.stats or {}).get("sentence_count", 0) + len(parsed.sentences),
+        "document_count": ((corpus.stats or {}).get("document_count", 0) + 1),
+    }
+    # post-2.0.6: MERGE the pipeline keys into the current recipe instead of
+    # replacing it wholesale. The tagset selector stores the user's tagset
+    # choice under the same JSON ("tagset" key) — a wholesale replacement
+    # silently erased it whenever another writer's commit landed between our
+    # read and our write (possible again now that multi-file uploads commit
+    # per file instead of holding one request-long write transaction).
+    corpus.pipeline_recipe = {
+        **(corpus.pipeline_recipe or {}),
+        "backend": info.backend,
+        "model_name": info.model_name,
+        "model_version": info.model_version,
+        "spacy_version": info.spacy_version,
+        "language": info.language,
+        # v1.2.12: honest record of degraded (blank) tagging — the corpus
+        # list API surfaces this as tagging_degraded so the UI can ask for
+        # a recompile once the model is available.
+        "degraded": info.degraded,
+    }
+    # Update the annotation version's aggregate counts — v2.0.8: from the
+    # STORED rows, not parsed.token_count. spaCy emits a whitespace token for
+    # every newline (and blank fallback tokenizers emit raw whitespace
+    # tokens); those rows are never stored (guard above), so counting them
+    # made corpus.stats and the version row report more tokens than any
+    # query could ever return. Recompile has counted stored rows since its
+    # two-phase fix; ingest now matches (corpus-cleaning audit).
+    av.token_count += len(token_rows)
+    av.type_count += len({r.text for r in token_rows})
+    av.sentence_count += len(parsed.sentences)
     await session.flush()
 
     # v1.2.14-8 (r8, P0-1): the token set under `av` just grew — and when the

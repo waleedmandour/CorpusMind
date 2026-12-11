@@ -3908,7 +3908,10 @@ export interface CleaningOptions {
   normalize_arabic?: boolean;
   strip_arabic_diacritics?: boolean;
   remove_arabic_tatweel?: boolean;
-  create_new_version?: boolean;
+  /** v2.0.8: documented ZWNJ convention (unreachable from the API before). */
+  strip_zwnj?: boolean;
+  /** v2.0.8: strip invisible bidi controls (LRM/RLM/embeddings) from Word/RTF. */
+  strip_direction_marks?: boolean;
 }
 
 export interface CleaningResponse {

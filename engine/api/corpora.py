@@ -8,7 +8,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.logging import get_logger
@@ -716,6 +716,32 @@ async def recompile_corpus(cid: str, session: AsyncSession = Depends(get_session
     av.token_count = total_tokens
     av.type_count = len(all_texts)
     await session.flush()
+
+    # v2.0.8 (corpus-cleaning audit): when the recompile fully succeeded,
+    # every OLDER version's token rows are pure duplicates of `av` —
+    # recompile never deleted them, so each recompile doubled the corpus's
+    # token-row disk usage and multiplied the counts of any consumer that
+    # reads tokens without filtering by version_id (field report: a
+    # 2M-token corpus's token table grew past 5M rows). Superseded versions
+    # are only pruned on FULL success: if any document failed, its old
+    # version rows are the only tokens those documents have, and deleting
+    # them would be data loss. Analyses resolve the latest version at query
+    # time and nothing persists a version reference outside tokens (FK
+    # CASCADE), so pruning is invisible to every consumer.
+    pruned_versions = 0
+    if not failed:
+        superseded = (
+            await session.execute(
+                select(AnnotationVersion).where(
+                    AnnotationVersion.corpus_id == cid,
+                    AnnotationVersion.id != av.id,
+                )
+            )
+        ).scalars().all()
+        for old_av in superseded:
+            await session.execute(delete(Token).where(Token.version_id == old_av.id))
+            await session.delete(old_av)
+            pruned_versions += 1
     # post-2.0.6: the parse phase no longer blocks concurrent writers, so a
     # PATCH tagset (or another upload) may have committed while we parsed.
     # Re-read the corpus row before writing stats/recipe so this recompile
@@ -749,7 +775,13 @@ async def recompile_corpus(cid: str, session: AsyncSession = Depends(get_session
     corpus.pipeline_recipe = new_recipe  # reassign triggers SQLAlchemy change detection
 
     await session.commit()
-    log.info("corpus_recompiled", cid=cid, docs=recompiled, total=len(docs))
+    log.info(
+        "corpus_recompiled",
+        cid=cid,
+        docs=recompiled,
+        total=len(docs),
+        pruned_versions=pruned_versions,
+    )
     from stats.service import bump_data_epoch
 
     bump_data_epoch()  # r8 P0-1: new version row — keep every memo honest
@@ -760,6 +792,10 @@ async def recompile_corpus(cid: str, session: AsyncSession = Depends(get_session
         "success": recompiled == len(docs),
         "token_count": latest.token_count if latest else 0,
         "type_count": latest.type_count if latest else 0,
+        # v2.0.8: superseded annotation versions pruned after this fully
+        # successful recompile (0 when any document failed — old versions
+        # stay as the only token source for failed documents).
+        "pruned_versions": pruned_versions,
         # v1.2.12: lets the UI tell a degraded recompile (model still absent)
         # apart from a real one.
         "degraded": info.degraded,

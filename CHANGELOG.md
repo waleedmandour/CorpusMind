@@ -6,6 +6,90 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
+## [2.0.8] — 2026-12-11 (pre-release)
+
+Corpus-cleaning feature audit fixes (A-to-Z audit of `clean_text`, the
+`POST /corpora/{cid}/clean` route, the recompile interaction and the Clean
+Corpus dialog, across every documented scenario). Version bump across all
+lockstep surfaces; README backend-test count 1036+ → 1047+ (11 new
+regression tests in `tests/test_cleaning_feature.py`).
+
+### Fixed
+- **Cleaning stored phantom whitespace token rows (ingest/recompile
+  parity).** spaCy emits one token per newline and blank fallback
+  tokenizers emit raw whitespace; ingestion and recompile never store those
+  rows (v1.2.11 guard), but `clean_corpus`'s token loop had no guard — a
+  cleaned corpus gained rows the same corpus rebuilt by ingest/recompile
+  never has. The rows carried pos='X'/is_punct=False so
+  `_is_real_token()` counted them: blank entries in frequency lists, empty
+  KWIC hits, and clean-vs-recompile count divergence.
+- **Cleaning ran the whole re-annotation on the event loop AND held the
+  SQLite writer lock across it.** `clean_corpus` called
+  `parse_document()` synchronously inside the async route (the exact
+  event-loop freeze ingestion removed in v2.0.3 and recompile removed
+  post-2.0.6) and deleted the old versions BEFORE parsing (the exact
+  lock-across-parse shape the post-2.0.4/2.0.7 work removed everywhere
+  else). Cleaning is two-phase now: clean + parse every document on the
+  thread pool with no transaction open, then ONE bounded write transaction.
+- **A cleaned corpus lost its degraded marker and its tagset.** The
+  v_cleaned version row dropped the `:degraded-blank` suffix and the recipe
+  was replaced wholesale without the `degraded` key — a POS-less corpus
+  looked fully tagged after cleaning, the user's per-corpus tagset choice
+  silently reverted to 'upos', and the next upload's recipe/label mismatch
+  created a phantom second version holding only the new document's tokens
+  while corpus.stats still showed the full total (every version-keyed
+  analysis then saw just that document). Cleaning now records degraded
+  exactly like ingest/recompile and MERGES the recipe (tagset preserved);
+  the next upload reuses the v_cleaned version.
+- **Cleaning/ingest token counts now match the stored rows.** Both counted
+  the pipeline's raw token count — which includes the newline tokens that
+  are never stored — so corpus.stats and the version row reported more
+  tokens than any query could ever return. Counts come from the stored
+  rows now (recompile already did).
+- **`strip_zwnj` was unreachable, and bidi residue had no option at all.**
+  CleaningOptions had the v1.2.11 ZWNJ flag but CleaningRequest never
+  declared it — pydantic silently dropped it, so the documented ZWNJ
+  convention was dead from both the API and the UI. Now a real field, plus
+  the new `strip_direction_marks` option that strips the invisible bidi
+  controls (LRM/RLM/LRE/RLE/PDF/LRO/RLO/LRI/RLI/FSI/PDI) that leak out of
+  Word/RTF conversions and survived every other option (field report: a
+  newspaper RTF carried 68 RLM + 17 embedding controls after conversion).
+  The Clean Corpus dialog also exposes it, ZWNJ, the missing
+  remove-HTML-entities checkbox, and the three Arabic options that were
+  API-only since v1.2.x.
+- **remove_punctuation skipped Arabic sentence punctuation.** ، ؛ ؟ ۔ were
+  not in the punctuation class, so "remove punctuation" left them in an
+  Arabic corpus while stripping the Latin ones. Stopword removal is now
+  case-insensitive and punctuation-stripped ("The" at sentence start used
+  to survive while "the" was dropped, and "the," never matched), and both
+  linguistic filters (stopwords, min token length) are applied per line so
+  paragraph boundaries survive — they used to flatten the whole document
+  into one line, silently destroying the structure sentence-scoped stats
+  and KWIC windows rely on.
+- **Recompile no longer accumulates superseded annotation versions.**
+  Recompile never deleted old versions, so every recompile doubled the
+  corpus's token-row disk usage and multiplied the counts of any consumer
+  that reads tokens without filtering by version_id (field report: a
+  2M-token corpus's token table grew past 5M rows). After a FULLY
+  successful recompile the superseded versions are pruned; when any
+  document fails, old versions are kept — their rows are the only tokens
+  the failed documents have. The response reports `pruned_versions`.
+- **`create_new_version` flag removed (was dead since v1.2.x).** It was
+  accepted and silently ignored by every caller — the code always deleted
+  the old versions, and the module docstring's §4.8 "preserve old
+  annotations" promise was never implemented. Cleaning rewrites the
+  documents' text itself, so preserved rows would reference text that no
+  longer exists; the contract is now stated honestly and recompile is the
+  surface that keeps (deduplicated) version history. pydantic ignores the
+  removed key, so clients that still send it are unaffected.
+
+### Regression tests
+- `tests/test_cleaning_feature.py` (new): parity + honest counts, degraded
+  recording + tagset preservation, version reuse after clean (S7 trap),
+  strip_zwnj/strip_direction_marks end-to-end, Arabic punctuation,
+  case-insensitive structure-preserving stopword removal, idempotence, and
+  the recompile prune.
+
 ## [2.0.7] — 2026-12-10 (pre-release)
 
 Post-2.0.6 write-lock hardening + model catalogue refresh. Follows the

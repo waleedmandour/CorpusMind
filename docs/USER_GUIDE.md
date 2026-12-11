@@ -1,6 +1,6 @@
 # CorpusMind User Guide
 
-> Version 2.0.7 | AGPL-3.0-only
+> Version 2.0.8 | AGPL-3.0-only
 >
 > Authors: Dr. Waleed Mandour (Sultan Qaboos University, ORCID: 0000-0002-9262-5993)
 > and Prof. Wesam Ibrahim (Princess Nourah Bint Abdulrahman University, ORCID: 0000-0003-0710-6038)
@@ -13,7 +13,7 @@ If you use CorpusMind in your research, please cite it as:
 
 > Mandour, W., & Ibrahim, W. (2026). *CorpusMind: A local-first, AI-native
 > research environment for corpus linguistics and multimodal discourse
-> analysis* (Version 2.0.7) [Computer software]. Zenodo.
+> analysis* (Version 2.0.8) [Computer software]. Zenodo.
 > https://doi.org/10.5281/zenodo.23216073
 
 ---
@@ -156,14 +156,19 @@ recipe (model names and versions) is visible and exportable.
 
 ### Corpus Cleaning
 
-Each corpus has a **Clean** button whose dialog offers 11 options: collapse
+Each corpus has a **Clean** button whose dialog offers 19 options: collapse
 whitespace, strip leading/trailing whitespace, remove empty lines, remove
-URLs and email addresses, lowercase, remove punctuation, remove numbers,
-remove emoji/symbols, remove stopwords, and a minimum token length.
-Additional options (three Arabic-normalization toggles for alef variants,
-diacritics, and tatweel, plus `remove_html_entities`) are available through
-the cleaning API for scripted use. Cleaning is destructive — it re-processes
-every document.
+URLs and email addresses, remove HTML entities, lowercase, remove
+punctuation, remove numbers, remove emoji/symbols, remove stopwords, a
+minimum token length, strip direction marks (invisible LRM/RLM/embedding
+controls that leak out of Word/RTF conversions), strip ZWNJ (joins
+Persian/Urdu words), and — applied to Arabic corpora only — three
+Arabic-normalization toggles for alef variants, diacritics, and tatweel.
+The same options are available through the cleaning API for scripted use.
+Cleaning is destructive — it re-processes every document and replaces the
+corpus's annotation version. Since v2.0.8 the reported token/type counts
+match the stored rows exactly, the corpus's tagset choice survives the
+clean, and a degraded (blank-tagging) corpus stays marked as degraded.
 
 ### Reference Corpus
 
@@ -476,8 +481,8 @@ paste-text tools — they are calibrated for short excerpts, not
 corpus-sized input.
 
 Arabic normalization is also available through the corpus-cleaning API
-(scripted use), and Arabic is supported end-to-end in Vector KWIC via the
-multilingual bge-m3 model.
+and the Clean Corpus dialog (the three Arabic toggles), and Arabic is
+supported end-to-end in Vector KWIC via the multilingual bge-m3 model.
 
 ---
 
