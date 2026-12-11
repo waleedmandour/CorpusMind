@@ -39,7 +39,20 @@ dependencies = [
     # NLP — Phase 0 keeps these optional/lazy to keep install light;
     # they become required when their owning module is first activated in Phase 1+.
     # Listed here so a full install brings everything in.
-    "spacy>=3.7.5",
+    #
+    # v2.0.8 release audit: spaCy and weasel are pinned to EXACT versions.
+    # Releases resolve dependencies at build time (`pip install -e .`), so an
+    # open range like `>=3.7.5` lets the shipped wheel drift between builds
+    # with no code change — that happened twice: the spaCy wheel silently
+    # changed between two release builds, and weasel drifted again by v2.0.7
+    # (SHA256 of the built engine differed across identical source). Both
+    # versions below are exactly what v2.0.8-1 shipped (verified from the
+    # release build logs), so the next build reproduces the shipped stack
+    # until a deliberate bump changes them together.
+    # weasel is transitive (spaCy's CLI/config layer, not imported directly),
+    # declared explicitly so the pin is visible to pip's resolver.
+    "spacy==3.8.21",
+    "weasel==1.1.0",
     # Stats
     "numpy>=1.26",
     # Collocation-network graph assembly (engine/api/network.py)
