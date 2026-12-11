@@ -46,8 +46,8 @@ license: AGPL-3.0-only
 repository-code: "https://github.com/waleedmandour/CorpusMind"
 repository-artifact: "https://github.com/waleedmandour/CorpusMind/releases"
 url: "https://doi.org/10.5281/zenodo.23216073"
-version: 2.0.7
-date-released: 2026-12-10
+version: 2.0.8
+date-released: 2026-12-11
 identifiers:
   - type: doi
     value: "10.5281/zenodo.23216073"
@@ -62,11 +62,11 @@ preferred-citation:
       given-names: Wesam
   title: "CorpusMind: Local-first, AI-native research environment for corpus linguistics and multimodal discourse analysis"
   year: 2026
-  version: 2.0.7
+  version: 2.0.8
   doi: "10.5281/zenodo.23216073"
   publisher:
     name: "Zenodo"
-  date-released: 2026-12-10
+  date-released: 2026-12-11
   keywords:
     - corpus linguistics
     - discourse analysis
