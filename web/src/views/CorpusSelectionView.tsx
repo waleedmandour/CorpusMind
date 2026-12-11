@@ -446,7 +446,8 @@ function CleanCorpusButton({ cid }: { cid: string }) {
     normalize_arabic: false,
     strip_arabic_diacritics: false,
     remove_arabic_tatweel: false,
-    create_new_version: true,
+    strip_zwnj: false,
+    strip_direction_marks: false,
   });
 
   const [cleanStatus, setCleanStatus] = useState("");
@@ -502,6 +503,7 @@ function CleanCorpusButton({ cid }: { cid: string }) {
                 <label><input type="checkbox" checked={opts.remove_empty_lines ?? false} onChange={(e) => toggle("remove_empty_lines", e.target.checked)} /> Remove empty lines</label>
                 <label><input type="checkbox" checked={opts.remove_urls ?? false} onChange={(e) => toggle("remove_urls", e.target.checked)} /> Remove URLs</label>
                 <label><input type="checkbox" checked={opts.remove_email_addresses ?? false} onChange={(e) => toggle("remove_email_addresses", e.target.checked)} /> Remove emails</label>
+                <label><input type="checkbox" checked={opts.remove_html_entities ?? false} onChange={(e) => toggle("remove_html_entities", e.target.checked)} /> Remove HTML entities</label>
               </div>
               <div className="clean-group">
                 <div className="clean-group-label">Case &amp; Punctuation</div>
@@ -514,6 +516,17 @@ function CleanCorpusButton({ cid }: { cid: string }) {
                 <div className="clean-group-label">Linguistic</div>
                 <label><input type="checkbox" checked={opts.remove_stopwords ?? false} onChange={(e) => toggle("remove_stopwords", e.target.checked)} /> Remove stopwords</label>
                 <label>Min token length: <input type="number" min={0} max={20} value={opts.min_token_length ?? 0} onChange={(e) => toggle("min_token_length", parseInt(e.target.value, 10) || 0)} style={{ inlineSize: "60px", marginInlineStart: "8px" }} /></label>
+              </div>
+              <div className="clean-group">
+                <div className="clean-group-label">Invisible characters</div>
+                <label><input type="checkbox" checked={opts.strip_direction_marks ?? false} onChange={(e) => toggle("strip_direction_marks", e.target.checked)} /> Strip direction marks (LRM/RLM, from Word/RTF)</label>
+                <label><input type="checkbox" checked={opts.strip_zwnj ?? false} onChange={(e) => toggle("strip_zwnj", e.target.checked)} /> Strip ZWNJ (joins Persian/Urdu words)</label>
+              </div>
+              <div className="clean-group">
+                <div className="clean-group-label">Arabic (only applied to Arabic corpora)</div>
+                <label><input type="checkbox" checked={opts.normalize_arabic ?? false} onChange={(e) => toggle("normalize_arabic", e.target.checked)} /> Normalize alef/teh marbuta variants</label>
+                <label><input type="checkbox" checked={opts.strip_arabic_diacritics ?? false} onChange={(e) => toggle("strip_arabic_diacritics", e.target.checked)} /> Strip diacritics (tashkeel)</label>
+                <label><input type="checkbox" checked={opts.remove_arabic_tatweel ?? false} onChange={(e) => toggle("remove_arabic_tatweel", e.target.checked)} /> Remove tatweel (kashida)</label>
               </div>
             </div>
             <div className="modal-actions">
