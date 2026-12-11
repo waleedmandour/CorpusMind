@@ -733,8 +733,11 @@ jobs:
     # warm cargo cache the full chain (deps + PyInstaller sidecar + web build
     # + smoke tests + Tauri x86_64 build) measured >45 min at v1.2.14-3 and
     # the 45-min cap killed the job mid-Tauri-build. 60 covers the observed
-    # need with headroom.
-    timeout-minutes: 60
+    # need with headroom. v2.0.8-1: the v2.0.8 cold run measured 60.4 min and
+    # was cancelled by THIS cap at the attach step (the tag run has no saved
+    # cargo cache — post steps never run on a cancelled job, so every retry
+    # stays cold). 90 covers the cold chain with real headroom.
+    timeout-minutes: 90
     env:
       # Neutral CM_* names — see the identical comment in the macos-arm64 job:
       # an empty-but-set APPLE_CERTIFICATE makes tauri-bundler import an empty
