@@ -16,15 +16,57 @@ cleaning levels:
 
 This service re-runs the chosen cleaning options over every document's
 `cleaned_text`, updates the document row, re-runs the NLP pipeline, and
-replaces the corpus's annotation version (creating a new one so the old
-annotations are preserved for reproducibility — §4.8).
+replaces the corpus's annotation version.
+
+Note on version semantics (v2.0.8): cleaning DELETES the old annotation
+versions instead of preserving them. Unlike a recompile — which re-runs the
+pipeline over UNCHANGED text and keeps version history meaningful — cleaning
+rewrites `documents.cleaned_text` itself, so preserved rows would reference
+text that no longer exists anywhere in the database. The v2.0.7-and-earlier
+docstring promised §4.8 preservation here, but the code never implemented it
+(and the `create_new_version` flag was accepted and silently ignored by
+every caller, including the UI). The contract is now stated honestly.
+Recompile is the surface that keeps version history (and, since v2.0.8,
+prunes superseded duplicates after a fully-successful re-run).
 
 Cleaning is *opt-in and visible*: the user picks exactly which operations
 to apply, and the result is inspectable in the document list. We never
 silently modify a corpus without the user's explicit request.
+
+v2.0.8 restructure (corpus-cleaning audit): the whole operation is now
+two-phase, mirroring the post-2.0.6 recompile fix:
+  Phase 1 — clean + parse EVERY document on the thread pool (asyncio
+  to_thread). No database work happens while parsing. Previously
+  `parse_document` ran synchronously ON the event loop (freezing every other
+  engine request for the whole clean — the exact freeze ingestion removed in
+  v2.0.3 and recompile removed post-2.0.6), and the old versions were
+  deleted BEFORE parsing, holding SQLite's writer lock across the entire
+  re-annotation.
+  Phase 2 — ONE bounded write transaction: old-version DELETE, v_cleaned
+  INSERT, token bulk insert, stats/recipe update.
+
+Also v2.0.8:
+  - Parity with ingestion: whitespace-only tokens (spaCy emits one for every
+    newline) are never stored. Cleaning previously stored them, so a cleaned
+    corpus carried phantom rows its ingest-built twin never had — and those
+    rows passed `_is_real_token` (pos='X', is_punct=False), polluting
+    frequency/KWIC/collocations with blank entries.
+  - Honest counts: token/type counts now come from the STORED rows (like the
+    recompile), so new_token_count == the rows actually in the DB.
+  - Honest degraded recording: the v_cleaned version row and the recipe now
+    carry the same `:degraded-blank` marker ingest/recompile write, and the
+    recipe is MERGED (preserving the per-corpus `tagset` choice) instead of
+    replaced wholesale. Before this fix a cleaned corpus lost both the
+    degraded flag (POS-less corpus looked fully tagged) and the tagset
+    choice, and the next upload silently created a second version holding
+    only the new document's tokens (recipe/label mismatch).
+  - `strip_direction_marks` option: strips the invisible bidi controls
+    (LRM/RLM/LRE/RLE/PDF/LRO/RLO/LRI/RLI/FSI/PDI) that leak out of RTF/Word
+    conversions and survive both ingestion and the old cleaner.
 """
 from __future__ import annotations
 
+import asyncio
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -74,17 +116,23 @@ class CleaningOptions:
     strip_arabic_diacritics: bool = False  # harakat
     remove_arabic_tatweel: bool = False  # kashida ـ
 
-    # --- v1.2.11: ZWNJ (U+200C) convention for stored text ---
-    # Off by default: ZWNJ is meaningful inside Persian/Urdu words
-    # (می‌روم) and is preserved at ingestion. Turning this on removes it
-    # from the STORED text (so کتاب‌ها becomes کتابها) — a documented
-    # corpus-level convention for researchers who prefer joined-spelling
-    # aggregation. Matching-level modes live in nlp/normalizers.py and the
-    # normalize/zwnj request parameters, independent of this flag.
+    # --- Invisible characters ---
+    # v1.2.11: ZWNJ (U+200C) convention for stored text. Off by default:
+    # ZWNJ is meaningful inside Persian/Urdu words (می‌روم) and is preserved
+    # at ingestion. Turning this on removes it from the STORED text (so
+    # کتاب‌ها becomes کتابها) — a documented corpus-level convention for
+    # researchers who prefer joined-spelling aggregation. Matching-level
+    # modes live in nlp/normalizers.py and the normalize/zwnj request
+    # parameters, independent of this flag.
     strip_zwnj: bool = False
-
-    # --- Reproducibility ---
-    create_new_version: bool = True  # §4.8 — preserve old annotations
+    # v2.0.8 (corpus-cleaning audit): strip the invisible Unicode bidi
+    # controls — LRM U+200E, RLM U+200F, LRE/RLE/PDF/LRO/RLO U+202A-U+202E,
+    # LRI/RLI/FSI/PDI U+2066-U+2069. These leak out of Word/RTF conversions
+    # (field report: a newspaper RTF carried 68 RLM + 17 embedding controls
+    # after conversion), survive ingestion and every other cleaning option,
+    # and end up inside tokens or as standalone tokens in a mixed RTL corpus.
+    # ZWNJ is deliberately NOT part of this set (see strip_zwnj above).
+    strip_direction_marks: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -104,7 +152,7 @@ class CleaningOptions:
             "strip_arabic_diacritics": self.strip_arabic_diacritics,
             "remove_arabic_tatweel": self.remove_arabic_tatweel,
             "strip_zwnj": self.strip_zwnj,
-            "create_new_version": self.create_new_version,
+            "strip_direction_marks": self.strip_direction_marks,
         }
 
     @classmethod
@@ -128,6 +176,7 @@ _PUNCT_RE = re.compile(
     r"[!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~"
     r"\u2018\u2019\u201C\u201D\u2013\u2014\u2026"
     r"\u00AB\u00BB\u00A1\u00BF"  # « » ¡ ¿
+    r"\u060C\u061B\u061F\u06D4"  # ، ؛ ؟ ۔ (Arabic comma/semicolon/question/full stop)
     r"]+"
 )
 # Emoji + pictographs + symbols (Unicode categories So, Sk, Sm outside ASCII)
@@ -148,6 +197,15 @@ _ARABIC_DIACRITICS_RE = re.compile(
     "[\u064B\u064C\u064D\u064E\u064F\u0650\u0651\u0652\u0653\u0654\u0655\u0670]"
 )
 _ARABIC_TATWEEL = "\u0640"  # ـ kashida
+# v2.0.8: invisible bidi controls (see CleaningOptions.strip_direction_marks)
+_DIRECTION_MARKS_RE = re.compile(
+    "[\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069]"
+)
+# Punctuation stripped from token edges before stopword/length matching —
+# v2.0.8: shared by _remove_stopwords and _filter_short_tokens, now including
+# the Arabic sentence punctuation (، ؛ ؟ ۔) so "الكتاب،" matches like
+# '"book,"' does.
+_TOKEN_EDGE_PUNCT = ".,!?;:\"'()[]{}«»‹›—–-\u060C\u061B\u061F\u06D4"
 
 # Stopword lists — moved to nlp/stopwords.py in v1.0.1 (single source of
 # truth shared with the Arabic tagger, which flags is_stop at ingestion).
@@ -176,38 +234,56 @@ def _normalize_arabic(text: str) -> str:
 
 
 def _remove_stopwords(text: str, language: str) -> str:
-    """Remove stopwords while preserving token boundaries.
+    """Remove stopwords while preserving line structure.
 
     Uses the registry in nlp.stopwords so every language with a bundled list
     (en, ar, ur, hi, fa) gets the right set. Languages without a list
     (fr, de, es, zh, ...) return the text unchanged — the cleaning UI makes
     stopword removal opt-in, so silently no-op-ing is safer than mis-filtering
     with an English list on non-English text.
+
+    v2.0.8 (corpus-cleaning audit): matching is case-insensitive (a sentence
+   -initial "The" used to survive while a mid-sentence "the" was dropped) and
+    matches on the punctuation-stripped token ("The," counted as "The," and
+    survived). Both are applied per LINE so paragraph boundaries survive the
+    clean — the old `text.split()` + `" ".join(...)` flattened the whole
+    document into one line, silently destroying the paragraph structure that
+    sentence-scoped stats and KWIC context windows rely on.
     """
     stop = _get_stopwords(language)
     if not stop:
         # No bundled list for this language — leave text untouched rather
         # than applying the wrong (English) stopword set.
         return text
-    # Simple whitespace tokenization for stopword removal — the NLP pipeline
-    # will re-tokenize properly afterward.
-    tokens = text.split()
-    kept = [t for t in tokens if t not in stop]
-    return " ".join(kept)
+    kept_lines: list[str] = []
+    for line in text.split("\n"):
+        tokens = line.split()
+        kept = [
+            t for t in tokens
+            if t.strip(_TOKEN_EDGE_PUNCT).lower() not in stop
+        ]
+        kept_lines.append(" ".join(kept))
+    return "\n".join(kept_lines)
 
 
 def _filter_short_tokens(text: str, min_len: int) -> str:
     """Drop tokens shorter than min_len characters (after stripping punctuation
-    from each token's edges so 'word,' counts as 4 not 5)."""
+    from each token's edges so 'word,' counts as 4 not 5).
+
+    v2.0.8: applied per LINE so paragraph boundaries survive (same
+    structure-preservation fix as _remove_stopwords).
+    """
     if min_len <= 0:
         return text
-    tokens = text.split()
-    kept = []
-    for t in tokens:
-        stripped = t.strip(".,!?;:\"'()[]{}«»‹›—–-")
-        if len(stripped) >= min_len:
-            kept.append(t)
-    return " ".join(kept)
+    kept_lines: list[str] = []
+    for line in text.split("\n"):
+        kept = []
+        for t in line.split():
+            stripped = t.strip(_TOKEN_EDGE_PUNCT)
+            if len(stripped) >= min_len:
+                kept.append(t)
+        kept_lines.append(" ".join(kept))
+    return "\n".join(kept_lines)
 
 
 def clean_text(text: str, opts: CleaningOptions, language: str = "en") -> str:
@@ -219,6 +295,13 @@ def clean_text(text: str, opts: CleaningOptions, language: str = "en") -> str:
     """
     if not text:
         return ""
+
+    # --- 0. Invisible bidi controls (v2.0.8) ---
+    # Stripped FIRST so direction marks cannot hide between the characters
+    # later operations match (e.g. an RLM inside "word؟" would keep the
+    # punctuation match from firing).
+    if opts.strip_direction_marks:
+        text = _DIRECTION_MARKS_RE.sub("", text)
 
     # --- 1. Structural cleaning ---
     if opts.remove_html_entities:
@@ -310,6 +393,12 @@ class CleaningResult:
     options_applied: dict = field(default_factory=dict)
 
 
+# Compact per-token row — the 12 Token() kwargs, exactly like the recompile's
+# two-phase builder in api/corpora.py. Built in phase 1 (no DB open), inserted
+# in phase 2 (bounded write transaction).
+_TokenRow = tuple[str, int, int, str, str, str, str, str, int, str, bool, bool]
+
+
 async def clean_corpus(
     session: AsyncSession,
     corpus: Corpus,
@@ -317,14 +406,15 @@ async def clean_corpus(
 ) -> CleaningResult:
     """Re-clean every document in a corpus with the given options.
 
-    Steps:
-      1. Capture old stats (token_count, type_count from corpus.stats)
-      2. Re-clean each document's cleaned_text
-      3. Delete all existing tokens + annotation versions (or create a new
-         version if create_new_version=True — but for simplicity we replace
-         the latest version's tokens since cleaning changes the text itself)
-      4. Re-run the NLP pipeline on each cleaned document
-      5. Update corpus stats
+    Two-phase (v2.0.8, mirrors the post-2.0.6 recompile fix):
+      Phase 1 — clean + parse every document on the thread pool. NO database
+      work happens here: no open write transaction to hold across a long
+      parse, and no event-loop blocking for concurrent requests.
+      Phase 2 — ONE bounded write transaction: delete the old annotation
+      versions (cleaning rewrites the text itself, so pre-clean rows would
+      reference text that no longer exists — see the module docstring),
+      create the single `v_cleaned` version, bulk-insert the stored rows,
+      update stats and the pipeline recipe.
     """
     old_stats = corpus.stats or {}
     old_token_count = old_stats.get("token_count", 0)
@@ -348,8 +438,67 @@ async def clean_corpus(
             options_applied=opts.to_dict(),
         )
 
-    # Delete existing tokens for this corpus (they belong to annotation versions)
-    # and the annotation versions themselves — we'll rebuild them.
+    language = corpus.language or "en"
+    pipeline = get_pipeline(backend="spacy", language=language)
+    info = pipeline.info()
+    # v1.2.12 honesty (corpus-cleaning audit): a clean under a missing model
+    # must be detectable, exactly like ingest/recompile. The v_cleaned row
+    # used to claim the bare model name and the recipe lost the degraded key
+    # entirely — a cleaned POS-less corpus looked fully tagged, and the next
+    # upload's recipe/label mismatch created a phantom second version.
+    if info.degraded:
+        log.warning(
+            "clean_degraded_pipeline",
+            corpus_id=corpus.id,
+            language=language,
+            model=info.model_name,
+            hint="Cleaned tokens will be stored with pos='X' and surface-form "
+                 "lemmas. POS/lemma analyses will be empty until the model is "
+                 "available and the corpus is recompiled.",
+        )
+    model_label = f"{info.backend}:{info.model_name}" + (":degraded-blank" if info.degraded else "")
+
+    # ---------------- Phase 1: clean + parse everything (no DB writes) ---- #
+    # Both steps are CPU-bound: clean_text is regex work over the full text,
+    # parse_document is the pipeline run. Both run on the thread pool; the
+    # old code called parse_document() synchronously on the event loop
+    # (MainThread), freezing every other engine request for the whole clean.
+    parsed_rows: list[list[_TokenRow]] = []
+    cleaned_texts: list[str] = []
+    all_texts: set[str] = set()
+    total_tokens = 0
+    total_sentences = 0
+    for doc in documents:
+        cleaned = await asyncio.to_thread(clean_text, doc.cleaned_text or "", opts, language)
+        parsed = await asyncio.to_thread(pipeline.parse_document, cleaned)
+        rows: list[_TokenRow] = []
+        for sent_idx, sent in enumerate(parsed.sentences):
+            for tok_idx, tok in enumerate(sent.tokens):
+                # v1.2.11 parity with ingestion/recompile: whitespace-only
+                # tokens are never stored. spaCy emits one token per newline;
+                # cleaning used to STORE these rows (ingest and recompile
+                # never do), so a cleaned corpus gained phantom rows with
+                # pos='X' that _is_real_token() counts — blank entries at the
+                # top of frequency lists and empty KWIC hits, and counts that
+                # diverged from recompiling the same corpus.
+                if not tok.text or not tok.text.strip():
+                    continue
+                rows.append(
+                    (
+                        doc.id, sent_idx, tok_idx, tok.text, tok.lemma,
+                        tok.pos, tok.pos_fine, tok.morph, tok.dep_head,
+                        tok.dep_rel, tok.is_punct, tok.is_stop,
+                    )
+                )
+        parsed_rows.append(rows)
+        cleaned_texts.append(cleaned)
+        all_texts.update(r[3] for r in rows)
+        total_tokens += len(rows)
+        total_sentences += len(parsed.sentences)
+
+    # ---------------- Phase 2: ONE bounded write transaction -------------- #
+    # Delete existing tokens for this corpus (they belong to annotation
+    # versions) and the annotation versions themselves — we rebuild them.
     av_result = await session.execute(
         select(AnnotationVersion).where(AnnotationVersion.corpus_id == corpus.id)
     )
@@ -363,80 +512,70 @@ async def clean_corpus(
         await session.delete(av)
     await session.flush()
 
-    # Reset corpus stats
-    corpus.stats = {}
-    corpus.pipeline_recipe = {}
+    # Reset corpus stats from the STORED rows (not the pipeline's raw token
+    # count — spaCy's newline tokens are never stored, and counting them made
+    # corpus.stats report more tokens than any query could ever return).
+    corpus.stats = {
+        "token_count": total_tokens,
+        "type_count": len(all_texts),
+        "sentence_count": total_sentences,
+        "document_count": len(documents),
+    }
 
-    # Re-clean + re-ingest each document
-    new_version_id: str | None = None
-    for doc in documents:
-        cleaned = clean_text(doc.cleaned_text or "", opts, language=corpus.language or "en")
-        doc.cleaned_text = cleaned
-        # Re-run the pipeline via ingest_document's internal logic, but we
-        # can't call ingest_document directly because it creates a NEW
-        # document. Instead, inline the pipeline + token insertion.
-        pipeline = get_pipeline(backend="spacy", language=corpus.language or "en")
-        info = pipeline.info()
-        parsed = pipeline.parse_document(cleaned)
+    # post-2.0.6 recipe pattern (corpus-cleaning audit): MERGE the pipeline
+    # keys into the current recipe instead of replacing it wholesale — the
+    # tagset selector stores the user's choice under the same JSON
+    # ("tagset" key), and a wholesale replacement silently reverted it to
+    # 'upos' after every clean. Also record degraded honestly (v1.2.12).
+    corpus.pipeline_recipe = {
+        **(corpus.pipeline_recipe or {}),
+        "backend": info.backend,
+        "model_name": info.model_name,
+        "model_version": info.model_version,
+        "spacy_version": info.spacy_version,
+        "language": info.language,
+        "degraded": info.degraded,
+    }
 
-        # Create a new annotation version for this corpus (one per cleaning pass)
-        if new_version_id is None:
-            av = AnnotationVersion(
-                corpus_id=corpus.id,
-                version_label="v_cleaned",
-                model_name=f"{info.backend}:{info.model_name}",
-                model_version=info.model_version,
-                tokenizer=info.backend,
-                tagger=info.backend,
-                parser=info.backend,
-                token_count=0,
-                type_count=0,
-                sentence_count=0,
+    # One annotation version per cleaning pass.
+    av = AnnotationVersion(
+        corpus_id=corpus.id,
+        version_label="v_cleaned",
+        model_name=model_label,
+        model_version=info.model_version,
+        tokenizer=info.backend,
+        tagger=info.backend,
+        parser=info.backend,
+        token_count=total_tokens,
+        type_count=len(all_texts),
+        sentence_count=total_sentences,
+    )
+    session.add(av)
+    await session.flush()
+    new_version_id = av.id
+
+    # Bulk-insert the stored rows and update each document's text.
+    for doc, cleaned, rows in zip(documents, cleaned_texts, parsed_rows, strict=True):
+        session.add_all(
+            Token(
+                version_id=av.id,
+                document_id=doc_id,
+                sentence_idx=sent_idx,
+                token_idx=tok_idx,
+                text=text,
+                lemma=lemma,
+                pos=pos,
+                pos_fine=pos_fine,
+                morph=morph,
+                dep_head=dep_head,
+                dep_rel=dep_rel,
+                is_punct=is_punct,
+                is_stop=is_stop,
             )
-            session.add(av)
-            await session.flush()
-            new_version_id = av.id
-
-        av = await session.get(AnnotationVersion, new_version_id)
-        assert av is not None
-
-        # Insert tokens
-        for sent_idx, sent in enumerate(parsed.sentences):
-            for tok_idx, tok in enumerate(sent.tokens):
-                session.add(Token(
-                    version_id=av.id,
-                    document_id=doc.id,
-                    sentence_idx=sent_idx,
-                    token_idx=tok_idx,
-                    text=tok.text,
-                    lemma=tok.lemma,
-                    pos=tok.pos,
-                    pos_fine=tok.pos_fine,
-                    morph=tok.morph,
-                    dep_head=tok.dep_head,
-                    dep_rel=tok.dep_rel,
-                    is_punct=tok.is_punct,
-                    is_stop=tok.is_stop,
-                ))
-        av.token_count += parsed.token_count
-        av.type_count += parsed.type_count
-        av.sentence_count += len(parsed.sentences)
-
-        # Update corpus stats
-        corpus.stats = {
-            **(corpus.stats or {}),
-            "token_count": (corpus.stats or {}).get("token_count", 0) + parsed.token_count,
-            "type_count": (corpus.stats or {}).get("type_count", 0) + parsed.type_count,
-            "sentence_count": (corpus.stats or {}).get("sentence_count", 0) + len(parsed.sentences),
-            "document_count": (corpus.stats or {}).get("document_count", 0) + 1,
-        }
-        corpus.pipeline_recipe = {
-            "backend": info.backend,
-            "model_name": info.model_name,
-            "model_version": info.model_version,
-            "spacy_version": info.spacy_version,
-            "language": info.language,
-        }
+            for (doc_id, sent_idx, tok_idx, text, lemma, pos, pos_fine,
+                 morph, dep_head, dep_rel, is_punct, is_stop) in rows
+        )
+        doc.cleaned_text = cleaned
 
     new_stats = corpus.stats or {}
     result = CleaningResult(
@@ -455,5 +594,6 @@ async def clean_corpus(
         documents=len(documents),
         old_tokens=old_token_count,
         new_tokens=result.new_token_count,
+        degraded=info.degraded,
     )
     return result
