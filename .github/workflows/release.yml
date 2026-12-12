@@ -1160,6 +1160,12 @@ jobs:
   checksums:
     name: SHA256SUMS manifest
     needs: [windows, macos-arm64, macos-intel, linux]
+    # Dispatch rebuilds skip some platform jobs. By default a job whose
+    # needs contain a SKIPPED job is skipped itself — the first macOS
+    # rebuild run (48926644229) silently skipped this job, leaving the
+    # SHA256SUMS.txt asset stale after the DMG was replaced. Run it when
+    # every need either succeeded or was skipped; stay off on real failures.
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
