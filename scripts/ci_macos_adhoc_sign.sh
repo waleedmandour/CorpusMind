@@ -89,8 +89,20 @@ fi
 echo "   OK: bundle seal present (_CodeSignature/CodeResources)"
 
 echo "== 4/4 re-creating the DMG from the signed app =="
-DMG_DIR="$(dirname "$APP")/../bundle/dmg"
+# dirname($APP) ends in .../bundle/macos, so one level up IS .../bundle —
+# the DMG dir is .../bundle/dmg. The first dispatch run wrote to
+# .../bundle/bundle/dmg (one 'bundle' too many) and the release-attach glob
+# silently picked up the bundler's UNSIGNED dmg instead — this assertion
+# makes that class of path bug impossible to repeat silently.
+DMG_DIR="$(dirname "$APP")/../dmg"
 mkdir -p "$DMG_DIR"
+case "$(cd "$DMG_DIR" && pwd -P)" in
+  */bundle/dmg) ;;
+  *) echo "ERROR: DMG_DIR is not .../bundle/dmg: $DMG_DIR" >&2; exit 1 ;;
+esac
+# Remove every dmg in the attach-glob directory first: after this step the
+# glob must only match the SIGNED artifact.
+rm -f "$DMG_DIR"/*.dmg
 DMG_OUT="$DMG_DIR/CorpusMind_${VERSION}_${ARCH_LABEL}.dmg"
 # Stage the standard drag-to-install layout the bundler produces:
 # CorpusMind.app + an Applications symlink. (The bundler's .VolumeIcon.icns
@@ -99,7 +111,6 @@ STAGING="$(mktemp -d)"
 trap 'rm -rf "$STAGING"' EXIT
 cp -R "$APP" "$STAGING/CorpusMind.app"
 ln -s /Applications "$STAGING/Applications"
-rm -f "$DMG_OUT"
 hdiutil create -volname "$VOLNAME" -srcfolder "$STAGING" -ov -format UDZO "$DMG_OUT"
 ls -lh "$DMG_OUT"
 echo "OK: signed DMG at $DMG_OUT"
