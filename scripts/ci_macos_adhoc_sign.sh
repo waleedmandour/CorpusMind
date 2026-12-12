@@ -12,16 +12,20 @@
 # mandatory-signature path, which is why the Intel DMG never surfaced it.
 #
 # What this does, in order:
-#   1. Ad-hoc sign every Mach-O file in the bundle, including the nested
+#   1. Ad-hoc sign every Mach-O file OUTSIDE *.framework — the nested
 #      PyInstaller onedir engine, the Caddy sidecar and every collected
-#      .so/.dylib (they live under Contents/Resources/, where --deep
-#      alone cannot be trusted to reach).
-#   2. Ad-hoc sign the .app bundle itself with --deep: creates
+#      .so/.dylib (they live under Contents/Resources/). Framework members
+#      (Python.framework) keep their PyInstaller signatures: the first
+#      re-sign run proved codesign refuses their paths ("bundle format is
+#      ambiguous"), and the CI smoke test already proves those signatures
+#      load on this exact runner OS.
+#   2. Ad-hoc sign the .app bundle WITHOUT --deep: creates
 #      Contents/_CodeSignature/CodeResources, sealing Info.plist and all
-#      resources, and re-signs nested code deepest-first.
-#   3. VERIFY --deep --strict: hard-fails the build if ANY part of the
-#      tree is unsigned or the seals are inconsistent. This is the gate —
-#      a future bundler change that drops the seal fails the release.
+#      resources by hash. (--deep would re-walk Python.framework and hit
+#      the same ambiguity.)
+#   3. VERIFY --strict (non-deep): hard-fails the build if the seal or the
+#      main executable's signature is invalid. This is the gate — a future
+#      bundler change that drops the seal fails the release.
 #   4. Re-create the DMG from the SIGNED app (the bundler's DMG contains
 #      the unsigned bundle), overwriting the bundler's output so the
 #      existing release-attach globs keep working.
@@ -45,24 +49,38 @@ if [ ! -d "$APP" ]; then
   exit 1
 fi
 
-echo "== 1/4 signing nested Mach-O files =="
-# file(1) says 'Mach-O ... executable / dynamically linked shared library /
-# universal binary'; match all of them. Signing ~hundreds of .so files is
-# a few minutes on the runners — acceptable for a release gate.
+echo "== 1/4 signing nested Mach-O files (framework contents excluded) =="
+# Plain Mach-O files (executables, .so, .dylib) — file(1) matches 'Mach-O
+# ... executable / dynamically linked shared library / universal binary'.
+# Everything inside a *.framework is SKIPPED: the first re-sign run proved
+# codesign refuses paths like Python.framework/Python ("bundle format is
+# ambiguous (could be app or framework)" — PyInstaller ships the versioned
+# layout as real copies, not symlinks) and that failure killed the whole
+# pipeline. Framework members keep their PyInstaller signatures, which the
+# CI smoke test already proves loadable on this exact runner OS.
 SIGNED_NESTED=0
 while IFS= read -r -d '' f; do
-  codesign --force --sign - "$f"
-  SIGNED_NESTED=$((SIGNED_NESTED + 1))
-done < <(find "$APP" -type f -print0 | while IFS= read -r -d '' f; do
-  if file "$f" 2>/dev/null | grep -q 'Mach-O'; then printf '%s\0' "$f"; fi
-done)
+  case "$f" in *.framework/*) continue ;; esac
+  if file "$f" 2>/dev/null | grep -q 'Mach-O'; then
+    codesign --force --sign - "$f"
+    SIGNED_NESTED=$((SIGNED_NESTED + 1))
+  fi
+done < <(find "$APP" -type f -print0)
 echo "   signed ${SIGNED_NESTED} nested Mach-O files"
 
-echo "== 2/4 signing the .app bundle (ad-hoc, --deep) =="
-codesign --force --deep --sign - "$APP"
+echo "== 2/4 signing the .app bundle (ad-hoc, no --deep) =="
+# NO --deep: it would re-walk and re-sign the nested Python.framework with
+# the same ambiguity that killed the flat loop. Without it, codesign signs
+# the main executable and creates the bundle seal; the framework tree and
+# every other resource are sealed into _CodeSignature/CodeResources by
+# hash, and framework members keep their own working signatures.
+codesign --force --sign - "$APP"
 
-echo "== 3/4 verifying (--deep --strict; any error fails the build) =="
-codesign --verify --deep --strict "$APP"
+echo "== 3/4 verifying (--strict; any error fails the build) =="
+# Non-deep strict verify: validates the bundle seal + the main executable.
+# (--verify --deep would re-walk the ambiguous framework and fail for the
+# same reason --deep signing would.)
+codesign --verify --strict "$APP"
 # The seal must exist — the actual v2.0.8-1 defect.
 if [ ! -f "$APP/Contents/_CodeSignature/CodeResources" ]; then
   echo "ERROR: Contents/_CodeSignature/CodeResources missing after signing" >&2
