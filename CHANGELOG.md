@@ -109,6 +109,30 @@ regression tests in `tests/test_cleaning_feature.py`).
   twice), (3) Word/RTF conversion residue (bidi controls, RTF hex escapes,
   repeated header/footer lines, phantom whitespace rows). Prints a verdict
   with the exact remediation for whatever it finds; never writes.
+- **macOS DMGs are now ad-hoc SIGNED — fixes "App is damaged" on Apple
+  Silicon.** Field report: the v2.0.8-1 aarch64 DMG opened as "damaged" on
+  an M1. Root cause, verified by extracting the shipped DMG: with
+  `signingIdentity: null` tauri-bundler ships the .app WITHOUT
+  `Contents/_CodeSignature/CodeResources` — the executables carry linker
+  ad-hoc signatures (arm64 ld always emits one, which is why the CI smoke
+  tests pass), but Gatekeeper validates the WHOLE BUNDLE of a downloaded
+  (quarantined) app and rejects an unsealed bundle as damaged. x86_64 has
+  no mandatory-signature path, which is why the Intel DMG never surfaced
+  it. Both macOS release jobs now run `scripts/ci_macos_adhoc_sign.sh`
+  after the Tauri build: ad-hoc sign every nested Mach-O (engine onedir,
+  Caddy, .so files under Resources — where `--deep` alone cannot be
+  trusted), `--deep`-sign the bundle (creates the seal), then
+  `codesign --verify --deep --strict` as a HARD release gate, then
+  re-create the DMG from the signed app. An ad-hoc signature is the
+  maximum achievable without Apple Developer ID signing + notarization:
+  the "damaged" classification is gone; the app opens via the standard
+  unidentified-developer flow (right-click → Open, System Settings →
+  Open Again, or `xattr -dr com.apple.quarantine` on the app). The
+  Release workflow is also dispatchable now (inputs: `version` = existing
+  release tag, `arch` = aarch64/x64/all) so a single macOS DMG can be
+  re-signed and re-attached to the SAME prerelease without touching its
+  tag; Windows/Linux jobs stay tag-push-only and the checksums job
+  re-hashes the full asset set either way.
 
 ## [2.0.7] — 2026-12-10 (pre-release)
 
