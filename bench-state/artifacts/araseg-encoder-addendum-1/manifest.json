@@ -1,0 +1,44 @@
+{
+ "run_url": "local://sandbox-cpu-run/2026-12-17 (no CI run; local CPU sandbox session, disclosed)",
+ "commit": "476ad0c68d9b8fe78333332f93c79213beb5f8f5",
+ "utc": "2026-12-17T05:08:38+00:00",
+ "runner": {
+  "platform": "Linux-5.10.134-013.15.kangaroo.al8.x86_64-x86_64-with-glibc2.41",
+  "cpu_count": 2,
+  "python": "3.12.16",
+  "camel_tools": null,
+  "note": "local CPU sandbox run (disclosed); torch 2.16.0+cpu, transformers 5.27.1; no CI runner"
+ },
+ "files": [
+  {
+   "path": "README.md",
+   "sha256": "6d060a569af097f11359f5417ded7105a71e67c96c30778f2553be3a7eb1759d",
+   "bytes": 4860
+  },
+  {
+   "path": "araseg_encoder_eval_v2.py",
+   "sha256": "58aa2e88974b8f4c8d2c3c757b88eb3f8b3c19a04de814e47638b859eab52121",
+   "bytes": 11949
+  },
+  {
+   "path": "encoder_predictions_NP.jsonl",
+   "sha256": "7ee95da11378f5e4d2f478d8e233f1c8096fa8a8c863dbaef974a9ebfeaadfcb",
+   "bytes": 651274
+  },
+  {
+   "path": "encoder_predictions_PA.jsonl",
+   "sha256": "a3b3f9dc1b1cc3ff820ca9a57110ba5357513b390caef5bd99fd2abf2f2bd82a",
+   "bytes": 670656
+  },
+  {
+   "path": "seg_intrinsic_encoder_NP.json",
+   "sha256": "565999f82e626050eac6eaefc48d5096c7702f43b8c8c1680c13894241c99521",
+   "bytes": 40109
+  },
+  {
+   "path": "seg_intrinsic_encoder_PA.json",
+   "sha256": "37accf416aa5e1f9d1b837760950af80e033d7c6452c933583596538b34fef4e",
+   "bytes": 39301
+  }
+ ]
+}
