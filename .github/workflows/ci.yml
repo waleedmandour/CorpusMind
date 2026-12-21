@@ -150,6 +150,12 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # v2.0.9: `npm run lint` had been broken since the ESLint 9 upgrade
+      # (no flat config; `--ext` removed) and CI never ran it, so nobody
+      # noticed. The gate below runs the same command developers do.
+      - name: Lint (ESLint 9 flat config)
+        run: npm run lint
+
       # v1.2.7 (§1 dark-theme audit): automated WCAG AA contrast regression
       # over the design tokens in web/src/styles/global.css — all 8 tool-hue
       # token pairs × both themes × interaction-state surfaces. Fails the
@@ -181,7 +187,10 @@ jobs:
   # Desktop: Rust check (only if system deps available)
   # -----------------------------------------------------------------------
   # NOTE on externalBin handling:
-  #   tauri.conf.json declares `"externalBin": ["binaries/corpusmind-engine"]`
+  #   tauri.conf.json currently ships `"externalBin": []` (the engine is
+  #   bundled via `resources`, not as a sidecar). The clearing step below is
+  #   kept as a defensive no-op so reintroducing an externalBin later cannot
+  #   silently break `cargo check` in CI (the validation the note describes).
   #   so the release workflow can bundle the PyInstaller-built engine sidecar.
   #   At check time, `tauri-build` (invoked from build.rs) validates that every
   #   externalBin entry exists on disk with a target-triple suffix
@@ -330,7 +339,7 @@ jobs:
           if d.get('wordlists', {}).get('awl') is not True:
               problems.append('AWL wordlist missing in Docker image')
           rc = d.get('reference_corpora', {})
-          for k in ('be06_top1000', 'camel_arabic_top1000', 'quranic_arabic_freq',
+          for k in ('english_freq_top1000', 'camel_arabic_top1000', 'quranic_arabic_freq',
                     'urdu_freq_top1000', 'hindi_freq_top1000', 'farsi_freq_top1000'):
               if rc.get(k) is not True:
                   problems.append(f'reference corpus missing in Docker image: {k}')

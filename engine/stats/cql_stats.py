@@ -271,7 +271,7 @@ async def compute_cql_dispersion(
     n_docs = len(all_doc_ids)
     return DispersionResult(
         term=query,
-        juillands_d=round(juillands_d(per_part), 4),
+        juillands_d=round(juillands_d(per_part, sizes=sizes), 4),
         gries_dp=round(gries_dp(per_part, sizes=sizes), 4),
         gries_dp_norm=round(gries_dp_norm(per_part, sizes=sizes), 4),
         range=in_range,

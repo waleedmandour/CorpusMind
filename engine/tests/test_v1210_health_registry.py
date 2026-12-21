@@ -15,7 +15,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 EXPECTED_REFERENCE_CORPORA = {
-    "be06_top1000",
+    "english_freq_top1000",
     "leipzig_news_top100",
     "ellipse_learner_top1000",
     "pd_persuasive_top1000",

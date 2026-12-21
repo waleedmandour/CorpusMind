@@ -9,15 +9,18 @@ files stored on disk. It is OPT-IN — the user enables it via
 CORPUSMIND_ENCRYPTION_KEY (a 32-byte hex string or passphrase).
 
 When enabled:
-  - The SQLite DB is encrypted via sqlcipher (if available) or the
-    application-layer encryption wrapper below.
-  - Image files on disk are encrypted with AES-256-GCM.
+  - Image files on disk are encrypted with AES-256-GCM (application layer).
   - The encryption key is NEVER stored on disk — it must be supplied via
     environment variable or interactive prompt.
 
-Phase 6 ships the application-layer image encryption + a DB encryption
-scaffold. Full sqlcipher integration is a Phase 7+ task (requires a
-sqlcipher-enabled SQLite build).
+v2.0.9 docstring honesty fix: the SQLite DATABASE IS NOT ENCRYPTED. An
+earlier revision of this docstring said the DB "is encrypted via sqlcipher
+(if available)", but no sqlcipher build ships with the engine and none is
+integrated — get_encryption_status() reports db_encrypted: false, and the
+self-hosted docs say the same. Corpus text, transcripts and metadata in the
+DB are stored in plaintext; the opt-in key protects image files only. Full
+SQLCipher integration remains a future task (it requires a sqlcipher-enabled
+SQLite build).
 
 v1.2.14 (P0-3 + P0-4 + F1-1):
   - Fail-loud if CORPUSMIND_ENCRYPTION_KEY is set but the `cryptography`

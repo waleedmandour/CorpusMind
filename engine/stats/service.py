@@ -1077,16 +1077,26 @@ def _colloc_scan_core(
                 surfaces[key][collocate_text] += 1
 
     # --- measures per candidate ------------------------------------------- #
+    # v2.0.9 (consistency fix): the window sweep counts window SLOTS (a node
+    # token contributes one slot per collocate token in its window), which can
+    # exceed the node's own corpus frequency fx. The contingency-table shape
+    # requires the capped count a = min(o, fx, fy) — one co-occurrence per
+    # node token — and that capped count is what the row displays as O and
+    # feeds to log-likelihood, χ² and Fisher. Previously the min_freq gate,
+    # MI, t-score, Dice, logDice and ΔP used the raw slot count instead, so a
+    # pair could display O=1 while its MI was computed from 3. Every measure
+    # now reads the SAME observed count (the displayed O), so the numbers in
+    # one row cannot contradict each other.
     candidates: list[dict[str, Any]] = []
     warnings: list[str] = []
     chi2_warned = False
     for key, o in O_counter.items():
-        if o < min_freq:
-            continue
         fy = folded_counts.get(key, 0)
         if fy == 0:
             continue
         a = min(o, fx, fy)
+        if a < min_freq:
+            continue
         b = fx - a
         c = fy - a
         d = N - fx - fy + a
@@ -1099,15 +1109,15 @@ def _colloc_scan_core(
         display = min(surfaces[key].items(), key=lambda kv: (-kv[1], kv[0]))[0]
         row: dict[str, Any] = {"collocate": display, "O": a, "fx": fx, "fy": fy, "N": N}
         if "mi" in measures:
-            row["mi"] = round(mutual_information(O=o, R=fx, C=fy, N=N), 4)
+            row["mi"] = round(mutual_information(O=a, R=fx, C=fy, N=N), 4)
         if "t_score" in measures:
-            row["t_score"] = round(t_score(O=o, R=fx, C=fy, N=N), 4)
+            row["t_score"] = round(t_score(O=a, R=fx, C=fy, N=N), 4)
         if "log_likelihood" in measures:
             row["log_likelihood"] = round(log_likelihood_2x2(a, b, c, d), 4)
         if "dice" in measures:
-            row["dice"] = round(dice_coefficient(joint=o, fx=fx, fy=fy), 4)
+            row["dice"] = round(dice_coefficient(joint=a, fx=fx, fy=fy), 4)
         if "log_dice" in measures:
-            row["log_dice"] = round(log_dice(joint=o, fx=fx, fy=fy), 4)
+            row["log_dice"] = round(log_dice(joint=a, fx=fx, fy=fy), 4)
         if "chi_square" in measures:
             row["chi_square"] = round(chi_square_2x2(a, b, c, d), 4)
             row["chi2_min_expected"] = round(chi2_min_expected(a, b, c, d), 4)
@@ -1120,7 +1130,7 @@ def _colloc_scan_core(
         if "fisher" in measures:
             row["fisher"] = round(fisher_exact_2x2(a, b, c, d), 6)
         if "delta_p" in measures:
-            dp_yx, dp_xy = delta_p(joint=o, fx=fx, fy=fy, N=N)
+            dp_yx, dp_xy = delta_p(joint=a, fx=fx, fy=fy, N=N)
             row["delta_p_y_given_x"] = round(dp_yx, 4)
             row["delta_p_x_given_y"] = round(dp_xy, 4)
         candidates.append(row)
@@ -1538,27 +1548,32 @@ async def compute_collocation_mesh(
 
     out: dict[str, list[dict[str, Any]]] = {}
     for (pf, kf), o in sorted(pair_counts.items()):
-        if o < min_freq:
-            continue
         fx = folded_counts.get(pf, 0)
         fy = folded_counts.get(kf, 0)
         if fx == 0 or fy == 0:
             continue
+        # v2.0.9: same consistency rule as _colloc_scan_core — the capped
+        # co-occurrence count drives the min_freq gate AND every measure
+        # (the raw window-slot count o can exceed fx and previously made
+        # MI/t-score/Dice/logDice/ΔP disagree with the displayed O and the
+        # 2x2-table measures).
         a = min(o, fx, fy)
+        if a < min_freq:
+            continue
         b = fx - a
         c = fy - a
         d = N - fx - fy + a
         if b < 0 or c < 0 or d < 0:
             continue
-        dp_yx, dp_xy = delta_p(joint=o, fx=fx, fy=fy, N=N)
+        dp_yx, dp_xy = delta_p(joint=a, fx=fx, fy=fy, N=N)
         row: dict[str, Any] = {
             "collocate": known_by_fold[kf],
             "O": a, "fx": fx, "fy": fy, "N": N,
-            "mi": round(mutual_information(O=o, R=fx, C=fy, N=N), 4),
-            "t_score": round(t_score(O=o, R=fx, C=fy, N=N), 4),
+            "mi": round(mutual_information(O=a, R=fx, C=fy, N=N), 4),
+            "t_score": round(t_score(O=a, R=fx, C=fy, N=N), 4),
             "log_likelihood": round(log_likelihood_2x2(a, b, c, d), 4),
-            "dice": round(dice_coefficient(joint=o, fx=fx, fy=fy), 4),
-            "log_dice": round(log_dice(joint=o, fx=fx, fy=fy), 4),
+            "dice": round(dice_coefficient(joint=a, fx=fx, fy=fy), 4),
+            "log_dice": round(log_dice(joint=a, fx=fx, fy=fy), 4),
             "chi_square": round(chi_square_2x2(a, b, c, d), 4),
             "chi2_min_expected": round(chi2_min_expected(a, b, c, d), 4),
             "delta_p_y_given_x": round(dp_yx, 4),
@@ -1642,21 +1657,26 @@ async def compute_keyness(
             f"corpus file via the Upload tab."
         )
 
-    # Word freqs in each corpus
-    # Fix #10: Pre-filter words by min_freq at the SQL level to reduce
-    # the vocabulary set by 80-95% before computing keyness statistics.
+    # Word freqs in each corpus.
+    # v2.0.9 (keyness-validity fix): the full vocabulary counts are fetched
+    # for BOTH corpora — no SQL-level min_freq pre-filter. The earlier
+    # "Fix #10" HAVING pre-filter corrupted the analysis itself: N1/N2 were
+    # summed AFTER the filter, so they excluded every rare word and
+    # stopword (a 3,000-token corpus reported N1≈2,094), and a word seen 3
+    # times in the reference was reported as f2=0 when it passed min_freq
+    # in the target (Log Ratio inflated, e.g. 10.24 instead of 7.64).
+    # min_freq is a display/candidate threshold, not a corpus definition:
+    # N1/N2 below are the true (stoplist-adjusted) corpus sizes, and the
+    # per-word counts stay exact. The candidate reduction the old filter
+    # bought still happens in Python below (rows are only built for words
+    # meeting min_freq in at least one corpus).
     #
     # Group by lower(text), not raw text. Without this, a word split across
     # case variants (sentence-initial "The" vs. mid-sentence "the") is
-    # counted as two separate types, which both (a) undercounts common
-    # words and can push them below min_freq spuriously, and (b) makes this
-    # function inconsistent with compute_keyness_with_reference_list() in
-    # reference_corpus/keyness_bridge.py, which already lowercases target
-    # tokens to match the lowercase bundled frequency lists (BE06, Leipzig,
-    # etc). Before this fix, the *same* target corpus could get different
-    # keyword rankings depending on whether the reference was a bundled
-    # frequency list or an uploaded reference Corpus -- a validity trap for
-    # exactly the comparison this feature exists to support.
+    # counted as two separate types, which makes the function inconsistent
+    # with compute_keyness_with_reference_list() in
+    # reference_corpus/keyness_bridge.py, which lowercases target tokens to
+    # match the lowercase bundled frequency lists (BE06, Leipzig, etc).
     async def _freqs(vid: str, document_ids: list[str] | None = None) -> Counter:
         # v1.2.0 (item 6): normalize_arabic aggregates under the SQL arnorm
         # key so أ/ا, ة/ه, ى/ي variants count as one type in BOTH corpora.
@@ -1670,30 +1690,35 @@ async def compute_keyness(
             select(text_norm, func.count(Token.id))
             .where(Token.version_id == vid, _is_real_token())
             .group_by(text_norm)
-            .having(func.count(Token.id) >= min_freq)  # Fix #10: pre-filter
         )
         if document_ids is not None:
             stmt = stmt.where(Token.document_id.in_(document_ids))
         counter = Counter({text: count for text, count in (await session.execute(stmt)).all()})
         if stopword_set:
+            # Stoplist removal is an intentional methodological choice (both
+            # corpora lose the same words, and the response warns about it),
+            # so the stoplisted tokens are also excluded from N1/N2.
             for sw in stopword_set:
                 counter.pop(norm.norm_py(sw) if norm.enabled else sw.lower(), None)
         return counter
 
     target_freqs = await _freqs(target_vid, target_document_ids)
     ref_freqs = await _freqs(ref_vid)
+    # True corpus sizes over the (stoplist-adjusted) vocabulary — independent
+    # of min_freq, so size-dependent measures (log-likelihood, χ², Log Ratio,
+    # %DIFF, odds ratio) are not biased against rare words and stopwords.
     N1 = sum(target_freqs.values())
     N2 = sum(ref_freqs.values())
 
-    # Fix #10: Only iterate over words that appear in at least one corpus
-    # with min_freq — the HAVING clause already filtered at SQL level,
-    # so this set is 80-95% smaller than before.
+    # Candidate words: everything in either corpus; rows are only built for
+    # words meeting min_freq in at least one corpus (the old SQL HAVING
+    # pre-filter achieved the same reduction but corrupted N1/N2 and zeroed
+    # genuinely-present reference counts).
     all_words = set(target_freqs) | set(ref_freqs)
     rows: list[KeynessRow] = []
     for word in all_words:
         f1 = target_freqs.get(word, 0)
         f2 = ref_freqs.get(word, 0)
-        # Both are >= min_freq due to HAVING, but double-check for safety
         if f1 < min_freq and f2 < min_freq:
             continue
         kr = compute_keyness_row(word, f1, f2, N1, N2, smooth=1.0)
@@ -1784,9 +1809,12 @@ async def compute_dispersion(
 
     v1.0.1: Gries' DP now uses size-weighted expected proportions (document
     token counts), DP-norm is reported for cross-corpus comparability, and
-    range/range_percent are included. Juilland's D remains computed on raw
-    part counts — it assumes roughly equal-sized parts, which the docstring
-    flags; prefer DP for corpora with heterogeneous document lengths.
+    range/range_percent are included. v2.0.9: Juilland's D is computed on
+    per-part relative frequencies (fᵢ / part size), the textbook definition —
+    raw counts gave spuriously low D whenever document lengths differed
+    (identical relative frequency over a 1,000-token and a 100-token part
+    scored D≈0.18 instead of 1.0). DP remains the preferred measure for
+    strongly heterogeneous corpora.
     """
     version_id = await _latest_version_id(session, corpus_id)
     if not version_id:
@@ -1822,7 +1850,7 @@ async def compute_dispersion(
     n_docs = len(all_doc_ids)
     return DispersionResult(
         term=term,
-        juillands_d=round(juillands_d(per_part), 4),
+        juillands_d=round(juillands_d(per_part, sizes=sizes), 4),
         gries_dp=round(gries_dp(per_part, sizes=sizes), 4),
         gries_dp_norm=round(gries_dp_norm(per_part, sizes=sizes), 4),
         range=in_range,

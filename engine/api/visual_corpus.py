@@ -644,7 +644,7 @@ async def visual_dispersion(
                 "total": total,
                 "per_bin": freqs,
                 "range": round(sum(1 for f in freqs if f > 0) / n_parts, 2),
-                "juillands_d": round(measures.juillands_d(freqs), 3),
+                "juillands_d": round(measures.juillands_d(freqs, part_sizes), 3),
                 "dp": round(measures.gries_dp(freqs, part_sizes), 3),
                 "dp_norm": round(measures.gries_dp_norm(freqs, part_sizes), 3),
             }

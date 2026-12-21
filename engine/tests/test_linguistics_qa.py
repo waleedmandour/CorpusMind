@@ -442,6 +442,18 @@ async def test_keyness_bridge_excludes_f2_zero(monkeypatch):
         lambda name: {"alpha": 50, "beta": 30},
     )
 
+    # v2.0.9: the bridge reads the registry spec for the N2 basis
+    # (reference_tokens). Stub it out — the fallback (sum-of-list) path
+    # is what these fixtures exercise.
+    class _FakeSpec:
+        reference_tokens = None
+
+    class _FakeManager:
+        def spec(self, name: str) -> _FakeSpec:
+            return _FakeSpec()
+
+    monkeypatch.setattr(keyness_bridge, "get_manager", lambda: _FakeManager())
+
     # One row per token occurrence in the (faked) target corpus:
     # alpha×100, beta×10, gamma×80
     class _FakeResult:
@@ -455,7 +467,7 @@ async def test_keyness_bridge_excludes_f2_zero(monkeypatch):
     fake_session.execute = _exec
 
     result = await keyness_bridge.compute_keyness_with_reference_list(
-        fake_session, "corpus-x", "be06-top1000"
+        fake_session, "corpus-x", "english-freq-top1000"
     )
     terms = {kw["term"] for kw in result.positive_keywords} | {
         kw["term"] for kw in result.negative_keywords
@@ -510,8 +522,20 @@ async def test_keyness_bridge_direction_split_follows_log_ratio(
         lambda name: {"up": 50, "down": 150, "filler": 800},
     )
 
+    # v2.0.9: the bridge reads the registry spec for the N2 basis
+    # (reference_tokens). Stub it out — the fallback (sum-of-list) path
+    # is what these fixtures exercise.
+    class _FakeSpec:
+        reference_tokens = None
+
+    class _FakeManager:
+        def spec(self, name: str) -> _FakeSpec:
+            return _FakeSpec()
+
+    monkeypatch.setattr(keyness_bridge, "get_manager", lambda: _FakeManager())
+
     result = await keyness_bridge.compute_keyness_with_reference_list(
-        cast(Any, _FakeSession()), "corpus-x", "be06-top1000"
+        cast(Any, _FakeSession()), "corpus-x", "english-freq-top1000"
     )
     assert [kw["term"] for kw in result.positive_keywords] == ["up"]
     assert [kw["term"] for kw in result.negative_keywords] == ["down"]
@@ -556,8 +580,20 @@ async def test_keyness_bridge_subset_measures_keep_pq_and_split(
         lambda name: {"up": 50, "down": 150, "filler": 800},
     )
 
+    # v2.0.9: the bridge reads the registry spec for the N2 basis
+    # (reference_tokens). Stub it out — the fallback (sum-of-list) path
+    # is what these fixtures exercise.
+    class _FakeSpec:
+        reference_tokens = None
+
+    class _FakeManager:
+        def spec(self, name: str) -> _FakeSpec:
+            return _FakeSpec()
+
+    monkeypatch.setattr(keyness_bridge, "get_manager", lambda: _FakeManager())
+
     result = await keyness_bridge.compute_keyness_with_reference_list(
-        cast(Any, _FakeSession()), "corpus-x", "be06-top1000", measures=["chi_square"]
+        cast(Any, _FakeSession()), "corpus-x", "english-freq-top1000", measures=["chi_square"]
     )
     assert [kw["term"] for kw in result.positive_keywords] == ["up"]
     assert [kw["term"] for kw in result.negative_keywords] == ["down"]

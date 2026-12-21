@@ -6,6 +6,139 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
+## [2.0.9] — 2026-12-21 (pre-release)
+
+Statistical-validity release: four engine statistics were computed on
+corrupted inputs (two of them found by reproducing the engine's own
+outputs, two by auditing the frozen evaluation gold). Every fix below is
+guarded by a regression test in `tests/test_v209_stats_fixes.py`, and the
+grounding gold was re-frozen because the corrections change its frozen
+values. Version bump across all lockstep surfaces; README backend-test
+count 1047+ → 1057+ (10 new regression tests).
+
+### Fixed — statistical validity
+- **Keyness corpus sizes (N1/N2) were computed after the `min_freq`
+  filter.** The SQL-level pre-filter ("Fix #10") excluded every word below
+  `min_freq` before N1/N2 were summed, so a 3,000-token corpus reported
+  N1=2,094 and a 60,000-token corpus reported N2=42,287. Every
+  size-dependent measure (log-likelihood, χ², Log Ratio, %DIFF, odds and
+  simple-maths ratios) was biased. N1/N2 are now the true (stoplist-
+  adjusted) corpus sizes; `min_freq` only gates which words get rows.
+- **Rare reference words were reported as absent.** The filter ran per
+  corpus, so a word seen 3 times in the reference came back as f2=0 when
+  it passed `min_freq` in the target — its Log Ratio inflated (10.24
+  instead of 7.64 in the audit's corpus). Reference counts are preserved
+  exactly.
+- **Keyness against a bundled reference list used the wrong N2.**
+  `keyness_bridge` set N2 to the sum of the listed counts (397,094 for the
+  "BE06 top-1000" list), inflating reference relative frequencies and
+  pushing keyness negative. `ReferenceCorpusSpec` now carries
+  `reference_tokens` (the documented source-corpus size; 1,000,000 for the
+  per-million wordfreq lists, the exact recovered totals for the
+  corpus-derived lists) and the bridge uses it, falling back to the list
+  total with an explicit warning only when the size is unknown.
+- **The bundled "BE06" reference was mislabelled.** Verification showed
+  `be06-freq-top1000.tsv` is a 46-row extract of per-million-style open
+  frequency data (it omits "I", "are", "his", "said" — impossible for a
+  real BE06 top-1000; counts sit close to wordfreq per-million values),
+  so the Baker (2009) citation and the CC-BY-4.0 licence were
+  unsupported. It is replaced by `english-freq-top1000.tsv`, generated
+  from the same pinned wordfreq 3.1.1 source as the ur/hi/fa baselines,
+  with honest provenance, licence (CC-BY-SA-4.0 data licence) and a
+  registry SHA-256 pinned by `tests/test_v209_stats_fixes.py`. The
+  registry entry is renamed `be06-top1000` → `english-freq-top1000`
+  (health checks, bundled-reference endpoints, language capabilities and
+  CI updated with it).
+- **Collocation rows contradicted themselves.** The `min_freq` gate, MI,
+  t-score, Dice, logDice and ΔP used the raw window-slot count while the
+  displayed O, log-likelihood, χ² and Fisher used the capped count
+  (min(o, fx, fy)) — a pair could display O=1 with MI computed from 3.
+  Both the core scan and the collocation-mesh path now derive every
+  measure (and the gate) from the same displayed O.
+- **Juilland's D used raw part counts.** Two parts of 1,000 and 100
+  tokens with identical relative frequency scored D=0.18 while DP scored
+  0.0. D is now computed on per-part relative frequencies (the textbook
+  definition; identical to the old values for equal-sized parts) in the
+  dispersion endpoints, the CQL stats path and the visual-corpus
+  dispersion view.
+- **The frozen grounding gold baked the corrupted statistics in.**
+  Questions G-007–G-011 froze N1=35/N2=32 for snapshot corpora of 105 and
+  226 tokens, and the file's provenance stamp contradicted
+  `eval/README.md` (file: 2026-12-11, engine 2.0.8; README: 2026-10-29,
+  engine 2.0.0). The gold is re-frozen with the corrected engine
+  (2026-12-21, engine 2.0.9); exactly 12 questions changed (G-007–G-011,
+  G-013–G-016, G-020, G-032, G-075), each attributable to one of the
+  fixes above, and `eval/README.md` documents the re-freeze provenance.
+
+### Fixed — engine
+- **A non-ASCII `Authorization` header crashed the auth middleware.**
+  `secrets.compare_digest` raises `TypeError` on non-ASCII `str`
+  arguments, so `Authorization: Bearer café` returned 500 instead of 401.
+  Bearer comparison now encodes both sides to UTF-8 bytes
+  (`_bearer_matches` in `app/main.py`) and stays constant-time.
+- **`storage/encryption.py` claimed the database is encrypted via
+  SQLCipher.** It is not (and never shipped); the docstring now says so
+  plainly and matches `get_encryption_status()`'s honest
+  `db_encrypted: false`.
+
+### Security — self-hosted lab deployment
+- **The Docker lab profile could expose an unauthenticated API.**
+  `infra/.env.example` bound `0.0.0.0` without ever mentioning
+  `CORPUSMIND_AUTH_TOKEN`, and the engine started silently in that state.
+  The engine now logs a loud `unauthenticated_non_loopback_bind` warning
+  at startup for non-loopback binds without a token or Student Mode, and
+  the example env documents the token as required (generation command
+  included) for the nginx TLS profile.
+- **The compose `.env` mount was dead.** The engine reads `.env` from its
+  working directory (`/app`), but compose mounted it at
+  `/app/engine/.env` — settings in `engine/.env` silently did nothing in
+  Docker. The mount now targets `/app/.env`.
+- **nginx rejected corpus uploads over 1 MB** (missing
+  `client_max_body_size`; the engine's own document cap is 50 MB). Set to
+  64 MB with the derivation documented in `infra/nginx.conf`.
+- **nginx proxied `/ws/` and described static-file serving** that the
+  engine does not provide (no WebSocket routes, no static files). The
+  stale block was removed and the header comment now states what the
+  proxy actually does.
+
+### Added
+- **ESLint 9 flat config for the web app.** `npm run lint` had been
+  broken since the ESLint 9 upgrade (no flat config; `--ext` removed in
+  ESLint 9) and CI never ran it. Added `web/eslint.config.js` (flat,
+  using the already-declared plugins), fixed the `lint` script, and CI
+  now gates on `npm run lint`. The gate immediately caught and fixed a
+  real bug: three conditional `useRef` calls in `DiscourseBarChart.tsx`
+  (hooks after an early return — unstable hook order when a chart flips
+  between empty and non-empty). 129 historical `any` annotations are
+  tracked as warnings for deliberate follow-up, not silently suppressed.
+- **`engine/requirements-frozen.txt`** — a `pip freeze` of the tested
+  dependency stack. Only spaCy and weasel were pinned in
+  `pyproject.toml`; the freeze file makes release builds reproducible
+  against the exact tested versions of every transitive dependency.
+
+### Changed
+- Author email unified on the CITATION.cff address
+  (`w.abumandour@squ.edu.om`); `pyproject.toml` must mirror the citation
+  of record, enforced by a new version-lockstep test.
+- The Tauri capability's blanket `fs:allow-read-file` grant on `$HOME/**`
+  was removed — it made every other scope entry redundant and was broader
+  than the capability's own description; the shell only ever reads app
+  data and the listed user-folder classes (dialog picks are auto-allowed).
+- The stale `ci.yml` comment claiming `tauri.conf.json` declares an
+  `externalBin` sidecar was corrected (the config ships `[]`).
+- README honesty pass: the vision/multimodal API surface is described
+  instead of "ships only the text app"; Farasa/SinaTools are documented
+  as interface stubs (installing them raises `NotImplementedError`) and
+  CamelParser2.0/Camelira acknowledgements were dropped (neither appears
+  in code); "REST + WebSocket routes" corrected to REST (the engine has
+  no WebSocket routes); the appended v0.1.24–v1.2.6 release notes were
+  removed from the README (the CHANGELOG holds the history; the 0.1.2x
+  pages were already deliberately retired there).
+- 28 force-tracked `*.log` files (up to 3.7 MB each, including Ollama
+  server logs containing local filesystem paths) were removed from git
+  tracking; `*.log` in `.gitignore` now applies as intended. Working-tree
+  copies are untouched.
+
 ## [2.0.8] — 2026-12-11 (pre-release)
 
 Corpus-cleaning feature audit fixes (A-to-Z audit of `clean_text`, the

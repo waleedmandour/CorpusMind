@@ -12,7 +12,7 @@ engine/eval/
 ├── data/snapshot/          9 original texts (sha256-frozen manifest)
 ├── questions.py            80-question bank with build-time gold specs
 ├── build_gold.py           ONE-TIME gold freezer (engine tool outputs, frozen)
-├── data/gold/              grounding_gold.json — frozen 2026-10-29, engine 2.0.0
+├── data/gold/              grounding_gold.json — re-frozen 2026-12-21, engine 2.0.9
 ├── run_grounding.py        assistant-in-the-loop runner (any provider)
 ├── score.py                number-extraction + verdict classifier + bootstrap CI
 ├── segmentation_araseg.py  Arabic segmentation vs AraSEG (boundary P/R/F1)
@@ -39,6 +39,14 @@ python -m eval.run_grounding --provider ollama --out runs/paper_run.json
 # (3) score
 python -m eval.score runs/paper_run.json --out runs/paper_report.json --verbose
 ```
+
+**v2.0.9 re-freeze provenance:** the committed gold was re-frozen with the
+engine after the keyness corpus-size fix (N1/N2 were summed after the
+min_freq filter), the rare-reference-count fix (f2 below min_freq was
+zeroed), the collocation measure-consistency fix and the Juilland's D
+normalization fix. Affected frozen questions: G-007–G-011, G-013–G-016,
+G-020 (Juilland's D), G-032 (collocation measures) and G-075; all other
+gold values are byte-identical to the 2026-12-11 freeze.
 
 Scoring: a quoted number is **grounded** if it matches a gold value (exact
 for counts, 0.5% relative for floats, percent/fraction equivalence accepted),

@@ -43,7 +43,7 @@ class ReferenceCorpusSpec:
 
     name: str
     """Short, stable identifier used in URLs and the manifest. Lowercase,
-    ASCII, no spaces. Example: ``be06-top1000``."""
+    ASCII, no spaces. Example: ``english-freq-top1000``."""
 
     display_name: str
     """Human-readable label shown in the UI. Example: ``BE06 - British
@@ -101,6 +101,24 @@ class ReferenceCorpusSpec:
     tags: tuple[str, ...] = field(default_factory=tuple)
     """Free-form tags for filtering (e.g. ``("written", "british")``)."""
 
+    reference_tokens: int | None = None
+    """v2.0.9: approximate token total of the SOURCE corpus behind a
+    frequency-list reference — the value keyness should use as N2.
+
+    The bridge previously used ``sum(listed_counts)`` as N2, which for any
+    top-N list is far below the real source corpus and systematically
+    inflates reference relative frequencies (pushing keyness negative).
+    When this field is set, ``keyness_bridge`` uses it as N2 directly.
+    Ground truth per entry:
+      - wordfreq-derived lists (en/ur/hi/fa): 1,000,000 — the lists are
+        per-million normalized, so the implied reference is 1M tokens.
+      - corpus-derived lists: the exact source total recovered from the
+        file's per_million column (freq / per_million × 1e6), which matches
+        the size stated in the description (e.g. pd-persuasive 301,055).
+    ``None`` (size unknown) → the bridge falls back to the list total and
+    emits an explicit warning that N2 is the list total, not a corpus size.
+    """
+
 
 # --------------------------------------------------------------------------- #
 # Catalogue
@@ -109,46 +127,59 @@ class ReferenceCorpusSpec:
 # verified SHA-256. Bundling a fictional URL+hash would create a worse UX
 # than not listing the reference at all (download would always fail).
 #
-# The BE06 top-1000 list is shipped in-repo under reference-data/, so its
-# source_url points at the GitHub raw URL and the SHA-256 is computed from
-# the committed file. The other entries are placeholders for follow-up
-# PRs that should add real open-access references (BNC Baby sample,
-# arTenTen subset, etc.) — they are marked ``available=False`` in the API
-# response so the UI can grey them out.
+# v2.0.9 provenance fix: the English entry was previously a 46-row file
+# mislabelled as a BE06 top-1000 list (Baker 2009, CC-BY-4.0) — none of
+# that held up under verification (see the entry's description). It is
+# replaced by an honest wordfreq 3.1.1 baseline with the same
+# provenance/licence pattern as the ur/hi/fa entries. The remaining
+# entries are placeholders for follow-up PRs that should add real
+# open-access references (BNC Baby sample, arTenTen subset, etc.) — they
+# are marked ``available=False`` in the API response so the UI can grey
+# them out.
 
 BUNDLED_REFERENCES: list[ReferenceCorpusSpec] = [
     ReferenceCorpusSpec(
-        name="be06-top1000",
-        display_name="BE06 - British English Written (top 1000)",
+        name="english-freq-top1000",
+        display_name="English word frequency (top 1000)",
         language="en",
         description=(
-            "Top-1000 word-frequency list derived from BE06, a 1-million-token "
-            "British English written reference corpus matching the Brown family "
-            "design. Suitable for keyness comparison against small-to-medium "
-            "English target corpora. Distributed as a tab-separated "
-            "word/frequency list (~5 KB)."
+            "Top-1000 English word-frequency list derived from wordfreq 3.1.1 "
+            "(blended Wikipedia / subtitles / news sources), per-million "
+            "normalized. An openly licensed keyness baseline for "
+            "small-to-medium English corpora - NOT a designed reference "
+            "corpus; report it as such in Methods. Replaces the file "
+            "mislabelled 'be06-freq-top1000.tsv' (46 rows) whose BE06/"
+            "Baker-2009/CC-BY-4.0 provenance did not survive verification "
+            "(v2.0.9 audit): the file omitted ultra-common written-English "
+            "words and its counts matched per-million-style open frequency "
+            "data, not a BE06-derived list. For publishable keyness against "
+            "a designed British English corpus, install BNC Baby or BAWE "
+            "(full-corpus entries below) instead."
         ),
         source_url=(
             "https://raw.githubusercontent.com/waleedmandour/CorpusMind/main/"
-            "reference-data/reference-corpora/en/be06-freq-top1000.tsv"
+            "reference-data/reference-corpora/en/english-freq-top1000.tsv"
         ),
         # SHA-256 of the committed file at path
-        # reference-data/reference-corpora/en/be06-freq-top1000.tsv.
+        # reference-data/reference-corpora/en/english-freq-top1000.tsv.
         # Computed once and pinned; any tampering or truncation will fail
         # verification and the manager will refuse to install the file.
         # Update this value if and only if the source file is intentionally
         # refreshed — and bump the catalogue ``version`` at the same time.
-        sha256="3e632ede66b44db04a59f88ba43f0ce17aca1dca6de72242e8907a284cb4da89",
+        # Regenerate the file with wordfreq 3.1.1 and the hash must match.
+        sha256="cc33cb48bd452d141a0a153a172c5466539c296fe09f5b82b5794ced03670f98",
         format="tsv_freq",
-        size_hint="~5 KB",
-        license="CC-BY-4.0",
+        size_hint="~25 KB",
+        license="CC-BY-SA-4.0 (data via wordfreq)",
         citation=(
-            "Baker, P. (2009). BE06: A 1-million-word corpus of British English "
-            "(version 1). Lancaster University."
+            "Speer, R., Chin, J., & Lin, A. (2018-2024). wordfreq "
+            "(version 3.1.1) [frequency data]. "
+            "https://github.com/rspeer/wordfreq - data CC BY-SA 4.0."
         ),
-        genre="written",
+        genre="mixed",
         min_corpus_tokens=1_000,
-        tags=("english", "british", "written"),
+        tags=("english", "frequency", "keyness-baseline"),
+        reference_tokens=1_000_000,
     ),
     # Task 2: Removed duplicate "bnc-baby-sample" entry — it was a placeholder
     # with empty source_url. The real BNC Baby is the "bnc-baby" full_corpus
@@ -409,6 +440,7 @@ BUNDLED_REFERENCES: list[ReferenceCorpusSpec] = [
         genre="dialectal",
         min_corpus_tokens=500,
         tags=("arabic", "dialectal", "colloquial", "tweets", "social-media"),
+        reference_tokens=1_964_334,
     ),
     ReferenceCorpusSpec(
         name="pd-persuasive",
@@ -441,6 +473,7 @@ BUNDLED_REFERENCES: list[ReferenceCorpusSpec] = [
         genre="persuasive",
         min_corpus_tokens=1_000,
         tags=("english", "persuasive", "essays", "oratory", "public-domain"),
+        reference_tokens=301_055,
     ),
     ReferenceCorpusSpec(
         name="ellipse-learner",
@@ -475,6 +508,7 @@ BUNDLED_REFERENCES: list[ReferenceCorpusSpec] = [
         genre="learner",
         min_corpus_tokens=500,
         tags=("english", "learner", "essays", "l2"),
+        reference_tokens=1_685_655,
     ),
     # ------------------------------------------------------------------ #
     # v1.2.11: Urdu / Hindi / Farsi reference frequency lists.
@@ -514,6 +548,7 @@ BUNDLED_REFERENCES: list[ReferenceCorpusSpec] = [
         genre="mixed",
         min_corpus_tokens=1_000,
         tags=("urdu", "frequency", "keyness-baseline"),
+        reference_tokens=1_000_000,
     ),
     ReferenceCorpusSpec(
         name="hindi-freq-top1000",
@@ -542,6 +577,7 @@ BUNDLED_REFERENCES: list[ReferenceCorpusSpec] = [
         genre="mixed",
         min_corpus_tokens=1_000,
         tags=("hindi", "frequency", "keyness-baseline"),
+        reference_tokens=1_000_000,
     ),
     ReferenceCorpusSpec(
         name="farsi-freq-top1000",
@@ -570,5 +606,6 @@ BUNDLED_REFERENCES: list[ReferenceCorpusSpec] = [
         genre="mixed",
         min_corpus_tokens=1_000,
         tags=("farsi", "persian", "frequency", "keyness-baseline"),
+        reference_tokens=1_000_000,
     ),
 ]

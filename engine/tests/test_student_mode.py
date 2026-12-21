@@ -69,7 +69,7 @@ def test_student_allowlist_denies_teacher_surface():
         ("POST", "/api/v1/ollama/pull"),                         # model mgmt
         ("DELETE", "/api/v1/ollama/models"),
         ("POST", "/api/v1/export/jobs"),                         # export queue
-        ("POST", "/api/v1/reference-corpora/be06/download"),
+        ("POST", "/api/v1/reference-corpora/english-freq-top1000/download"),
         ("POST", "/api/v1/open-access/api-key"),
         ("POST", "/api/v1/facial-analysis/enabled"),
         ("POST", "/api/v1/troubleshoot/gemini-key"),

@@ -11,7 +11,7 @@ interface AppState {
   /** The corpus chosen as "reference" for keyness comparisons (uploaded corpus). */
   referenceCorpusId: string | null;
   /** v0.1.17: The name of an installed bundled reference frequency list
-   *  (e.g. "be06-top1000"). Used for keyness via /keyness-with-reference/
+   *  (e.g. "english-freq-top1000"). Used for keyness via /keyness-with-reference/
    *  endpoint. This is separate from referenceCorpusId because bundled
    *  references are frequency lists, not Corpus rows in the DB. */
   selectedReferenceName: string | null;
