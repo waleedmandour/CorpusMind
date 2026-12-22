@@ -20,6 +20,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import structlog
+
 # --------------------------------------------------------------------------- #
 # Collocation measures
 # --------------------------------------------------------------------------- #
@@ -371,6 +373,13 @@ def juillands_d(freqs: list[int], sizes: list[int] | None = None) -> float:
     identical relative frequency but 1,000 vs 100 tokens scored D≈0.18
     instead of 1.0). Without ``sizes`` the raw counts are used (equal-parts
     assumption), so existing callers keep their behaviour.
+
+    v2.0.9 audit follow-up: ``sizes`` that is length-mismatched or contains
+    a non-positive part size previously triggered the raw-count fallback
+    SILENTLY — the caller had no way to know the documented normalization
+    did not happen. The fallback is kept (zero-token parts are degenerate
+    but the call should still answer), but it now logs a warning naming the
+    reason, so a downstream surprise is diagnosable instead of silent.
     """
     n = len(freqs)
     if n < 2:
@@ -378,6 +387,18 @@ def juillands_d(freqs: list[int], sizes: list[int] | None = None) -> float:
     values: list[float] = list(freqs)
     if sizes is not None and len(sizes) == n and all(s > 0 for s in sizes):
         values = [f / s for f, s in zip(freqs, sizes, strict=True)]
+    elif sizes is not None:
+        structlog.get_logger(__name__).warning(
+            "juillands_d_sizes_degenerate_fallback",
+            reason=(
+                "sizes was provided but is length-mismatched or contains a "
+                "non-positive part size; falling back to raw counts "
+                "(equal-parts assumption)"
+            ),
+            n_parts=n,
+            n_sizes=len(sizes),
+            sizes=list(sizes),
+        )
     mean = sum(values) / n
     if mean == 0:
         return 0.0

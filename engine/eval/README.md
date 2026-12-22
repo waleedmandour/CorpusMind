@@ -48,6 +48,12 @@ normalization fix. Affected frozen questions: G-007–G-011, G-013–G-016,
 G-020 (Juilland's D), G-032 (collocation measures) and G-075; all other
 gold values are byte-identical to the 2026-12-11 freeze.
 
+`_meta.git_commit` was re-stamped from `476ad0c` (the pre-fix parent the
+freeze ran on top of, recorded by build_gold.py before its own commit
+existed) to `v2.0.9` — the release tag dereferences to the commit that
+carries the file, so the stamp is verifiable and cannot go stale the same
+way again. No gold value changed with the re-stamp.
+
 Scoring: a quoted number is **grounded** if it matches a gold value (exact
 for counts, 0.5% relative for floats, percent/fraction equivalence accepted),
 **allowed** if it appears anywhere in that question's frozen tool outputs,

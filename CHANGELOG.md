@@ -53,8 +53,15 @@ count 1047+ → 1057+ (10 new regression tests).
   t-score, Dice, logDice and ΔP used the raw window-slot count while the
   displayed O, log-likelihood, χ² and Fisher used the capped count
   (min(o, fx, fy)) — a pair could display O=1 with MI computed from 3.
-  Both the core scan and the collocation-mesh path now derive every
-  measure (and the gate) from the same displayed O.
+  The core scan and the collocation-mesh path were fixed in the first
+  pass; a post-release external review then caught the same defect in the
+  third call site, the CQL collocation path (`compute_cql_collocations`
+  in `stats/cql_stats.py`), which the first pass missed — a pair there
+  could pass `min_freq` on the raw count and show MI computed from a
+  count its own row did not display. The same consistency rule (the
+  capped `a = min(o, fx, fy)` drives the gate and every measure) now
+  applies at all three sites, guarded by
+  `test_cql_collocations_measures_use_the_displayed_observed_count`.
 - **Juilland's D used raw part counts.** Two parts of 1,000 and 100
   tokens with identical relative frequency scored D=0.18 while DP scored
   0.0. D is now computed on per-part relative frequencies (the textbook
@@ -80,6 +87,19 @@ count 1047+ → 1057+ (10 new regression tests).
   SQLCipher.** It is not (and never shipped); the docstring now says so
   plainly and matches `get_encryption_status()`'s honest
   `db_encrypted: false`.
+- **`requirements-frozen.txt` re-installed the pre-fix engine.** The
+  freeze file carried an editable-install line pinned to the pre-2.0.9
+  commit (`-e git+…@476ad0c`), so `pip install -r requirements-frozen.txt`
+  silently pulled the old code over the tested stack. The line is
+  removed; the header's separate `pip install -e . --no-deps` step (which
+  the file already documented) is the only engine install.
+- **The release smoke gate still asserted the deleted BE06 file.** All
+  four v2.0.9 platform builds failed their PyInstaller smoke test because
+  `ci_smoke_engine.sh`/`ci_smoke_engine.ps1` checked the bundle for
+  `be06-freq-top1000.tsv` and the `/health/resources` key `be06_top1000`,
+  both removed by the provenance repair. The gates now assert
+  `english-freq-top1000.tsv` / `english_freq_top1000` (the health
+  endpoint had already been updated; the gates had not).
 
 ### Security — self-hosted lab deployment
 - **The Docker lab profile could expose an unauthenticated API.**
@@ -138,6 +158,22 @@ count 1047+ → 1057+ (10 new regression tests).
   server logs containing local filesystem paths) were removed from git
   tracking; `*.log` in `.gitignore` now applies as intended. Working-tree
   copies are untouched.
+- Juilland's D no longer falls back to raw counts silently when `sizes`
+  is length-mismatched or contains a non-positive part size — the
+  fallback is kept (the call still answers) but now logs
+  `juillands_d_sizes_degenerate_fallback` naming the reason.
+- The Leipzig English News registry entry now states its real shape: it
+  ships 105 rows (tied-frequency entries beyond rank 100) against a
+  "top 100" label, its source-corpus size is not recoverable from the
+  file (no `reference_tokens`), and keyness against it uses the Σ-counts
+  fallback for N2, which is biased low — the engine already warns when
+  that fallback fires, and the description now says so and steers
+  published numbers to `english-freq-top1000`.
+- The grounding gold's `_meta.git_commit` was re-stamped from `476ad0c`
+  (the pre-fix parent, recorded by `build_gold.py` before the freeze's
+  own commit existed) to `v2.0.9` — the release tag dereferences to the
+  commit carrying the file, so the stamp is verifiable and cannot go
+  stale the same way again; no gold value changed with the re-stamp.
 
 ## [2.0.8] — 2026-12-11 (pre-release)
 

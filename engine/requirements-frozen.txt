@@ -86,7 +86,6 @@ cobble==0.1.4
 comm==0.2.3
 confection==1.3.4
 contourpy==1.3.3
--e git+https://github.com/waleedmandour/CorpusMind.git@476ad0c68d9b8fe78333332f93c79213beb5f8f5#egg=corpusmind_engine&subdirectory=engine
 countryinfo==0.1.2
 coverage==7.13.1
 crcmod-plus==2.3.1

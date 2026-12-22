@@ -2,7 +2,7 @@
  "_meta": {
   "description": "Frozen grounding gold for the fixed snapshot corpus. Produced ONCE by eval/build_gold.py from the engine's own tool registry; every numeric answer the assistant gives is scored against these values. Do not regenerate silently: a rebuild must be reviewed like any golden-file change (see measures_v2.json discipline). Tool outputs are frozen verbatim as provenance.",
   "engine_version": "2.0.9",
-  "git_commit": "476ad0c",
+  "git_commit": "v2.0.9",
   "created_utc": "2026-12-21T22:36:31+00:00",
   "spacy_model": {
    "en_core_web_sm": "3.8.0"

@@ -316,6 +316,63 @@ def test_collocation_measures_use_the_displayed_observed_count():
     assert row["log_likelihood"] == round(log_likelihood_2x2(a, b, c, d), 4)
 
 
+# --------------------------------------------------------------------------- #
+# 4b — CQL collocations: the same consistency rule (third call site)
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.asyncio
+async def test_cql_collocations_measures_use_the_displayed_observed_count():
+    """compute_cql_collocations must obey the same rule as _colloc_scan_core.
+
+    The word-collocation fix (finding 4) missed the CQL path: it kept
+    gating min_freq on the raw window-slot count o and feeding o into
+    MI / t-score / Dice / logDice / ΔP while the row displayed the capped
+    O — one row contradicting itself. Fixture: stream "data zebra data" —
+    the two node spans make the raw slot count for zebra o=2 while its
+    corpus frequency fy=1 caps the joint at a=1.
+    """
+    from stats.cql_stats import compute_cql_collocations
+    from stats.measures import delta_p, dice_coefficient, log_dice, t_score
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    maker, ids = await _seed_tokens(engine, {"cql": ["data", "zebra", "data"]})
+    cid = ids["cql"]
+
+    # The capped count drives the min_freq gate: zebra's a=min(2,2,1)=1
+    # must be gated out at min_freq=2 even though its raw slot count (2)
+    # would have passed the old gate.
+    async with maker() as session:
+        r = await compute_cql_collocations(session, cid, '[word="data"]',
+                                           window=2, min_freq=2)
+    assert all(row["collocate"] != "zebra" for row in r["rows"]), (
+        "zebra (capped O=1) must be gated out at min_freq=2 even though the "
+        f"raw window-slot count (2) would have passed: {r['rows']}")
+
+    # At min_freq=1 the row stays, and every measure must be recomputable
+    # from the row's own displayed O.
+    async with maker() as session:
+        r1 = await compute_cql_collocations(
+            session, cid, '[word="data"]', window=2, min_freq=1,
+            measures=["mi", "t_score", "dice", "log_dice", "delta_p"])
+    await engine.dispose()
+    zebra = next(row for row in r1["rows"] if row["collocate"] == "zebra")
+    assert zebra["O"] == 1 and zebra["fx"] == 2 and zebra["fy"] == 1
+    assert zebra["N"] == 3
+    a, fx, fy, N = zebra["O"], zebra["fx"], zebra["fy"], zebra["N"]
+    assert math.isclose(zebra["mi"], mutual_information(O=a, R=fx, C=fy, N=N),
+                        abs_tol=1e-4), zebra
+    assert math.isclose(zebra["t_score"], t_score(O=a, R=fx, C=fy, N=N),
+                        abs_tol=1e-4), zebra
+    assert math.isclose(zebra["dice"], dice_coefficient(joint=a, fx=fx, fy=fy),
+                        abs_tol=1e-4), zebra
+    assert math.isclose(zebra["log_dice"], log_dice(joint=a, fx=fx, fy=fy),
+                        abs_tol=1e-4), zebra
+    dp_yx, dp_xy = delta_p(joint=a, fx=fx, fy=fy, N=N)
+    assert math.isclose(zebra["delta_p_y_given_x"], dp_yx, abs_tol=1e-4), zebra
+    assert math.isclose(zebra["delta_p_x_given_y"], dp_xy, abs_tol=1e-4), zebra
+
+
 # 5 — Juilland's D normalization
 # --------------------------------------------------------------------------- #
 
@@ -344,6 +401,30 @@ def test_juillands_d_uses_relative_frequencies_with_sizes():
         juillands_d([10, 0, 0, 0]),
         rel_tol=1e-12,
     )
+
+
+def test_juillands_d_warns_on_degenerate_sizes():
+    """A length-mismatched or non-positive ``sizes`` must not fall back to
+    raw counts silently — the caller has to be able to see that the
+    documented normalization was skipped."""
+    from structlog.testing import capture_logs
+
+    with capture_logs() as logs:
+        d = juillands_d([50, 5], sizes=[100, 0])
+    assert any(e.get("event") == "juillands_d_sizes_degenerate_fallback"
+               for e in logs), logs
+    # Behaviour is unchanged: the raw-count fallback still answers.
+    assert 0.0 <= d <= 1.0
+
+    with capture_logs() as logs:
+        juillands_d([50, 5], sizes=[100])
+    assert any(e.get("event") == "juillands_d_sizes_degenerate_fallback"
+               for e in logs), logs
+
+    # No sizes → documented backwards-compat path, no warning.
+    with capture_logs() as logs:
+        juillands_d([50, 5])
+    assert not logs, logs
 
 
 # --------------------------------------------------------------------------- #

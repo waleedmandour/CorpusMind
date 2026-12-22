@@ -190,9 +190,18 @@ BUNDLED_REFERENCES: list[ReferenceCorpusSpec] = [
         display_name="Leipzig English News - top 100",
         language="en",
         description=(
-            "Top-100 word-frequency list from the Leipzig Corpora Collection "
-            "(English news). Suitable as a general English reference for "
-            "keyness comparison. Based on the Leipzig Wortschatz project."
+            "Frequency list from the Leipzig Corpora Collection (English "
+            "news), cited as a top-100 list but shipping 105 rows (the "
+            "source export includes tied-frequency entries beyond rank "
+            "100). v2.0.9 provenance caveat: the source corpus size is NOT "
+            "recoverable from this file and its derivation is unverified, "
+            "so no reference_tokens is published — keyness against this "
+            "list falls back to the sum of the listed counts for N2, which "
+            "is biased low (it treats only the listed types as reference "
+            "tokens); the engine logs an explicit warning whenever that "
+            "fallback is used. Fine for quick comparisons; prefer "
+            "english-freq-top1000 for published keyness numbers. Based on "
+            "the Leipzig Wortschatz project."
         ),
         source_url=(
             "https://raw.githubusercontent.com/waleedmandour/CorpusMind/main/"
