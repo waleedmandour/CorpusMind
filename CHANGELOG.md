@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
+## [Unreleased]
+
+### Changed
+- **Arabic analysis: CAMeL analyses are now probability-ranked before the
+  first is taken (defect A5 — separate PR; changes stored tags).**
+  `CamelBackend` took `analyses[0]` verbatim, but the MaxLikelihoodAnalyzer
+  returns analyses in an internal order, not a probability rank — ذهب could
+  be stored as the noun ذَهَاب ("gold") instead of the verb ذَهَبَ ("went"),
+  and إلى/على/في as nouns instead of prepositions. Analyses are now ranked
+  by `pos_lex_logprob` (descending), tie-broken by `lex_logprob`, so the
+  highest-ranked CALIMA reading wins. **Corpora need re-tagging**: corpora
+  tagged before this change keep the unranked analyses in their stored
+  Token rows — re-run the Arabic analysis (re-tag the corpus) to benefit;
+  existing rows are not migrated and stored POS/root/pattern lists will
+  shift after re-tagging.
+
 ## [2.0.9] — 2026-12-21 (pre-release)
 
 Statistical-validity release: four engine statistics were computed on

@@ -276,6 +276,36 @@ class ArabicBackend(Protocol):
 # --------------------------------------------------------------------------- #
 
 
+def rank_analyses(analyses: list[dict]) -> list[dict]:
+    """Rank CAMeL analyses by probability (v2.0.8, defect A5).
+
+    The MaxLikelihoodAnalyzer returns analyses in an INTERNAL order, not a
+    ranked one — taking ``analyses[0]`` verbatim could store ذهب as the
+    noun ذَهَاب ("gold") instead of the verb ذَهَبَ ("went"), and prepositions
+    (إلى على في) as nouns. The documented rank order is:
+
+      1. ``pos_lex_logprob`` — the joint POS+lexeme probability, descending;
+      2. ``lex_logprob`` — the lexeme probability, as the tie-break.
+
+    Analyses without scores rank last (``-inf``); nothing is dropped, so
+    downstream code still sees every reading. Callers take the first entry.
+    """
+    def _score(a: dict) -> tuple[float, float]:
+        pos_lp = a.get("pos_lex_logprob")
+        lex_lp = a.get("lex_logprob")
+        try:
+            pos_val = float(pos_lp) if pos_lp is not None else float("-inf")
+        except (TypeError, ValueError):
+            pos_val = float("-inf")
+        try:
+            lex_val = float(lex_lp) if lex_lp is not None else float("-inf")
+        except (TypeError, ValueError):
+            lex_val = float("-inf")
+        return (-pos_val, -lex_val)
+
+    return sorted(analyses, key=_score)
+
+
 # Map CAMeL dialect DB names to friendly labels
 _CAMEL_DIALECT_DBS = {
     "msa": "calima-msa-r13",
@@ -294,6 +324,12 @@ class CamelBackend:
       - camel_tools.utils.dediac.dediac_ar for diacritics removal
       - camel_tools.utils.charmap.CharMapper for Buckwalter transliteration
       - camel_tools.utils.normalize for character normalization
+
+    v2.0.8 (defect A5): the analyzer's analyses are ranked by
+    pos_lex_logprob then lex_logprob before the first one is taken — the
+    analyzer's internal order is not a probability rank. Corpora tagged
+    before this change keep the unranked analyses in their stored Token
+    rows; re-run the Arabic analysis (re-tag the corpus) to benefit.
     """
 
     name = "camel"
@@ -407,8 +443,15 @@ class CamelBackend:
                 )
                 continue
 
-            # Take the first analysis (CAMeL returns analyses ranked by frequency)
-            a = analyses[0]
+            # v2.0.8 (defect A5): rank the analyses before taking the first.
+            # The analyzer's internal order is NOT a probability rank — the
+            # old `analyses[0]` could store ذهب as the noun ذَهَاب instead of
+            # the verb ذَهَبَ, and إلى/على/في as nouns instead of prepositions.
+            # NOTE: corpora tagged before this change keep the unranked
+            # analyses in their stored versions — re-run the Arabic analysis
+            # (re-tag the corpus) to benefit; existing Token rows are not
+            # migrated.
+            a = rank_analyses(analyses)[0]
             number = a.get("num", "")
             gender = a.get("gen", "")
             # Detect broken plural (جمع تكسير): plural noun whose pattern is not
