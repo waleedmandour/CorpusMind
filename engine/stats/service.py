@@ -662,18 +662,37 @@ async def compute_frequency(
             if (norm.enabled and unit in ("word", "lemma"))
             else col
         )
-        stmt = _base_where(
-            select(
-                agg_col,
-                func.count(Token.id).label("freq"),
-                func.count(func.distinct(Token.document_id)).label("rng"),
+
+        def _grouped(extra=None):
+            g = _base_where(
+                select(
+                    agg_col,
+                    func.count(Token.id).label("freq"),
+                    func.count(func.distinct(Token.document_id)).label("rng"),
+                )
+                .where(Token.version_id == version_id)
+                .group_by(agg_col)
             )
-            .where(Token.version_id == version_id)
-            .group_by(agg_col)
-            .order_by(func.count(Token.id).desc())
-            .limit(limit)
-        )
-        rows_raw = (await session.execute(stmt)).all()
+            if extra is not None:
+                g = g.where(extra)
+            return g
+
+        # v2.0.8 (A2): total_types must count ALL types in scope — the LIMIT
+        # caps the returned rows, not the corpus's type count. Count the
+        # groups of the same aggregation BEFORE the limit; when normalization
+        # + stopwords are active, mirror the Python post-filter below in SQL
+        # (arnorm/fanorm/... fold the stored form exactly like norm_py does).
+        norm_stop_sql: list[str] | None = None
+        if norm.enabled and stopword_set and unit in ("word", "lemma"):
+            norm_stop_sql = [norm.norm_py(s) for s in stopword_set]
+        count_src = _grouped(agg_col.not_in(norm_stop_sql) if norm_stop_sql else None)
+        total_types = await session.scalar(
+            select(func.count()).select_from(count_src.subquery())
+        ) or 0
+
+        rows_raw = (
+            await session.execute(_grouped(None).order_by(func.count(Token.id).desc()).limit(limit))
+        ).all()
         if norm.enabled and stopword_set and unit in ("word", "lemma"):
             # Post-filter with a normalized stopword set (the SQL stop_cond
             # only matches raw surface forms).
@@ -685,7 +704,6 @@ async def compute_frequency(
                 select(func.count(Token.id)).where(Token.version_id == version_id)
             )
             total_tokens = await session.scalar(cnt_stmt) or 0
-        total_types = len(rows_raw)
         agg_rows = [(item, freq, rng) for item, freq, rng in rows_raw]
     else:
         # root/pattern: parse the morph layer in Python (streamed)
@@ -715,8 +733,12 @@ async def compute_frequency(
         # sort would keep the scan order for ties, and the scan follows
         # document_id — a fresh hex per boot).
         ordered = sorted(agg.items(), key=lambda kv: (-kv[1], kv[0]))
-        agg_rows = [(item, freq, len(docs.get(item, ()))) for item, freq in ordered]
-        total_types = len(agg_rows)
+        # v2.0.8 (A2): the LIMIT applies to root/pattern too — it caps the
+        # returned rows, while total_types counts every type in scope.
+        total_types = len(ordered)
+        agg_rows = [
+            (item, freq, len(docs.get(item, ()))) for item, freq in ordered[:limit]
+        ]
 
     # Lexical diversity battery (word level only — needs the token stream)
     sttr_value = 0.0
