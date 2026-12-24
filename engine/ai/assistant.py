@@ -460,9 +460,15 @@ class Assistant:
                 except json.JSONDecodeError:
                     args = {}
 
-                if self.corpus_id and "corpus_id" in _tool_param_names(name):
-                    if "corpus_id" not in args:
-                        args["corpus_id"] = self.corpus_id
+                # v2.0.8 (B3): sanitize before execution — force the ACTIVE
+                # corpus, drop unknown arguments, coerce numeric strings,
+                # and surface a readable error for a missing node.
+                args, sanitize_err = _sanitize_tool_args(name, args, self.corpus_id)
+
+                if sanitize_err is not None:
+                    tool_calls.append({"name": name, "args": args, "ok": False, "error": sanitize_err})
+                    messages.append(Message(role="tool", content=f"ERROR: {sanitize_err}", name=name))
+                    continue
 
                 try:
                     result = await execute_tool(name, args)
@@ -911,6 +917,78 @@ def _tool_param_names(tool_name: str) -> set[str]:
         if s["function"]["name"] == tool_name:
             return set(s["function"]["parameters"].get("properties", {}).keys())
     return set()
+
+
+def _tool_param_specs(tool_name: str) -> dict[str, dict[str, Any]]:
+    """Helper — return the parameter specs (name → JSON-schema property) of a tool."""
+    from ai.tools import TOOL_SCHEMAS
+
+    for s in TOOL_SCHEMAS:
+        if s["function"]["name"] == tool_name:
+            return dict(s["function"]["parameters"].get("properties", {}))
+    return {}
+
+
+# v2.0.8 (B3): model-supplied tool arguments are NEVER trusted as-is.
+def _sanitize_tool_args(
+    tool_name: str, raw_args: dict[str, Any] | None, active_corpus_id: str | None
+) -> tuple[dict[str, Any], str | None]:
+    """Sanitize a model-emitted tool call before execution.
+
+    Returns (args, error). Contract (defect B3):
+      - ``corpus_id`` AND ``target_corpus_id`` are ALWAYS overwritten with
+        the active corpus (the old code only filled a MISSING corpus_id, so
+        the model's guess — or a stale id it remembered — silently won and
+        grounded the answer in the wrong corpus);
+      - arguments the tool schema does not declare are DROPPED;
+      - numeric strings ("5") are coerced per the schema type (integers
+        keep ints; booleans are never coerced);
+      - compute_collocations without a node returns a READABLE error for
+        the user and the model instead of an opaque traceback.
+    """
+    from ai.tools import TOOL_SCHEMAS
+
+    if not any(s["function"]["name"] == tool_name for s in TOOL_SCHEMAS):
+        # Unknown tool: pass through nothing but the corpus ids — execute_tool
+        # raises its own unknown-tool error, which the loop records.
+        return {}, None
+
+    specs = _tool_param_specs(tool_name)
+    args: dict[str, Any] = {}
+    for key, value in (raw_args or {}).items():
+        if key not in specs:
+            continue  # unknown argument — dropped
+        spec = specs.get(key) or {}
+        stype = spec.get("type")
+        if stype == "integer" and not isinstance(value, bool):
+            try:
+                value = int(value)
+            except (TypeError, ValueError):
+                continue  # garbage — dropped, the schema default applies
+        elif stype == "number" and not isinstance(value, bool):
+            try:
+                value = float(value)
+            except (TypeError, ValueError):
+                continue
+        args[key] = value
+
+    if active_corpus_id:
+        # Always overwrite with the ACTIVE corpus — both spellings.
+        if "corpus_id" in specs:
+            args["corpus_id"] = active_corpus_id
+        if "target_corpus_id" in specs:
+            args["target_corpus_id"] = active_corpus_id
+
+    err: str | None = None
+    if tool_name == "compute_collocations" and not str(args.get("node") or "").strip():
+        err = (
+            "A node word is required for collocations — the word or phrase whose "
+            "co-occurring collocates should be computed. Please tell the user which "
+            "word to use, or ask them to pick one in the Collocations panel. "
+            "(No node was provided in this tool call.)"
+        )
+        args.pop("node", None)
+    return args, err
 
 
 # Issue 2a: keyword heuristic for deciding whether a user message needs

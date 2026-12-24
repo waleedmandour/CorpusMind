@@ -16,11 +16,17 @@ ungrounded. Analysis keywords (including متلازمات / تلازمات "coll
 and تكرار "repetition/frequency") must be checked BEFORE the tool-free
 patterns.
 
-These tests are pure-function tests (no DB, no provider).
+These tests are pure-function tests (no DB, no provider) plus scripted-
+provider end-to-end tests for B3+ (in-memory DB, no real model).
 """
 from __future__ import annotations
 
+import json
+import os
+from typing import Any
+
 import pytest
+from ai.providers import ChatResponse as ProviderChatResponse  # noqa: E402
 
 from ai.assistant import (
     _plan_auto_tools,
@@ -150,3 +156,143 @@ def test_polite_analysis_requests_still_need_tools(message: str) -> None:
 )
 def test_conversational_turns_stay_tool_free(message: str) -> None:
     assert _user_message_needs_tools(message) is False
+
+
+# --------------------------------------------------------------------------- #
+# B3 — tool-call argument sanitization
+# --------------------------------------------------------------------------- #
+
+
+def test_sanitize_overwrites_corpus_id_and_target_corpus_id() -> None:
+    """'Always overwrite corpus_id/target_corpus_id with the active corpus' —
+    the model's own guess (or a stale id from memory) must never win."""
+    from ai.assistant import _sanitize_tool_args
+
+    args, err = _sanitize_tool_args(
+        "compute_collocations",
+        {"corpus_id": "WRONG", "node": "government"},
+        active_corpus_id="cid-1",
+    )
+    assert err is None
+    assert args["corpus_id"] == "cid-1"
+
+    args, err = _sanitize_tool_args(
+        "compute_keyness",
+        {"target_corpus_id": "WRONG", "reference_corpus_id": "ref-keep"},
+        active_corpus_id="cid-1",
+    )
+    assert err is None
+    assert args["target_corpus_id"] == "cid-1"
+    assert args["reference_corpus_id"] == "ref-keep"  # not the active corpus
+
+
+def test_sanitize_drops_unknown_args_and_coerces_numeric_strings() -> None:
+    from ai.assistant import _sanitize_tool_args
+
+    args, err = _sanitize_tool_args(
+        "compute_collocations",
+        {"node": "government", "window": "5", "min_freq": 3, "hack_extra": "{}"},
+        active_corpus_id="cid-1",
+    )
+    assert err is None
+    assert args == {"corpus_id": "cid-1", "node": "government", "window": 5, "min_freq": 3}
+
+    args, _ = _sanitize_tool_args("search_concordance", {"limit": "10"}, "cid-1")
+    assert args == {"corpus_id": "cid-1", "limit": 10}
+
+
+def test_sanitize_missing_node_gives_readable_error() -> None:
+    from ai.assistant import _sanitize_tool_args
+
+    args, err = _sanitize_tool_args("compute_collocations", {}, "cid-1")
+    assert args == {"corpus_id": "cid-1"}
+    assert err and "node" in err.lower(), (
+        "the error must tell the user (and the model) that a node word is needed"
+    )
+
+
+@pytest.mark.asyncio
+async def test_tool_call_args_sanitized_end_to_end() -> None:
+    """A scripted provider emits compute_collocations with a wrong corpus_id,
+    window='5' and an unknown argument — the engine must force the active
+    corpus id, coerce the numeric string and drop the unknown key before
+    execute_tool runs."""
+    os.environ.setdefault("CORPUSMIND_DB_URL", "sqlite+aiosqlite:///:memory:")
+    os.environ.setdefault("CORPUSMIND_DATA_DIR", "/tmp/cm-test-v208b3")
+    from app.settings import get_settings
+
+    get_settings.cache_clear()
+    from app.main import app
+    from storage.session import dispose_db
+
+    recorded: list[dict] = []
+
+    async def _fake_execute_tool(name: str, args: dict) -> dict:
+        recorded.append({"name": name, "args": dict(args)})
+        return {"node": args.get("node"), "window": args.get("window"),
+                "measures": [], "top_collocates": [{"collocate": "policy", "O": 4}]}
+
+    class _ToolCallProvider:
+        name = "ollama"
+
+        def __init__(self) -> None:
+            self.calls: list[list[str]] = []
+            self._n = 0
+
+        async def health(self) -> bool:
+            return True
+
+        async def supports_tools(self, model: str | None = None) -> bool:
+            return True
+
+        async def chat(self, messages: list[Any], **kwargs: Any) -> ProviderChatResponse:
+            self.calls.append([m.role for m in messages])
+            self._n += 1
+            if self._n == 1:
+                return ProviderChatResponse(
+                    content="", model="fake-chat-model", provider=self.name,
+                    raw={"choices": [{"message": {"tool_calls": [{
+                        "function": {
+                            "name": "compute_collocations",
+                            "arguments": json.dumps({
+                                "corpus_id": "WRONG", "node": "government",
+                                "window": "5", "hack_extra": "x",
+                            }),
+                        },
+                    }]}}]},
+                )
+            return ProviderChatResponse(
+                content="GROUNDED ANSWER", model="fake-chat-model",
+                provider=self.name, raw={},
+            )
+
+    async with app.router.lifespan_context(app):
+        import storage.session as _ss
+        from storage.models import Conversation
+
+        sm = _ss._sessionmaker
+        async with sm() as s:
+            convo = Conversation(provider="ollama", model="fake-chat-model")
+            s.add(convo)
+            await s.commit()
+            convo_id = convo.id
+
+        import ai.assistant as assistant_mod
+        provider = _ToolCallProvider()
+        asst = assistant_mod.Assistant(provider, model="fake-chat-model", corpus_id="cid-real")
+        orig_exec = assistant_mod.execute_tool
+        assistant_mod.execute_tool = _fake_execute_tool
+        try:
+            turn = await asst.answer(convo_id, "collocations of government")
+        finally:
+            assistant_mod.execute_tool = orig_exec
+
+        # the first recorded call is the corpus snapshot; find the tool call
+        coll_calls = [r for r in recorded if r["name"] == "compute_collocations"]
+        assert len(coll_calls) == 1
+        args = coll_calls[0]["args"]
+        assert args["corpus_id"] == "cid-real", "active corpus must overwrite the model's id"
+        assert args["window"] == 5 and isinstance(args["window"], int)
+        assert "hack_extra" not in args
+        assert turn.grounded is False or turn.grounded is True  # B6 pins this
+    await dispose_db()
