@@ -109,3 +109,44 @@ def test_salient_terms_no_longer_returns_scaffolding() -> None:
     assert "insights" not in [t.lower() for t in terms]
 
 
+# --------------------------------------------------------------------------- #
+# B2 — analysis keywords before the tool-free patterns
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Please show me the collocations of government",
+        "Please give me insights on the collocations of government",
+        "Explain the collocations of government",
+        "What does the collocates list of government look like?",
+        "ok then show me the frequency of desarrollo",
+        "help me find the collocates of سيادة",
+        # Arabic analysis keywords
+        "من فضلك ما هي متلازمات كلمة الحكومة",
+        "اشرح لي متلازمات كلمة سيادة",
+        "ما هو تكرار كلمة الحكومة",
+    ],
+)
+def test_polite_analysis_requests_still_need_tools(message: str) -> None:
+    assert _user_message_needs_tools(message) is True, (
+        "analysis keywords must be checked BEFORE the tool-free patterns "
+        "(please/explain/what does/ok/help me)"
+    )
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "hello",
+        "thanks, that helped",
+        "what can you do?",
+        "explain what log-likelihood means",
+        "who are you",
+        "مرحبا",
+        "شكرا لك",
+    ],
+)
+def test_conversational_turns_stay_tool_free(message: str) -> None:
+    assert _user_message_needs_tools(message) is False

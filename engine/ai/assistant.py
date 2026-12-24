@@ -994,6 +994,16 @@ _GROUNDING_PATTERNS = (
     'of "',
     "for '",
     'for "',
+    # v2.0.8 (B2): Arabic analysis keywords — متلازمات/تلازمات
+    # (collocations), تكرار/تكرارات (repetition/frequency), توزيع
+    # (distribution), الكلمات (the words …).
+    "متلازمات",
+    "التلازمات",
+    "تلازمات",
+    "تكرار",
+    "تكرارات",
+    "توزيع",
+    "الكلمات",
 )
 
 
@@ -1011,20 +1021,28 @@ def _user_message_needs_tools(user_text: str) -> bool:
     through without tools and got an ungrounded answer. Now we default
     to True for any message that contains a question mark or an
     analysis-related word, regardless of length.
+
+    v2.0.8 (B2): the GROUNDING (analysis) keywords are checked FIRST. The
+    old order matched the tool-free patterns ("please", "explain", "what
+    does", "ok", "help me") first, so every polite analysis request —
+    "Please show me the collocations of government" — was routed to the
+    tool-less path and answered ungrounded. Politeness must never disable
+    grounding.
     """
     text = user_text.lower().strip()
     if not text:
         return False
 
-    # Check tool-free patterns first — these are definitely conversational
-    for pat in _TOOL_FREE_PATTERNS:
-        if text.startswith(pat) or text == pat.rstrip():
-            return False
-
-    # Check grounding patterns — these definitely need tools
+    # Check grounding patterns FIRST (v2.0.8 B2) — analysis keywords win
+    # over politeness/meta phrasing.
     for pat in _GROUNDING_PATTERNS:
         if pat in text:
             return True
+
+    # Check tool-free patterns — these are definitely conversational
+    for pat in _TOOL_FREE_PATTERNS:
+        if text.startswith(pat) or text == pat.rstrip():
+            return False
 
     # Issue 8: if the message contains a question mark, it's likely a
     # question that should be grounded. Default to tools=True.
