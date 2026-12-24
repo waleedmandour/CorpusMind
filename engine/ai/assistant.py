@@ -324,6 +324,10 @@ class Assistant:
         tool_calls: list[dict[str, Any]] = []
         evidence: list[Evidence] = []
         content = ""
+        # v2.0.8 (B6): grounded only when a tool call SUCCEEDED and returned
+        # actual data — a failed call or an empty result must not light the
+        # green badge.
+        grounded_any = False
 
         # Issue 2a fix: only pass tools when the user's message genuinely
         # needs grounding. The OllamaProvider's own docstring says the
@@ -350,6 +354,7 @@ class Assistant:
         # can't do tool calling (Ollama /api/tags capabilities). Sending a
         # tool payload to a non-tool model (embedding models are common in
         # /api/tags) made every grounded turn fail with HTTP 502/400.
+        model_supports_tools = True
         if needs_tools:
             try:
                 model_supports_tools = await self.provider.supports_tools(self.model)
@@ -437,9 +442,14 @@ class Assistant:
                 )
                 content = final.content
             elif self.corpus_id:
-                auto_calls = await self._auto_ground(messages, user_text, evidence, ui_node=self.node)
+                auto_calls = await self._auto_ground(
+                    messages, user_text, evidence, ui_node=self.node,
+                    as_user=not model_supports_tools,
+                )
                 if auto_calls:
                     tool_calls.extend(auto_calls)
+                    # B6: an auto-run counts only when it produced data.
+                    grounded_any = grounded_any or any(c.get("data") for c in auto_calls)
                     final = await self.provider.chat(
                         messages, model=self.model, temperature=0.2,
                         timeout=self._tool_round_timeout(),
@@ -494,6 +504,8 @@ class Assistant:
                 try:
                     result = await execute_tool(name, args)
                     tool_calls.append({"name": name, "args": args, "ok": True})
+                    if _tool_result_has_data(result):
+                        grounded_any = True
                     if name == "search_concordance" and "lines" in result:
                         for line in result["lines"][:5]:
                             evidence.append(
@@ -573,7 +585,7 @@ class Assistant:
             progress.update({
                 "turn_id": persisted_turn_id,
                 "content": content,
-                "grounded": bool(tool_calls),
+                "grounded": grounded_any,
                 "tool_calls": tool_calls,
                 "evidence": [
                     {"kind": e.kind, "ref": e.ref, "snippet": e.snippet} for e in evidence
@@ -584,7 +596,7 @@ class Assistant:
         log.info(
             "assistant_turn",
             conversation=convo_id,
-            grounded=bool(tool_calls),
+            grounded=grounded_any,
             tools=[t["name"] for t in tool_calls],
             ms=elapsed,
             persisted=persisted_turn_id is not None,
@@ -648,7 +660,7 @@ class Assistant:
 
         return AssistantTurn(
             content=content,
-            grounded=bool(tool_calls),
+            grounded=grounded_any,
             evidence=evidence,
             tool_calls=tool_calls,
             elapsed_ms=elapsed,
@@ -668,6 +680,7 @@ class Assistant:
         evidence: list[Evidence],
         *,
         ui_node: str | None = None,
+        as_user: bool = False,
     ) -> list[dict[str, Any]]:
         """Deterministic auto-grounding fallback (v1.2.1).
 
@@ -695,7 +708,10 @@ class Assistant:
             try:
                 result = await execute_tool(name, call_args)
                 result_str = _summarize_tool_result(name, result)
-                executed.append({"name": name, "args": call_args, "ok": True, "auto": True})
+                executed.append({
+                    "name": name, "args": call_args, "ok": True, "auto": True,
+                    "data": _tool_result_has_data(result),
+                })
                 evidence.append(
                     Evidence(
                         kind="tool_result",
@@ -703,7 +719,18 @@ class Assistant:
                         snippet=result_str[:500],
                     )
                 )
-                messages.append(Message(role="tool", content=result_str, name=name))
+                # v2.0.8 (B7): models WITHOUT tool support must never receive
+                # role="tool" messages — the results go as a user message.
+                if as_user:
+                    messages.append(Message(
+                        role="user",
+                        content=(
+                            "Corpus tool results (computed for you by the engine because "
+                            "the selected model cannot call tools):\n\n" + result_str
+                        ),
+                    ))
+                else:
+                    messages.append(Message(role="tool", content=result_str, name=name))
             except Exception as e:
                 executed.append(
                     {"name": name, "args": call_args, "ok": False, "error": str(e), "auto": True}
@@ -940,6 +967,28 @@ def _tool_param_names(tool_name: str) -> set[str]:
         if s["function"]["name"] == tool_name:
             return set(s["function"]["parameters"].get("properties", {}).keys())
     return set()
+
+
+_ROW_KEYS = ("top_collocates", "rows", "lines", "top_items", "top_ngrams",
+             "positive_keywords", "negative_keywords", "per_part_freqs", "distribution_top")
+
+
+def _tool_result_has_data(result: Any) -> bool:
+    """v2.0.8 (B6): whether a successful tool call actually RETURNED data.
+
+    For row-shaped results (collocations, frequency, concordance, ...) the
+    row lists must be non-empty — an empty 'top_collocates' is a real answer
+    ("nothing met min_freq") but NOT grounding data. Other tools count any
+    non-error payload.
+    """
+    if not isinstance(result, dict) or not result:
+        return False
+    if result.get("error"):
+        return False
+    row_like = [k for k in _ROW_KEYS if k in result]
+    if row_like:
+        return any(isinstance(result[k], list) and result[k] for k in row_like)
+    return True
 
 
 def _tool_param_specs(tool_name: str) -> dict[str, dict[str, Any]]:
