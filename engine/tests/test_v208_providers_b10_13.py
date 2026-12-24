@@ -141,9 +141,11 @@ def test_b13_lmstudio_message_order():
         Message(role="user", content="second"),
         Message(role="system", content="trailing note"),
     ])
-    assert [m.role for m in wire] == ["system", "user", "user"]
-    assert wire[1].content == "first\n\nsecond"
-    assert "trailing note" in wire[2].content
+    # No consecutive users AND no trailing system: the user run merges,
+    # and the trailing system content folds into that user message.
+    assert [m.role for m in wire] == ["system", "user"]
+    assert wire[1].content == "first\n\nsecond\n\ntrailing note"
+    assert wire[1].content.startswith("first")
 
 
 def test_b11_import_capability_warnings():
