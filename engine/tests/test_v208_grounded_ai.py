@@ -420,3 +420,199 @@ def test_tool_wrapper_resolves_stopword_list_id(monkeypatch) -> None:
     assert r["window"] == 5
     assert captured["level"] == "lemma", "tool default must be lemma (panel parity)"
     assert captured["stopword_set"] and "the" in captured["stopword_set"]
+
+
+# --------------------------------------------------------------------------- #
+# B5 — summarizer handles the real tool result shapes
+# --------------------------------------------------------------------------- #
+
+
+def test_summarize_reads_top_collocates_valid_json() -> None:
+    """The collocation tool returns top_collocates (NOT rows) — the old
+    summarizer missed it and the default branch cut the JSON mid-way."""
+    import json as _json
+
+    from ai.assistant import _summarize_tool_result
+
+    rows = [{"collocate": f"w{i}", "O": 5, "MI": 3.123456789, "log_likelihood": 42.987654321}
+            for i in range(30)]
+    out = _summarize_tool_result("compute_collocations", {
+        "node": "government", "window": 5, "min_freq": 3,
+        "measures": ["MI", "log_likelihood"], "top_collocates": rows,
+    })
+    parsed = _json.loads(out)  # must be VALID json (no mid-string cut)
+    assert parsed["node"] == "government"
+    assert len(parsed["top_collocates"]) == 20
+    assert parsed["showing"].startswith("Top 20 of 30")
+    # floats are rounded, not full precision noise
+    assert parsed["top_collocates"][0]["MI"] == 3.1235
+    assert parsed["top_collocates"][0]["log_likelihood"] == 42.9877
+
+
+def test_summarize_empty_collocates_says_why() -> None:
+    import json as _json
+
+    from ai.assistant import _summarize_tool_result
+
+    out = _summarize_tool_result("compute_collocations", {
+        "node": "zzz-nonexistent", "window": 5, "min_freq": 3, "measures": [], "top_collocates": [],
+    })
+    parsed = _json.loads(out)
+    assert parsed["top_collocates"] == []
+    assert "zzz-nonexistent" in parsed["note"] and "min_freq" in parsed["note"]
+
+
+def test_summarize_reads_top_items_and_never_cuts_json() -> None:
+    import json as _json
+
+    from ai.assistant import _summarize_tool_result
+
+    # get_frequency returns top_items — the old code fell to the default
+    # branch and could cut mid-string.
+    out = _summarize_tool_result("get_frequency", {
+        "unit": "word", "total_tokens": 99, "total_types": 30, "sttr": 0.91234,
+        "top_items": [{"item": f"w{i:02d}", "freq": 100 - i} for i in range(30)],
+    })
+    parsed = _json.loads(out)
+    assert len(parsed["top_items"]) == 20 and parsed["top_items"][0]["item"] == "w00"
+
+    huge = {"blob": ["x" * 200] * 200}  # > 4000 chars, no known keys
+    out2 = _summarize_tool_result("ping", huge)
+    _json.loads(out2)  # default truncation must stay VALID json
+
+
+# --------------------------------------------------------------------------- #
+# B6 — grounded only when a tool succeeded AND returned data
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "result,expect_grounded",
+    [
+        ({"node": "gov", "window": 5, "measures": [], "top_collocates": [{"collocate": "x", "O": 3}]}, True),
+        ({"node": "gov", "window": 5, "measures": [], "top_collocates": []}, False),
+        (RuntimeError("tool exploded"), False),
+    ],
+)
+async def test_grounded_requires_success_and_data(result, expect_grounded) -> None:
+    os.environ.setdefault("CORPUSMIND_DB_URL", "sqlite+aiosqlite:///:memory:")
+    os.environ.setdefault("CORPUSMIND_DATA_DIR", "/tmp/cm-test-v208b6")
+    from app.settings import get_settings
+
+    get_settings.cache_clear()
+    from app.main import app
+    from storage.session import dispose_db
+
+    async def _fake_execute_tool(name: str, args: dict) -> dict:
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    class _ToolCallProvider:
+        name = "ollama"
+        _n = 0
+
+        async def health(self) -> bool:
+            return True
+
+        async def supports_tools(self, model=None) -> bool:
+            return True
+
+        async def chat(self, messages, **kwargs):
+            self._n += 1
+            if self._n == 1:
+                return ProviderChatResponse(
+                    content="", model="m", provider=self.name,
+                    raw={"choices": [{"message": {"tool_calls": [{
+                        "function": {"name": "compute_collocations",
+                                     "arguments": json.dumps({"node": "gov"})}}]}}]},
+                )
+            return ProviderChatResponse(content="ANSWER", model="m", provider=self.name, raw={})
+
+    async with app.router.lifespan_context(app):
+        import storage.session as _ss
+        from storage.models import Conversation
+
+        sm = _ss._sessionmaker
+        async with sm() as s:
+            convo = Conversation(provider="ollama", model="m")
+            s.add(convo)
+            await s.commit()
+            convo_id = convo.id
+        import ai.assistant as assistant_mod
+        asst = assistant_mod.Assistant(_ToolCallProvider(), model="m", corpus_id="cid-1")
+        orig = assistant_mod.execute_tool
+        assistant_mod.execute_tool = _fake_execute_tool
+        try:
+            turn = await asst.answer(convo_id, "collocates of gov")
+        finally:
+            assistant_mod.execute_tool = orig
+        assert turn.grounded is expect_grounded
+    await dispose_db()
+
+
+# --------------------------------------------------------------------------- #
+# B7 — engine runs the tool; user-message role for non-tool models
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.asyncio
+async def test_no_tool_support_results_arrive_as_user_message() -> None:
+    """supports_tools=False → the engine runs the collocation itself and the
+    results reach the model as a USER message, never role='tool'."""
+    os.environ.setdefault("CORPUSMIND_DB_URL", "sqlite+aiosqlite:///:memory:")
+    os.environ.setdefault("CORPUSMIND_DATA_DIR", "/tmp/cm-test-v208b7")
+    from app.settings import get_settings
+
+    get_settings.cache_clear()
+    from app.main import app
+    from storage.session import dispose_db
+
+    seen_roles: list[list[str]] = []
+    ran_tools: list[str] = []
+
+    async def _fake_execute_tool(name: str, args: dict) -> dict:
+        ran_tools.append(name)
+        return {"node": args.get("node"), "window": 5, "measures": [],
+                "top_collocates": [{"collocate": "policy", "O": 7}]}
+
+    class _NoToolCapProvider:
+        name = "ollama"
+        _n = 0
+
+        async def health(self) -> bool:
+            return True
+
+        async def supports_tools(self, model=None) -> bool:
+            return False
+
+        async def chat(self, messages, **kwargs):
+            seen_roles.append([m.role for m in messages])
+            return ProviderChatResponse(content="ANSWER", model="m", provider=self.name, raw={})
+
+    async with app.router.lifespan_context(app):
+        import storage.session as _ss
+        from storage.models import Conversation
+
+        sm = _ss._sessionmaker
+        async with sm() as s:
+            convo = Conversation(provider="ollama", model="m")
+            s.add(convo)
+            await s.commit()
+            convo_id = convo.id
+        import ai.assistant as assistant_mod
+        asst = assistant_mod.Assistant(_NoToolCapProvider(), model="m", corpus_id="cid-1")
+        orig = assistant_mod.execute_tool
+        assistant_mod.execute_tool = _fake_execute_tool
+        try:
+            turn = await asst.answer(convo_id, "collocations of government")
+        finally:
+            assistant_mod.execute_tool = orig
+        assert "compute_collocations" in ran_tools, "the ENGINE must run the tool"
+        assert turn.grounded is True
+        for roles in seen_roles:
+            assert "tool" not in roles, "role='tool' must never reach a non-tool model"
+        final_roles = seen_roles[-1]
+        assert "user" in final_roles
+    await dispose_db()

@@ -1218,24 +1218,78 @@ def _summarize_tool_result(tool_name: str, result: dict) -> str:
         }
         return json.dumps(summary, ensure_ascii=False)
 
-    # Collocations: show top 20 rows
-    if "rows" in result and "node" in result:
-        rows = result["rows"]
+    def _round_rows(rows: list) -> list:
+        """Round float measures to 4 decimals — the LLM does not need the
+        full repr noise, and rounded numbers match the panel."""
+        out = []
+        for row in rows:
+            if isinstance(row, dict):
+                out.append({
+                    k: (round(v, 4) if isinstance(v, float) else v)
+                    for k, v in row.items()
+                })
+            else:
+                out.append(row)
+        return out
+
+    # v2.0.8 (B5): the collocation TOOL returns "top_collocates" (not "rows")
+    # and carries min_freq — the old check missed it and the default branch
+    # cut the JSON mid-way, so grounded turns got invalid payloads.
+    if "top_collocates" in result and isinstance(result["top_collocates"], list):
+        rows = _round_rows(result["top_collocates"])
         summary = {
             "node": result.get("node"),
             "window": result.get("window"),
             "min_freq": result.get("min_freq"),
             "measures": result.get("measures"),
-            "showing": f"Top {MAX_ROWS} of {len(rows)} collocates",
-            "rows": rows[:MAX_ROWS],
-            "note": f"{len(rows) - MAX_ROWS} more collocates omitted."
-            if len(rows) > MAX_ROWS
-            else "",
+        }
+        if not rows:
+            summary["top_collocates"] = []
+            summary["note"] = (
+                f"No collocates were found for '{result.get('node', 'the node')}'. Either the "
+                "node does not occur in this corpus, or no co-occurrence reached the "
+                f"minimum frequency (min_freq={result.get('min_freq', 'n/a')}). Try another "
+                "node or lower min_freq. Report this honestly; do not invent collocates."
+            )
+            return json.dumps(summary, ensure_ascii=False)
+        summary["showing"] = f"Top {min(MAX_ROWS, len(rows))} of {len(rows)} collocates"
+        summary["top_collocates"] = rows[:MAX_ROWS]
+        summary["note"] = (
+            f"{len(rows) - MAX_ROWS} more collocates omitted." if len(rows) > MAX_ROWS else ""
+        )
+        return json.dumps(summary, ensure_ascii=False)
+
+    # v2.0.8 (B5): get_frequency returns "top_items" — same treatment.
+    if "top_items" in result and isinstance(result["top_items"], list):
+        rows = _round_rows(result["top_items"])
+        if len(rows) <= MAX_ROWS:
+            return json.dumps(result, ensure_ascii=False)
+        summary = {
+            "unit": result.get("unit"),
+            "total_tokens": result.get("total_tokens"),
+            "total_types": result.get("total_types"),
+            "sttr": result.get("sttr"),
+            "showing": f"Top {MAX_ROWS} of {len(rows)} items",
+            "top_items": rows[:MAX_ROWS],
+            "note": f"{len(rows) - MAX_ROWS} more items omitted.",
         }
         return json.dumps(summary, ensure_ascii=False)
 
-    # Default: if result is very large, truncate
+    # Default: if result is very large, TRIM it to a valid (smaller) JSON
+    # document — the old slice() cut the string mid-way and produced invalid
+    # JSON for the model.
     result_str = json.dumps(result, ensure_ascii=False)
-    if len(result_str) > 4000:
-        return result_str[:4000] + "\n... [truncated: result was too large]"
-    return result_str
+    if len(result_str) <= 4000:
+        return result_str
+    trimmed = {
+        k: (v[:MAX_ROWS] if isinstance(v, list) else v)
+        for k, v in result.items()
+    }
+    out = json.dumps(trimmed, ensure_ascii=False)
+    if len(out) <= 4000:
+        return out
+    return json.dumps(
+        {"truncated": True, "keys": list(result.keys()),
+         "note": "The tool result was too large; only its keys are shown."},
+        ensure_ascii=False,
+    )
