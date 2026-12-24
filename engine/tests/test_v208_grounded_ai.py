@@ -26,14 +26,13 @@ import os
 from typing import Any
 
 import pytest
-from ai.providers import ChatResponse as ProviderChatResponse  # noqa: E402
 
 from ai.assistant import (
     _plan_auto_tools,
     _resolve_collocation_node,
     _user_message_needs_tools,
 )
-
+from ai.providers import ChatResponse as ProviderChatResponse
 
 # --------------------------------------------------------------------------- #
 # B1 — node resolution order
@@ -296,3 +295,128 @@ async def test_tool_call_args_sanitized_end_to_end() -> None:
         assert "hack_extra" not in args
         assert turn.grounded is False or turn.grounded is True  # B6 pins this
     await dispose_db()
+
+
+# --------------------------------------------------------------------------- #
+# B4 — panel settings reach compute_collocations (numbers match the panel)
+# --------------------------------------------------------------------------- #
+
+
+def test_collocation_tool_schema_has_panel_params() -> None:
+    from ai.tools import TOOL_SCHEMAS
+
+    spec = next(s for s in TOOL_SCHEMAS if s["function"]["name"] == "compute_collocations")
+    props = spec["function"]["parameters"]["properties"]
+    for key in ("level", "span_left", "span_right", "pos_exclude", "stopword_list_id", "normalize_arabic"):
+        assert key in props, f"compute_collocations schema must expose {key}"
+
+
+def test_collocation_tool_defaults_to_lemma_level() -> None:
+    """The panel computes collocations at LEMMA level; the tool used word —
+    the numbers could never match. The tool default is now lemma."""
+    from ai.tools import TOOL_SCHEMAS
+
+    spec = next(s for s in TOOL_SCHEMAS if s["function"]["name"] == "compute_collocations")
+    assert spec["function"]["parameters"]["properties"]["level"]["default"] == "lemma"
+
+
+@pytest.mark.asyncio
+async def test_auto_ground_collocation_uses_panel_params() -> None:
+    """Assistant(analysis_params=...) — the engine-run collocation must carry
+    the panel's level/window/span/min_freq/stopwords/POS/normalization."""
+    os.environ.setdefault("CORPUSMIND_DB_URL", "sqlite+aiosqlite:///:memory:")
+    os.environ.setdefault("CORPUSMIND_DATA_DIR", "/tmp/cm-test-v208b4")
+    from app.settings import get_settings
+
+    get_settings.cache_clear()
+    from app.main import app
+    from storage.session import dispose_db
+
+    recorded: list[dict] = []
+
+    async def _fake_execute_tool(name: str, args: dict) -> dict:
+        recorded.append({"name": name, "args": dict(args)})
+        return {"node": args.get("node"), "window": args.get("window"),
+                "measures": [], "top_collocates": [{"collocate": "policy", "O": 4}]}
+
+    class _NoToolCallProvider:
+        name = "ollama"
+
+        async def health(self) -> bool:
+            return True
+
+        async def supports_tools(self, model: str | None = None) -> bool:
+            return True
+
+        async def chat(self, messages: list[Any], **kwargs: Any) -> ProviderChatResponse:
+            return ProviderChatResponse(
+                content="ANSWER", model="fake-chat-model", provider=self.name, raw={},
+            )
+
+    async with app.router.lifespan_context(app):
+        import storage.session as _ss
+        from storage.models import Conversation
+
+        sm = _ss._sessionmaker
+        async with sm() as s:
+            convo = Conversation(provider="ollama", model="fake-chat-model")
+            s.add(convo)
+            await s.commit()
+            convo_id = convo.id
+
+        import ai.assistant as assistant_mod
+        panel = {
+            "level": "lemma", "window": 3, "span_left": 2, "span_right": 4,
+            "min_freq": 5, "stopword_list_id": None, "pos_exclude": ["DET"],
+            "normalize_arabic": True,
+        }
+        asst = assistant_mod.Assistant(
+            _NoToolCallProvider(), model="fake-chat-model", corpus_id="cid-1",
+            node="government", analysis_params=panel,
+        )
+        orig_exec = assistant_mod.execute_tool
+        assistant_mod.execute_tool = _fake_execute_tool
+        try:
+            await asst.answer(convo_id, "collocations of government")
+        finally:
+            assistant_mod.execute_tool = orig_exec
+
+        coll = [r for r in recorded if r["name"] == "compute_collocations"]
+        assert coll, "the engine must run compute_collocations for the request"
+        args = coll[0]["args"]
+        assert args["node"] == "government"
+        assert args["level"] == "lemma"
+        assert args["window"] == 3 and args["min_freq"] == 5
+        assert args["span_left"] == 2 and args["span_right"] == 4
+        assert args["pos_exclude"] == ["DET"]
+        assert args["normalize_arabic"] is True
+    await dispose_db()
+
+
+def test_tool_wrapper_resolves_stopword_list_id(monkeypatch) -> None:
+    """stopword_list_id ('builtin:en') must resolve to a real stopword set
+    inside the tool wrapper, mirroring what the panel does."""
+    import asyncio
+
+    import ai.tools as tools_mod
+
+    captured: dict = {}
+
+    async def _fake_cc(session, cid, node, **kw):
+        captured.update(kw)
+        from stats.service import CollocationResult
+
+        return CollocationResult(
+            node=node, window=kw.get("window", 5), span_left=kw.get("span_left") or 5,
+            span_right=kw.get("span_right") or 5, min_freq=kw.get("min_freq", 3),
+            measures=list(kw.get("measures") or []), rows=[], warnings=[],
+        )
+
+    monkeypatch.setattr(tools_mod, "compute_collocations", _fake_cc)
+    r = asyncio.run(tools_mod._compute_collocations(
+        None, corpus_id="c", node="x", window=5, min_freq=2,
+        stopword_list_id="builtin:en",
+    ))
+    assert r["window"] == 5
+    assert captured["level"] == "lemma", "tool default must be lemma (panel parity)"
+    assert captured["stopword_set"] and "the" in captured["stopword_set"]

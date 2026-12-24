@@ -93,7 +93,7 @@ class Assistant:
 
     def __init__(
         self, provider: ModelProvider, *, model: str | None = None, corpus_id: str | None = None,
-        node: str | None = None,
+        node: str | None = None, analysis_params: dict[str, Any] | None = None,
     ) -> None:
         self.provider = provider
         self.model = model
@@ -101,6 +101,25 @@ class Assistant:
         # v2.0.8 (B1): the node currently in the analysis panel, sent by the
         # UI — rank 1 for collocation node resolution ("the node from the UI").
         self.node = (node or "").strip() or None
+        # v2.0.8 (B4): the analysis panel's current settings (level, window,
+        # span, min_freq, stopwords, POS filter, normalization) so engine-run
+        # tools produce numbers that MATCH the panel.
+        self.analysis_params = analysis_params or None
+
+    _PANEL_PARAM_KEYS = ("level", "window", "span_left", "span_right", "min_freq",
+                         "pos_exclude", "stopword_list_id", "normalize_arabic")
+
+    def _apply_panel_params(self, tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
+        """v2.0.8 (B4): merge the analysis panel's settings into a
+        compute_collocations call so the numbers match the screen. Panel
+        values win over the model's guess for every key the panel sent."""
+        if tool_name != "compute_collocations" or not self.analysis_params:
+            return args
+        merged = dict(args)
+        for key in self._PANEL_PARAM_KEYS:
+            if key in self.analysis_params and self.analysis_params[key] is not None:
+                merged[key] = self.analysis_params[key]
+        return merged
 
     SYSTEM_PROMPT = (
         "You are the CorpusMind AI Assistant - a corpus linguistics expert.\n"
@@ -464,6 +483,8 @@ class Assistant:
                 # corpus, drop unknown arguments, coerce numeric strings,
                 # and surface a readable error for a missing node.
                 args, sanitize_err = _sanitize_tool_args(name, args, self.corpus_id)
+                # v2.0.8 (B4): panel settings win so numbers match the screen.
+                args = self._apply_panel_params(name, args)
 
                 if sanitize_err is not None:
                     tool_calls.append({"name": name, "args": args, "ok": False, "error": sanitize_err})
@@ -665,6 +686,8 @@ class Assistant:
         executed: list[dict[str, Any]] = []
         seen: set[str] = set()
         for name, args in plans:
+            # v2.0.8 (B4): engine-run tools must match the panel's numbers.
+            args = self._apply_panel_params(name, args)
             if len(executed) >= 3 or name in seen:
                 continue
             seen.add(name)
