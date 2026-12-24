@@ -178,3 +178,195 @@ async def test_pattern_unit_applies_limit(freq_env) -> None:
     # two pattern types in scope (فاعل x17, مفعول x16); limit=1 shows one
     assert len(r.rows) == 1
     assert r.total_types == 2
+
+
+# --------------------------------------------------------------------------- #
+# v2.0.8 (A3) — CAMeL "punc" vs "punct"; query-time filter for stored corpora
+# --------------------------------------------------------------------------- #
+
+
+@pytest.fixture
+async def punct_env() -> AsyncIterator[tuple[str, str]]:
+    """Arabic corpus stored as a legacy CAMeL tagging (is_punct=False on
+    every token, punctuation carried only by pos_fine="punc") plus an
+    English corpus for the non-Arabic guard. Yields (ar_cid, en_cid)."""
+    os.environ["CORPUSMIND_DB_URL"] = "sqlite+aiosqlite:///:memory:"
+    os.environ["CORPUSMIND_DATA_DIR"] = "/tmp/cm-test-data"
+    from app.settings import get_settings
+
+    get_settings.cache_clear()
+    from app.main import app
+    from storage.session import dispose_db
+
+    async with app.router.lifespan_context(app):
+        import storage.session as _ss
+        from storage.models import AnnotationVersion, Corpus, Document, Project, Token
+
+        sm = _ss._sessionmaker
+        assert sm is not None
+        async with sm() as s:
+            p = Project(name="V208P", language="ar")
+            s.add(p)
+            await s.flush()
+
+            # Stored the way old CAMeL corpora look: pos_fine="punc" with
+            # is_punct=False (the old pipeline check only matched "punct").
+            ca = Corpus(project_id=p.id, name="AR legacy", language="ar")
+            s.add(ca)
+            await s.flush()
+            va = AnnotationVersion(corpus_id=ca.id, version_label="v1", model_name="camel-test")
+            s.add(va)
+            await s.flush()
+            da = Document(corpus_id=ca.id, filename="ar.txt", cleaned_text="seed")
+            s.add(da)
+            await s.flush()
+
+            rows = [
+                # text, lemma, pos(UPOS), pos_fine(CAMeL), morph
+                ("كتاب", "كتاب", "NOUN", "noun", "root=ك ت ب|stem=كتاب|pattern=فاعل"),
+                (".", ".", "X", "punc", ""),
+                ("٥", "٥", "NUM", "digit", "root=د ج ت|stem=٥"),
+                ("أربعة", "أربعة", "X", "ntws_m", "root=ر ب ع|stem=أربعة"),
+            ]
+            for idx, (text, lemma, pos, fine, morph) in enumerate(rows):
+                s.add(
+                    Token(
+                        version_id=va.id,
+                        document_id=da.id,
+                        sentence_idx=0,
+                        token_idx=idx,
+                        text=text,
+                        lemma=lemma,
+                        pos=pos,
+                        pos_fine=fine,
+                        morph=morph,
+                        is_punct=False,  # the stored-corpus defect
+                    )
+                )
+
+            ce = Corpus(project_id=p.id, name="EN guard", language="en")
+            s.add(ce)
+            await s.flush()
+            ve = AnnotationVersion(corpus_id=ce.id, version_label="v1", model_name="test")
+            s.add(ve)
+            await s.flush()
+            de = Document(corpus_id=ce.id, filename="en.txt", cleaned_text="seed")
+            s.add(de)
+            await s.flush()
+            # English corpora never carry CAMeL tags; seed an exotic pos_fine
+            # to prove the query-time filter is language-gated.
+            s.add(
+                Token(
+                    version_id=ve.id,
+                    document_id=de.id,
+                    sentence_idx=0,
+                    token_idx=0,
+                    text="odd",
+                    lemma="odd",
+                    pos="X",
+                    pos_fine="punc",
+                    is_punct=False,
+                )
+            )
+            await s.flush()
+            yield ca.id, ce.id
+    await dispose_db()
+
+
+@pytest.mark.asyncio
+async def test_arabic_pipeline_accepts_camel_punc_pos() -> None:
+    """CAMeL returns pos="punc" (CALIMA MA tagset) — the pipeline checked
+    only "punct", so is_punct never fired for CAMeL taggings."""
+    from nlp.arabic.pipeline import ArabicAnalysis, ArabicPipeline, ArabicToken
+
+    class StubBackend:
+        def analyze(self, text: str, *, dediacritize: bool = False) -> ArabicAnalysis:
+            return ArabicAnalysis(
+                text=text,
+                tokens=[
+                    ArabicToken(
+                        text="؟", lemma="؟", root="", pattern="", pos="punc",
+                        stem="؟", buckwalter="?", dediacritized="؟",
+                    ),
+                    ArabicToken(
+                        text="ذهب", lemma="ذَهَبَ", root="ذ ه ب", pattern="فَعَلَ",
+                        pos="verb", stem="ذهب", buckwalter="Xhb", dediacritized="ذهب",
+                    ),
+                ],
+                detected_dialect="msa",
+                backend="stub",
+            )
+
+    p = ArabicPipeline(backend_name="camel")
+    p._backend = StubBackend()  # type: ignore[assignment]
+    parsed = list(p.parse("؟ ذهب"))
+    assert len(parsed) == 1
+    tokens = parsed[0].tokens
+    assert tokens[0].is_punct is True, 'pos="punc" must set is_punct'
+    assert tokens[0].pos == "PUNCT", '"punc" must map to the UD PUNCT tag'
+    assert tokens[1].is_punct is False
+
+
+@pytest.mark.asyncio
+async def test_stored_arabic_punct_excluded_from_word_frequency(punct_env) -> None:
+    """Stored corpora keep is_punct=False, so the SQL filter never fired;
+    Arabic punctuation must be excluded at query time (include_punct=False)."""
+    from stats.service import compute_frequency
+    from storage.session import session_scope
+
+    ar_cid, _ = punct_env
+    async with session_scope() as session:
+        r = await compute_frequency(session, ar_cid, unit="word", limit=10)
+    items = {row["item"] for row in r.rows}
+    assert "." not in items, "stored Arabic punctuation must be filtered at query time"
+    assert "كتاب" in items
+    assert "أربعة" in items  # digit-words are real tokens at word level
+    assert r.total_tokens == 3, "total_tokens must exclude the stored punct token too"
+    # opt-in: include_punct=True restores it
+    async with session_scope() as session:
+        r_incl = await compute_frequency(session, ar_cid, unit="word", limit=10, include_punct=True)
+    assert "." in {row["item"] for row in r_incl.rows}
+
+
+@pytest.mark.asyncio
+async def test_stored_arabic_punct_excluded_from_pos_frequency(punct_env) -> None:
+    from stats.service import compute_frequency
+    from storage.session import session_scope
+
+    ar_cid, _ = punct_env
+    async with session_scope() as session:
+        r = await compute_frequency(session, ar_cid, unit="pos", limit=10)
+    # the stored punct token maps to UPOS "X"; it must not be counted
+    x_rows = [row for row in r.rows if row["item"] == "X"]
+    assert not x_rows or x_rows[0]["freq"] == 1, (
+        "only the ntws token may carry UPOS X once the stored punct token is filtered"
+    )
+
+
+@pytest.mark.asyncio
+async def test_stored_arabic_punct_digit_ntws_excluded_from_roots(punct_env) -> None:
+    """Root/pattern lists are word morphology: PUNC, DIGIT and NTWS tokens
+    must never contribute components, even when they carry a morph layer."""
+    from stats.service import compute_frequency
+    from storage.session import session_scope
+
+    ar_cid, _ = punct_env
+    async with session_scope() as session:
+        r = await compute_frequency(session, ar_cid, unit="root", limit=10)
+    items = {row["item"] for row in r.rows}
+    assert items == {"ك ت ب"}, f"only the noun root may remain, got {items}"
+    assert r.total_tokens == 1
+
+
+@pytest.mark.asyncio
+async def test_query_time_punct_filter_is_language_gated(punct_env) -> None:
+    """Do not change non-Arabic results: an English token with an exotic
+    pos_fine="punc" keeps its old behaviour."""
+    from stats.service import compute_frequency
+    from storage.session import session_scope
+
+    _, en_cid = punct_env
+    async with session_scope() as session:
+        r = await compute_frequency(session, en_cid, unit="word", limit=10)
+    assert "odd" in {row["item"] for row in r.rows}
+    assert r.total_tokens == 1

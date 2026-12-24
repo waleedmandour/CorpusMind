@@ -638,6 +638,18 @@ async def compute_frequency(
     col = {"word": Token.text, "lemma": Token.lemma, "pos": Token.pos}.get(unit)
     morph_unit = unit in ("root", "pattern")
 
+    # v2.0.8 (A3): CAMeL tags punctuation "punc" (not "punct"), so corpora
+    # tagged before the pipeline fix store EVERY token with is_punct=False
+    # and the SQL is_punct filter above never fired for them. For Arabic
+    # corpora, filter the raw CAMeL tag (pos_fine) at query time as well.
+    # English (spaCy XPOS) and other languages can never carry the CAMeL
+    # tags, so gating on the corpus language keeps their results unchanged.
+    corpus_row = await session.get(Corpus, corpus_id)
+    arabic_corpus = bool(corpus_row is not None and (corpus_row.language or "").lower() == "ar")
+
+    def _camel_punct_cond():
+        return func.lower(Token.pos_fine).not_in(("punc", "punct"))
+
     stop_cond = None
     if stopword_set and unit in ("word", "lemma"):
         lowered = func.lower(col)
@@ -646,6 +658,8 @@ async def compute_frequency(
     def _base_where(stmt):
         if not include_punct:
             stmt = stmt.where(_is_real_token())
+            if arabic_corpus:
+                stmt = stmt.where(_camel_punct_cond())
         if document_ids is not None:
             stmt = stmt.where(Token.document_id.in_(document_ids))
         if stop_cond is not None:
@@ -699,6 +713,14 @@ async def compute_frequency(
             norm_stop = {norm.norm_py(s) for s in stopword_set}
             rows_raw = [r for r in rows_raw if norm.norm_py(str(r[0])) not in norm_stop]
         total_tokens = await _corpus_size(session, version_id, document_ids)
+        if arabic_corpus and not include_punct:
+            # v2.0.8 (A3): the corpus-size count must skip the stored Arabic
+            # punct tokens too, so per-million/percent share the same scope
+            # as the rows. English keeps _corpus_size unchanged.
+            cnt_stmt = _base_where(
+                select(func.count(Token.id)).where(Token.version_id == version_id)
+            )
+            total_tokens = await session.scalar(cnt_stmt) or 0
         if stop_cond is not None:
             cnt_stmt = _base_where(
                 select(func.count(Token.id)).where(Token.version_id == version_id)
@@ -711,9 +733,17 @@ async def compute_frequency(
 
         tok_stmt = _base_where(
             select(Token)
-            .options(load_only(Token.text, Token.morph, Token.document_id))
+            .options(load_only(Token.text, Token.morph, Token.pos_fine, Token.document_id))
             .where(Token.version_id == version_id)
         )
+        if arabic_corpus:
+            # v2.0.8 (A3): roots/patterns are word morphology — PUNC, DIGIT
+            # and NTWS (number-words) tokens never contribute components,
+            # regardless of include_punct.
+            fine = func.lower(Token.pos_fine)
+            tok_stmt = tok_stmt.where(
+                _camel_punct_cond() & ~fine.like("digit%") & ~fine.like("ntws%")
+            )
         agg: dict[str, int] = {}
         docs: dict[str, set] = {}
         total_tokens = 0
@@ -753,6 +783,11 @@ async def compute_frequency(
             .order_by(Token.document_id, Token.sentence_idx, Token.token_idx)
             .execution_options(stream_results=True)
         )
+        if arabic_corpus:
+            # v2.0.8 (A3): the diversity battery always excludes punctuation
+            # (English relies on _is_real_token); stored Arabic punct tokens
+            # need the same pos_fine filter.
+            tok_stmt = tok_stmt.where(_camel_punct_cond())
         if document_ids is not None:
             tok_stmt = tok_stmt.where(Token.document_id.in_(document_ids))
         chunk_ttrs: list[float] = []

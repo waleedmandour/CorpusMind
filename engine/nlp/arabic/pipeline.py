@@ -771,7 +771,9 @@ class ArabicPipeline:
                   XPOS layer; previously the stem was stored here, which
                   made the 'calima' tagset impossible to serve)
       morph     → root + stem + pattern ("root=ك.ت.ب|stem=...|pattern=...")
-      is_punct  → True if pos == "punct"
+      is_punct  → True if pos is "punct" or "punc" (v2.0.8 A3: CAMeL/CALIMA
+                  MA actually tags punctuation "punc" — the old check only
+                  matched "punct", so stored corpora kept is_punct=False)
     """
 
     def __init__(self, backend_name: str = "camel") -> None:
@@ -839,7 +841,9 @@ class ArabicPipeline:
                     morph=morph,
                     dep_head=0,  # Arabic backend doesn't produce dependency parse
                     dep_rel="dep",
-                    is_punct=at.pos.lower() == "punct",
+                    # v2.0.8 (A3): accept both spellings — CAMeL/CALIMA MA
+                    # tags punctuation "punc", SinaTools/Farasa "punct".
+                    is_punct=at.pos.lower() in ("punct", "punc"),
                     is_stop=is_stop,
                 )
             )
@@ -888,6 +892,8 @@ class ArabicPipeline:
             "conj": "CCONJ",
             "conj_sub": "SCONJ",
             "punct": "PUNCT",
+            # v2.0.8 (A3): CAMeL/CALIMA MA spells punctuation "punc"
+            "punc": "PUNCT",
             "num": "NUM",
             "digit": "NUM",
             "interj": "INTJ",
