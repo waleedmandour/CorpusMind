@@ -91,6 +91,17 @@ class Assistant:
     the final answer. If no tool is called, `grounded: false` — the UI MUST
     render the ungrounded badge (§11.1, load-bearing)."""
 
+    def __init__(
+        self, provider: ModelProvider, *, model: str | None = None, corpus_id: str | None = None,
+        node: str | None = None,
+    ) -> None:
+        self.provider = provider
+        self.model = model
+        self.corpus_id = corpus_id
+        # v2.0.8 (B1): the node currently in the analysis panel, sent by the
+        # UI — rank 1 for collocation node resolution ("the node from the UI").
+        self.node = (node or "").strip() or None
+
     SYSTEM_PROMPT = (
         "You are the CorpusMind AI Assistant - a corpus linguistics expert.\n"
         "You are a tool-using agent, NOT a chatbot.\n\n"
@@ -159,13 +170,6 @@ class Assistant:
         "the data you need for a simple claim, cite it directly - it IS live "
         "tool evidence gathered just before this turn.\n"
     )
-
-    def __init__(
-        self, provider: ModelProvider, *, model: str | None = None, corpus_id: str | None = None
-    ) -> None:
-        self.provider = provider
-        self.model = model
-        self.corpus_id = corpus_id
 
     @staticmethod
     def _confidence_layer_enabled(provider: ModelProvider) -> bool:
@@ -388,8 +392,33 @@ class Assistant:
         # from the message, run them deterministically, feed the results
         # back, and re-ask. The final answer is then genuinely grounded.
         if empirical_intent and not tool_call_reqs:
-            if self.corpus_id:
-                auto_calls = await self._auto_ground(messages, user_text, evidence)
+            _AR_COLLOC = ("متلازمات", "التلازمات", "تلازمات")
+            coll_intent = (
+                "collocat" in user_text.lower()
+                or any(kw in user_text for kw in _AR_COLLOC)
+            )
+            if coll_intent and self.corpus_id and not _resolve_collocation_node(
+                user_text, self.node
+            ):
+                messages.append(
+                    Message(
+                        role="system",
+                        content=(
+                            "NOTE: The user asked about collocations, but no specific node "
+                            "word could be identified from the message or the UI. ASK the "
+                            "user which word or phrase to compute collocations for (e.g. "
+                            "'Which word should I compute collocations for?'). Do NOT pick "
+                            "a word yourself and do NOT run any tool yet."
+                        ),
+                    )
+                )
+                final = await self.provider.chat(
+                    messages, model=self.model, temperature=0.2,
+                    timeout=self._tool_round_timeout(),
+                )
+                content = final.content
+            elif self.corpus_id:
+                auto_calls = await self._auto_ground(messages, user_text, evidence, ui_node=self.node)
                 if auto_calls:
                     tool_calls.extend(auto_calls)
                     final = await self.provider.chat(
@@ -610,6 +639,8 @@ class Assistant:
         messages: list[Message],
         user_text: str,
         evidence: list[Evidence],
+        *,
+        ui_node: str | None = None,
     ) -> list[dict[str, Any]]:
         """Deterministic auto-grounding fallback (v1.2.1).
 
@@ -620,8 +651,11 @@ class Assistant:
         the results as tool messages, and let the caller re-ask the model.
         The reply is then genuinely grounded even for models that cannot
         drive the tool-calling protocol themselves.
+
+        v2.0.8 (B1): ``ui_node`` — the analysis panel's current node — is
+        the rank-1 source for the collocation node.
         """
-        plans = _plan_auto_tools(user_text)
+        plans = _plan_auto_tools(user_text, ui_node)
         executed: list[dict[str, Any]] = []
         seen: set[str] = set()
         for name, args in plans:
@@ -683,8 +717,68 @@ _TERM_STOPWORDS = frozenset(
     common commonly often appear appears appearing occurrence occurrences
     occur occurs example examples context contexts collocation collocates
     collocations statistic statistics number numbers count counts
+    insights insight interpret interpretation run summarize summary
+    explain explanation answer node nodes panel
     """.split()
 )
+
+
+# v2.0.8 (B1): words that must never become the collocation node.
+_NODE_STOPWORDS = frozenset(
+    "the a an of for to in on from with about and or please give me show "
+    "what is are all list word words".split()
+)
+
+
+def _resolve_collocation_node(user_text: str, ui_node: str | None = None) -> str | None:
+    """Resolve the node word for a collocation request (v2.0.8, B1).
+
+    Resolution order (the task spec):
+      1. the node from the UI (the analysis panel's current node);
+      2. a quoted term in the message;
+      3. a "collocates/collocations of X" pattern — English AND Arabic forms
+         (متلازمات / التلازمات / تلازمات … كلمة …);
+      4. None — the caller must ASK the user which word to use. Never guess.
+    """
+    # 1. node from the UI
+    if ui_node and ui_node.strip():
+        return ui_node.strip()
+
+    import re
+
+    text = user_text.strip()
+    # 2. quoted term — same quote set _salient_terms uses
+    quoted = re.findall(r"['\"“”'']([^\"“”'']{2,40})['\"“”'']", text)
+    if quoted:
+        cand = quoted[0].strip()
+        if cand and cand.lower() not in _NODE_STOPWORDS:
+            return cand
+
+    # 3a. English: "collocates/collocations of X" / "for X"
+    m = re.search(r"collocat\w*\s+(?:of|for)\s+(.+)", text, re.IGNORECASE)
+    if m:
+        tail = m.group(1).strip().strip("\"'«»“”")
+        tail = re.split(r"[?,.!؛]", tail)[0].strip().strip("\"'«»“”")
+        words = [w for w in tail.split() if w.lower() not in _NODE_STOPWORDS]
+        if words:
+            return " ".join(words[:3])
+
+    # 3b. Arabic: متلازمات/التلازمات/تلازمات [الدلالية] [كلمة|لـ] X
+    for kw in ("المتلازمات", "التلازمات", "متلازمات", "تلازمات"):
+        idx = text.find(kw)
+        if idx < 0:
+            continue
+        tail = text[idx + len(kw):]
+        tail = re.sub(r"^\s*الدلالي[ةه]\s*", "", tail)
+        tail = re.sub(r"^\s*ل?(?:لكلمة|كلمة|لفظة|للعبارة|عبارة|ل)?\s*", "", tail, count=1)
+        tail = tail.split("؟")[0].split("?")[0].strip()
+        tail = tail.strip("،,.!؛\"'«»“”")
+        words = [w for w in tail.split() if w and w not in _NODE_STOPWORDS]
+        if words:
+            return " ".join(words[:3])
+
+    # 4. nothing resolvable — ask the user, never guess
+    return None
 
 
 def _salient_terms(user_text: str, max_terms: int = 3) -> list[str]:
@@ -712,20 +806,32 @@ def _salient_terms(user_text: str, max_terms: int = 3) -> list[str]:
     return kept
 
 
-def _plan_auto_tools(user_text: str) -> list[tuple[str, dict[str, Any]]]:
+def _plan_auto_tools(
+    user_text: str, ui_node: str | None = None
+) -> list[tuple[str, dict[str, Any]]]:
     """Map a user message onto (tool_name, args) pairs to auto-execute.
 
     Uses only tools that (a) need just the active corpus_id and (b) do not
     require a reference corpus (keyness is excluded for that reason).
     Args match the TOOL_SCHEMAS parameter names exactly.
+
+    v2.0.8 (B1): the collocation node comes from _resolve_collocation_node
+    (UI node → quoted term → collocations-of pattern), NOT from
+    _salient_terms — the old term pick computed collocations for
+    "insights"/"Interpret"/"Run" on the field report's message. When no
+    node can be resolved, the collocation plan is SKIPPED (never guessed).
     """
     text = user_text.lower()
     terms = _salient_terms(user_text)
     term = terms[0] if terms else None
     plans: list[tuple[str, dict[str, Any]]] = []
 
-    if "collocat" in text and term:
-        plans.append(("compute_collocations", {"node": term, "window": 5, "min_freq": 2}))
+    # Collocation intent: English "collocat*" or the Arabic forms.
+    _AR_COLLOC_KEYWORDS = ("متلازمات", "التلازمات", "تلازمات")
+    coll_intent = "collocat" in text or any(kw in user_text for kw in _AR_COLLOC_KEYWORDS)
+    coll_node = _resolve_collocation_node(user_text, ui_node) if coll_intent else None
+    if coll_intent and coll_node:
+        plans.append(("compute_collocations", {"node": coll_node, "window": 5, "min_freq": 2}))
 
     if term and any(
         k in text
