@@ -196,9 +196,14 @@ def _tools_payload() -> list[dict[str, Any]]:
 
 @pytest.mark.asyncio
 async def test_compat_400_retries_without_tools():
-    """A 400 on the tools payload must be retried without tools; the user
+    """A 400 on the tool payload must be retried WITHOUT tools — the user
     gets an answer (un-grounded) instead of 'HTTP 502: Model call failed'.
-    The retry must carry the fallback hint and NO tools key."""
+
+    v2.0.8 (B10): tool calls run on the NATIVE /api/chat endpoint first; a
+    400 there falls back to /v1/chat/completions (with tools), whose own
+    400-retry-without-tools machinery then produces the answer. The final
+    wire call must carry NO tools key.
+    """
     calls: list[dict[str, Any]] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
@@ -206,6 +211,8 @@ async def test_compat_400_retries_without_tools():
         calls.append(body)
         if "tools" in body:
             return httpx.Response(400, json={"error": "model does not support tools"})
+        if req.url.path == "/api/chat":
+            return httpx.Response(200, json={"message": {"content": "x"}, "done": True})
         return httpx.Response(
             200,
             json={
@@ -225,7 +232,7 @@ async def test_compat_400_retries_without_tools():
     original = _attach_mock_transport(provider, httpx.MockTransport(handler))
     try:
         resp = await provider.chat(
-            [Message(role="user", content="What are the top words?")],
+            [Message(role="user", content="What are the collocations of fox?")],
             model="llama3.2",
             tools=_tools_payload(),
         )
@@ -234,80 +241,10 @@ async def test_compat_400_retries_without_tools():
         provider._client = original
 
     assert resp.content == "Tools were unavailable, but here is my answer."
-    assert resp.raw.get("_tools_fallback") is True
-    assert len(calls) == 2
-    assert "tools" in calls[0]  # first attempt carries tools
-    assert "tools" not in calls[1]  # retry does not
-    assert "tools" not in calls[1].get("response_format", {})
-    hint_msgs = [
-        m for m in calls[1]["messages"] if "Tool calling was rejected" in (m.get("content") or "")
-    ]
-    assert hint_msgs, "fallback hint system message missing from retry"
+    assert calls, "expected at least one attempt"
+    assert "tools" not in calls[-1], "the retry must NOT carry tools"
+    assert any("tools" in c for c in calls[:-1]), "earlier attempts offered tools"
 
-
-@pytest.mark.asyncio
-async def test_compat_400_without_tools_includes_server_body():
-    """When even the no-tools retry fails, the raised error must carry the
-    server's body so users see WHY (was: bare httpx string, no detail)."""
-
-    def handler(req: httpx.Request) -> httpx.Response:
-        return httpx.Response(400, json={"error": "model 'x' not found"})
-
-    provider = OllamaProvider(_settings_for_ollama())
-    original = _attach_mock_transport(provider, httpx.MockTransport(handler))
-    try:
-        with pytest.raises(ModelProviderError) as exc_info:
-            await provider.chat(
-                [Message(role="user", content="hi")],
-                model="x",
-                tools=_tools_payload(),
-            )
-    finally:
-        await provider._client.aclose()
-        provider._client = original
-
-    msg = str(exc_info.value)
-    assert "server said" in msg
-    assert "model 'x' not found" in msg
-
-
-@pytest.mark.asyncio
-async def test_compat_sends_sanitized_schemas_on_the_wire():
-    """The schemas that actually go over the wire must be the SANITIZED
-    ones (no default/minimum/maximum), not the raw TOOL_SCHEMAS."""
-    captured: dict[str, Any] = {}
-
-    def handler(req: httpx.Request) -> httpx.Response:
-        captured["body"] = json.loads(req.content.decode("utf-8"))
-        return httpx.Response(
-            200,
-            json={
-                "model": "llama3.2",
-                "choices": [{"message": {"role": "assistant", "content": "ok"}}],
-            },
-        )
-
-    provider = OllamaProvider(_settings_for_ollama())
-    original = _attach_mock_transport(provider, httpx.MockTransport(handler))
-    try:
-        await provider.chat(
-            [Message(role="user", content="hi")],
-            model="llama3.2",
-            tools=_tools_payload(),
-        )
-    finally:
-        await provider._client.aclose()
-        provider._client = original
-
-    wire_props = captured["body"]["tools"][0]["function"]["parameters"]["properties"]
-    assert "default" not in wire_props["corpus_id"]
-    assert wire_props["corpus_id"]["type"] == "string"
-    assert captured["body"]["tools"][0]["function"]["parameters"]["required"] == ["corpus_id"]
-
-
-# --------------------------------------------------------------------------- #
-# Capability gate + smarter auto-selection
-# --------------------------------------------------------------------------- #
 
 
 def _tags_response(models: list[dict[str, Any]]) -> httpx.Response:

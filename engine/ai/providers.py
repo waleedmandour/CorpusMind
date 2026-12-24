@@ -1194,7 +1194,9 @@ class OllamaProvider(ModelProvider):
         # at all. /v1 remains the FALLBACK when the server rejects the
         # tool payload (older releases, proxies).
         if tools:
-            payload["tools"] = tools
+            # Same defense-in-depth as the /v1 fallback: strip the
+            # non-portable JSON-Schema keywords older Ollama releases 400 on.
+            payload["tools"] = sanitize_tools_for_compat(tools)
             try:
                 r = await post_with_resilience(
                     self._client, "/api/chat", json=payload, timeout=timeout,
