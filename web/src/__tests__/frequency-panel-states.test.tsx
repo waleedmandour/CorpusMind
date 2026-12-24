@@ -161,3 +161,54 @@ describe("A1 FrequencyPanel: lexical_diversity={} no longer crashes (switch Unit
     expect(empty.textContent).toContain("Arabic");
   });
 });
+
+describe("A4 FrequencyPanel: export matches the screen; stopword menu honesty", () => {
+  it("export request carries the screen's min_freq, stopwords and normalization", async () => {
+    (globalThis as any).fetch = vi.fn((url: string, init?: RequestInit) => {
+      const u = String(url);
+      fetchCalls.push(`${u} ${init?.method ?? "GET"} ${init?.body ?? ""}`);
+      if (u.includes("/frequency") && init?.method === "POST") return Promise.resolve(frequencyResponse());
+      if (u.includes("/export")) return Promise.resolve(new Response("csv", { status: 200 }));
+      if (u.includes("/stopword")) return Promise.resolve(okJson({ items: [{ id: "sw1", name: "My list" }] }));
+      if (u.includes("/corpora/c1")) return Promise.resolve(okJson({ id: "c1", name: "Corpus One", project_id: "p1" }));
+      return Promise.resolve(okJson({}));
+    });
+    frequencyResponse = () => freqResult("word", [
+      { item: "sat", freq: 2, per_million: 1, percent: 1, range: 1, range_percent: 100 },
+    ]);
+    await renderFrequencyPanel();
+    // set min freq to 2 and pick the stopword list the way a user would
+    const minFreqInput = Array.from(document.querySelectorAll(".toolbar input[type=number]"))[0] as HTMLInputElement;
+    await act(async () => { fireEvent.change(minFreqInput, { target: { value: "2" } }); await new Promise((r) => setTimeout(r, 80)); });
+    const stopwordSelect = Array.from(document.querySelectorAll(".toolbar select"))[1] as HTMLSelectElement;
+    await act(async () => { fireEvent.change(stopwordSelect, { target: { value: "sw1" } }); await new Promise((r) => setTimeout(r, 80)); });
+    // open the Export dropdown and pick csv
+    const trigger = document.querySelector(".export-trigger") as HTMLButtonElement;
+    await act(async () => { fireEvent.click(trigger); await new Promise((r) => setTimeout(r, 50)); });
+    const csvItem = document.querySelector(".export-menu-item") as HTMLButtonElement;
+    await act(async () => { fireEvent.click(csvItem); await new Promise((r) => setTimeout(r, 150)); });
+    const exportCall = fetchCalls.find((c) => c.includes("/export/frequency"));
+    expect(exportCall).toBeDefined();
+    const body = JSON.parse(exportCall!.split("POST ")[1]);
+    expect(body.min_freq).toBe(2);
+    expect(body.stopword_list_id).toBe("sw1");
+    // the normalization toggle state rides along too
+    expect(body).toHaveProperty("normalize_arabic", false);
+  });
+
+  it("stopword menu is disabled with a hint for POS/root/pattern units", async () => {
+    await renderFrequencyPanel();
+    const stopwordSelect = Array.from(document.querySelectorAll(".toolbar select"))[1] as HTMLSelectElement;
+    expect(stopwordSelect.disabled).toBe(false);
+    const unitSelect = document.querySelector(".toolbar select") as HTMLSelectElement;
+    await act(async () => {
+      fireEvent.change(unitSelect, { target: { value: "pos" } });
+      await new Promise((r) => setTimeout(r, 150));
+    });
+    const sw = Array.from(document.querySelectorAll(".toolbar select"))[1] as HTMLSelectElement;
+    expect(sw.disabled).toBe(true);
+    // the hint says stopword filtering does not apply to this unit
+    const toolbar = document.querySelector(".toolbar")!;
+    expect(toolbar.textContent).toContain("word and lemma");
+  });
+});

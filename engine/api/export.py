@@ -104,6 +104,15 @@ class ExportFrequencyRequest(BaseModel):
     unit: str = "word"
     min_freq: int = 1
     limit: int = 1000
+    # v2.0.8 (A4): the export must match the screen — the same optional
+    # filter fields the analysis request carries, all defaulting to the
+    # previous behaviour (no stopwords, no normalization, whole corpus).
+    include_punct: bool = False
+    subcorpus_id: str | None = None
+    stopword_list_id: str | None = None
+    normalize_arabic: bool = False
+    normalize: bool | None = None
+    zwnj: Literal["keep", "space", "strip"] = "keep"
 
 
 class ExportCollocationRequest(BaseModel):
@@ -294,7 +303,26 @@ async def _export_concordance(cid: str, body: ExportConcordanceRequest, fmt: Exp
 async def _export_frequency(cid: str, body: ExportFrequencyRequest, fmt: ExportFormat, session: AsyncSession) -> StreamingResponse:
     if not await session.get(Corpus, cid):
         raise HTTPException(404, "Corpus not found")
-    r = await compute_frequency(session, cid, unit=body.unit, min_freq=body.min_freq, limit=body.limit)
+    # v2.0.8 (A4): resolve the same filters the analysis endpoint resolves,
+    # so the exported list matches what the Frequency panel shows.
+    from api.wordlists import resolve_stopword_set
+
+    document_ids = (
+        await resolve_subcorpus_document_ids(session, body.subcorpus_id)
+        if body.subcorpus_id
+        else None
+    )
+    stopword_set = await resolve_stopword_set(session, body.stopword_list_id)
+    r = await compute_frequency(
+        session, cid,
+        unit=body.unit, min_freq=body.min_freq, limit=body.limit,
+        include_punct=body.include_punct,
+        document_ids=document_ids,
+        stopword_set=stopword_set,
+        normalize_arabic=body.normalize_arabic,
+        normalize=body.normalize,
+        zwnj=body.zwnj,
+    )
     headers = [body.unit.capitalize(), "Frequency", "Per Million", "Percent"]
     rows = [[row["item"], row["freq"], row["per_million"], row["percent"]] for row in r.rows]
     data, media, ext = _serialize(fmt, f"Frequency ({body.unit})", headers, rows)

@@ -3131,11 +3131,16 @@ export const api = {
       body: JSON.stringify({ query, level, window, limit }),
     }).then((r) => r.blob()),
 
-  exportFrequency: (cid: string, unit = "word", fmt: ExportFormat = "xlsx", limit = 1000) =>
+  // v2.0.8 (A4): the export now carries the panel's filters so the file
+  // matches the screen (min_freq, stopwords, normalization, punct).
+  exportFrequency: (cid: string, unit = "word", fmt: ExportFormat = "xlsx", limit = 1000,
+                    min_freq = 1, include_punct = false,
+                    stopword_list_id?: string | null, normalize_arabic = false) =>
     smartFetch(`/api/v1/corpora/${cid}/export/frequency?fmt=${fmt}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ unit, limit }),
+      body: JSON.stringify({ unit, limit, min_freq, include_punct, normalize_arabic,
+        ...(stopword_list_id ? { stopword_list_id } : {}) }),
     }).then((r) => r.blob()),
 
   exportCollocations: (cid: string, node: string, fmt: ExportFormat = "xlsx", level = "word", window = 5, min_freq = 3, normalize_arabic = false) =>

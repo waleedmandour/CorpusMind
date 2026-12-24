@@ -186,8 +186,10 @@ function FrequencyPanel({ cid }: { cid: string }) {
   const exportStatus = useExportStatus();
 
   const onExport = async (fmt: ExportFormat | "svg" | "png") => {
+    // v2.0.8 (A4): export the list the user actually sees — the screen's
+    // min_freq, stopword list and normalization all ride along.
     await exportWithFeedback(
-      () => api.exportFrequency(cid, unit, fmt as ExportFormat, 1000),
+      () => api.exportFrequency(cid, unit, fmt as ExportFormat, 1000, minFreq, false, stopwordListId, normalizeArabic),
       `frequency_${unit}.${fmt}`,
       exportStatus.set,
     );
@@ -206,6 +208,8 @@ function FrequencyPanel({ cid }: { cid: string }) {
   // v2.0.8 (A1): root/pattern without data means the corpus has no Arabic
   // morph layer — say so instead of rendering a bare empty table.
   const morphUnit = unit === "root" || unit === "pattern";
+  // v2.0.8 (A4): stopword lists apply to word/lemma units only.
+  const stopwordsApplicable = unit === "word" || unit === "lemma";
 
   return (
     <div className="panel-content">
@@ -224,13 +228,25 @@ function FrequencyPanel({ cid }: { cid: string }) {
         </label>
         <label title="Exclude function words from the list and the totals">
           Stopwords
-          <select value={stopwordListId ?? ""} onChange={(e) => setStopwordListId(e.target.value || null)}>
+          {/* v2.0.8 (A4): the engine applies stopword lists to word/lemma
+              units only — disable the menu (with a hint) for POS/root/pattern
+              so the screen never offers a filter it cannot apply. */}
+          <select
+            value={stopwordListId ?? ""}
+            disabled={!stopwordsApplicable}
+            onChange={(e) => setStopwordListId(e.target.value || null)}
+          >
             <option value="">- None -</option>
             {(stopwordLists.data?.items ?? []).map((sw) => (
               <option key={sw.id} value={sw.id}>{sw.name}</option>
             ))}
           </select>
         </label>
+        {!stopwordsApplicable && (
+          <span className="hint freq-stopword-hint" style={{ maxWidth: 260 }}>
+            {t(lang, "freq_stopwords_disabled_hint")}
+          </span>
+        )}
         <label title={t(lang, "arb_normalize_hint")}>
           <input type="checkbox" checked={normalizeArabic} onChange={(e) => setNormalizeArabic(e.target.checked)} />
           {t(lang, "arb_normalize")}
