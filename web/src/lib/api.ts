@@ -840,7 +840,11 @@ export interface FrequencyResult {
   total_types: number;
   rows: FrequencyRow[];
   sttr: number;
-  lexical_diversity: LexicalDiversity;
+  // v2.0.8 (A1): the engine fills the diversity battery ONLY for unit="word"
+  // (lemma/pos/root/pattern return {} — the battery needs the word-level
+  // token stream). Optional fields so the type matches the engine payload;
+  // consumers must guard before calling .toFixed.
+  lexical_diversity: Partial<LexicalDiversity>;
 }
 
 export interface CollocationRow {

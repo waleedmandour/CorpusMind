@@ -194,6 +194,18 @@ function FrequencyPanel({ cid }: { cid: string }) {
   };
 
   const div = result.data?.lexical_diversity;
+  // v2.0.8 (A1): the engine returns lexical_diversity={} for every unit
+  // other than "word" (lemma/pos/root/pattern). An empty object is truthy,
+  // and the old `div &&` guard then called .toFixed on undefined — switching
+  // Unit crashed the whole Analysis view. Guard on the actual numbers.
+  const showDiversity = !!div
+    && typeof div.sttr === "number"
+    && typeof div.mattr === "number"
+    && typeof div.mtld === "number"
+    && typeof div.guiraud === "number";
+  // v2.0.8 (A1): root/pattern without data means the corpus has no Arabic
+  // morph layer — say so instead of rendering a bare empty table.
+  const morphUnit = unit === "root" || unit === "pattern";
 
   return (
     <div className="panel-content">
@@ -227,24 +239,42 @@ function FrequencyPanel({ cid }: { cid: string }) {
       </div>
       {exportStatus.el}
 
+      {/* v2.0.8 (A1): explicit loading state — switching Unit re-fetches and
+          previously left the panel silent until the new list arrived. */}
+      {result.isLoading && <div className="panel-loading" role="status">{t(lang, "freq_loading")}</div>}
+      {result.isError && (
+        <div className="panel-error" role="alert">
+          <p>{t(lang, "freq_error")}</p>
+          <button className="btn-small" onClick={() => result.refetch()}>{t(lang, "err_boundary_retry")}</button>
+        </div>
+      )}
+
       {result.data && (
         <>
           <div className="result-meta">
             <strong>{result.data.total_tokens.toLocaleString()}</strong> tokens ·
             <strong> {result.data.total_types.toLocaleString()}</strong> types
-            {div && (
-              <> · STTR = <strong>{div.sttr.toFixed(4)}</strong> · MATTR = <strong>{div.mattr.toFixed(4)}</strong> ·{" "}
-                MTLD = <strong>{div.mtld.toFixed(2)}</strong> · Guiraud = <strong>{div.guiraud.toFixed(3)}</strong>
+            {showDiversity && (
+              <> · STTR = <strong>{div!.sttr!.toFixed(4)}</strong> · MATTR = <strong>{div!.mattr!.toFixed(4)}</strong> ·{" "}
+                MTLD = <strong>{div!.mtld!.toFixed(2)}</strong> · Guiraud = <strong>{div!.guiraud!.toFixed(3)}</strong>
               </>
             )}
           </div>
-          <DataTable
-            headers={[unit, "Frequency", "Per million", "%", "Range", "Range %"]}
-            rows={result.data.rows.map((r) => [r.item, r.freq, r.per_million, r.percent, r.range, r.range_percent ?? "-"])}
-          />
-          <div className="hint" style={{ marginTop: "var(--space-2)" }}>
-            Range = number of documents containing the item; Range % = share of documents in scope.
-          </div>
+          {result.data.rows.length === 0 ? (
+            <div className="empty-state">
+              {morphUnit ? t(lang, "freq_empty_morph") : t(lang, "freq_empty")}
+            </div>
+          ) : (
+            <>
+              <DataTable
+                headers={[unit, "Frequency", "Per million", "%", "Range", "Range %"]}
+                rows={result.data.rows.map((r) => [r.item, r.freq, r.per_million, r.percent, r.range, r.range_percent ?? "-"])}
+              />
+              <div className="hint" style={{ marginTop: "var(--space-2)" }}>
+                Range = number of documents containing the item; Range % = share of documents in scope.
+              </div>
+            </>
+          )}
         </>
       )}
     </div>
