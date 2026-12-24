@@ -1,0 +1,157 @@
+"""v2.0.8 defects B10-B13 — Ollama native tool path, local read timeouts,
+LM Studio message order, import capability checks. MockTransport only."""
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+
+from ai.providers import LMStudioProvider, Message, ModelProviderError, OllamaProvider
+from ai.resilience import post_with_resilience
+
+
+def _settings():
+    from app.settings import Settings
+
+    return Settings(
+        ollama_base_url="http://test-ollama.invalid:11434",
+        ollama_default_model="llama3.2",
+        lmstudio_base_url="http://test-lmstudio.invalid:1234/v1",
+        lmstudio_default_model="test-model",
+    )
+
+
+def _swap(provider: OllamaProvider | LMStudioProvider, transport: httpx.MockTransport):
+    original = provider._client
+    provider._client = httpx.AsyncClient(
+        base_url=original.base_url, headers=original.headers,
+        transport=transport, timeout=httpx.Timeout(5.0, connect=2.0),
+    )
+    return original
+
+
+@pytest.mark.asyncio
+async def test_b10_tools_go_to_native_api_chat_with_options():
+    """Tool calls use /api/chat (so num_ctx is settable), keep_alive is a
+    top-level field, num_predict raised to 2048, /v1 only a fallback."""
+    seen: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["path"] = request.url.path
+        seen["payload"] = json.loads(request.content.decode())
+        return httpx.Response(200, json={
+            "message": {"role": "assistant", "content": "ok", "tool_calls": []},
+            "done": True,
+        })
+
+    p = OllamaProvider(_settings())
+    orig = _swap(p, httpx.MockTransport(handler))
+    try:
+        resp = await p.chat(
+            [Message(role="user", content="hi")], tools=[{"type": "function", "function": {"name": "ping", "parameters": {}}}],
+        )
+    finally:
+        p._client = orig
+        await orig.aclose()
+    assert resp.content == "ok"
+    assert seen["path"] == "/api/chat", "tools must use the native endpoint"
+    payload = seen["payload"]
+    assert "tools" in payload
+    assert payload["keep_alive"] == "5m" and "keep_alive" not in payload["options"]
+    assert payload["options"]["num_ctx"] == 8192
+    assert payload["options"]["num_predict"] == 2048
+
+
+@pytest.mark.asyncio
+async def test_b10_v1_fallback_when_native_rejects_tools():
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if request.url.path == "/api/chat":
+            return httpx.Response(400, json={"error": "template does not support tools"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "via-v1"}}]})
+
+    p = OllamaProvider(_settings())
+    orig = _swap(p, httpx.MockTransport(handler))
+    try:
+        resp = await p.chat([Message(role="user", content="hi")],
+                            tools=[{"type": "function", "function": {"name": "ping", "parameters": {}}}])
+    finally:
+        p._client = orig
+        await orig.aclose()
+    assert resp.content == "via-v1"
+    assert calls == ["/api/chat", "/v1/chat/completions"], "/v1 stays the fallback"
+
+
+@pytest.mark.asyncio
+async def test_b12_read_timeout_not_retried_when_disabled():
+    attempts = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        attempts["n"] += 1
+        raise httpx.ReadTimeout("slow model", request=request)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+        with pytest.raises(httpx.ReadTimeout):
+            await post_with_resilience(c, "http://t.local/api/chat", json={}, label="t", retry_read_timeout=False)
+    assert attempts["n"] == 1, "local chat read timeout must NOT be retried"
+
+    # default behaviour unchanged: transient transport errors retry 3x
+    attempts2 = {"n": 0}
+
+    def handler2(request: httpx.Request) -> httpx.Response:
+        attempts2["n"] += 1
+        if attempts2["n"] < 3:
+            raise httpx.ConnectError("blip", request=request)
+        return httpx.Response(200, json={})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler2)) as c:
+        r = await post_with_resilience(c, "http://t.local/api/chat", json={}, label="t", sleep=lambda s: _noop())
+    assert r.status_code == 200 and attempts2["n"] == 3
+
+
+async def _noop():  # instant sleep stub
+    return None
+
+
+@pytest.mark.asyncio
+async def test_b12_ollama_chat_read_timeout_single_long_attempt():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("still generating", request=request)
+
+    p = OllamaProvider(_settings())
+    orig = _swap(p, httpx.MockTransport(handler))
+    try:
+        with pytest.raises(ModelProviderError) as ei:
+            await p.chat([Message(role="user", content="hi")])
+    finally:
+        p._client = orig
+        await orig.aclose()
+    assert "read timeout" in str(ei.value)
+    assert "CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S" in str(ei.value)
+
+
+def test_b13_lmstudio_message_order():
+    p = LMStudioProvider(_settings())
+    wire = p._wire_messages([
+        Message(role="system", content="sys"),
+        Message(role="user", content="first"),
+        Message(role="user", content="second"),
+        Message(role="system", content="trailing note"),
+    ])
+    assert [m.role for m in wire] == ["system", "user", "user"]
+    assert wire[1].content == "first\n\nsecond"
+    assert "trailing note" in wire[2].content
+
+
+def test_b11_import_capability_warnings():
+    from api.system import _import_capability_warnings
+
+    none = _import_capability_warnings([])
+    assert none and "template" in none[0]
+    completion_only = _import_capability_warnings(["completion"])
+    assert any("tool" in w.lower() for w in completion_only)
+    full = _import_capability_warnings(["completion", "tools"])
+    assert full == []
