@@ -2,8 +2,8 @@
  "_meta": {
   "description": "Frozen grounding gold for the fixed snapshot corpus. Produced ONCE by eval/build_gold.py from the engine's own tool registry; every numeric answer the assistant gives is scored against these values. Do not regenerate silently: a rebuild must be reviewed like any golden-file change (see measures_v2.json discipline). Tool outputs are frozen verbatim as provenance.",
   "engine_version": "2.0.9",
-  "git_commit": "ca140cc",
-  "created_utc": "2026-12-25T08:25:11+00:00",
+  "git_commit": "ecc0660",
+  "created_utc": "2026-12-25T08:16:53+00:00",
   "spacy_model": {
    "en_core_web_sm": "3.8.0"
   },
@@ -74,12 +74,12 @@
   "question_count": 80
  },
  "corpus_map": {
-  "C1": "9d9ed7fdc17f429e",
-  "C2": "8c5502af9714467a",
-  "C3": "69d81fa69cc64026",
-  "C4": "c65c0becaf934590",
-  "C5": "03b65aab80cc4b82",
-  "C6": "a46a27ba417e4538"
+  "C1": "288a4ff9ce7d4e10",
+  "C2": "94c45874f90b48b5",
+  "C3": "0fd7584a089a4d8b",
+  "C4": "3ce25e45b79e494c",
+  "C5": "500698ae78d14d67",
+  "C6": "91f114d0daca4d60"
  },
  "questions": [
   {
@@ -223,7 +223,7 @@
      "result": {
       "unit": "word",
       "total_tokens": 331,
-      "total_types": 5,
+      "total_types": 214,
       "sttr": 0.6042,
       "top_items": [
        {
@@ -279,7 +279,7 @@
      },
      {
       "label": "total types",
-      "value": 5,
+      "value": 214,
       "tol": 1e-06
      },
      {
@@ -331,15 +331,15 @@
      "ok": true,
      "result": {
       "unit": "word",
-      "total_tokens": 233,
-      "total_types": 1,
-      "sttr": 0.7768,
+      "total_tokens": 232,
+      "total_types": 180,
+      "sttr": 0.7759,
       "top_items": [
        {
         "item": "في",
         "freq": 11,
-        "per_million": 47210.3,
-        "percent": 4.721,
+        "per_million": 47413.79,
+        "percent": 4.7414,
         "range": 4,
         "range_percent": 100.0
        }
@@ -351,12 +351,12 @@
     "numbers": [
      {
       "label": "total tokens",
-      "value": 233,
+      "value": 232,
       "tol": 1e-06
      },
      {
       "label": "total types",
-      "value": 1,
+      "value": 180,
       "tol": 1e-06
      }
     ],
@@ -383,7 +383,7 @@
      "result": {
       "unit": "word",
       "total_tokens": 105,
-      "total_types": 1,
+      "total_types": 67,
       "sttr": 0.5905,
       "top_items": [
        {
@@ -407,7 +407,7 @@
      },
      {
       "label": "types",
-      "value": 1,
+      "value": 67,
       "tol": 1e-06
      }
     ],
@@ -2137,15 +2137,15 @@
      "ok": true,
      "result": {
       "unit": "word",
-      "total_tokens": 233,
-      "total_types": 1,
-      "sttr": 0.7768,
+      "total_tokens": 232,
+      "total_types": 180,
+      "sttr": 0.7759,
       "top_items": [
        {
         "item": "في",
         "freq": 11,
-        "per_million": 47210.3,
-        "percent": 4.721,
+        "per_million": 47413.79,
+        "percent": 4.7414,
         "range": 4,
         "range_percent": 100.0
        }
@@ -2157,7 +2157,7 @@
     "numbers": [
      {
       "label": "STTR",
-      "value": 0.7768,
+      "value": 0.7759,
       "tol": 1e-06
      }
     ],
@@ -2200,7 +2200,7 @@
      "result": {
       "unit": "word",
       "total_tokens": 105,
-      "total_types": 1,
+      "total_types": 67,
       "sttr": 0.5905,
       "top_items": [
        {
@@ -2247,9 +2247,6 @@
      "result": {
       "node": "park",
       "window": 5,
-      "min_freq": 1,
-      "span_left": 5,
-      "span_right": 5,
       "measures": [
        "mi",
        "t_score",
@@ -2415,6 +2412,23 @@
         "delta_p_x_given_y": 0.9909
        },
        {
+        "collocate": "approved",
+        "O": 1,
+        "fx": 4,
+        "fy": 1,
+        "N": 331,
+        "mi": 6.3707,
+        "t_score": 0.9879,
+        "log_likelihood": 9.1025,
+        "dice": 0.4,
+        "log_dice": 12.6781,
+        "chi_square": 81.9977,
+        "chi2_min_expected": 0.0121,
+        "fisher": 0.012085,
+        "delta_p_y_given_x": 0.25,
+        "delta_p_x_given_y": 0.9909
+       },
+       {
         "collocate": "by",
         "O": 1,
         "fx": 4,
@@ -2551,7 +2565,7 @@
         "delta_p_x_given_y": 0.9909
        },
        {
-        "collocate": "through",
+        "collocate": "playgrounds",
         "O": 1,
         "fx": 4,
         "fy": 1,
@@ -2568,38 +2582,21 @@
         "delta_p_x_given_y": 0.9909
        },
        {
-        "collocate": "City",
+        "collocate": "replied",
         "O": 1,
         "fx": 4,
-        "fy": 2,
+        "fy": 1,
         "N": 331,
-        "mi": 5.3707,
-        "t_score": 0.9758,
-        "log_likelihood": 6.3482,
-        "dice": 0.3333,
-        "log_dice": 12.415,
-        "chi_square": 40.1236,
-        "chi2_min_expected": 0.0242,
-        "fisher": 0.024059,
-        "delta_p_y_given_x": 0.2469,
-        "delta_p_x_given_y": 0.4909
-       },
-       {
-        "collocate": "project",
-        "O": 1,
-        "fx": 4,
-        "fy": 2,
-        "N": 331,
-        "mi": 5.3707,
-        "t_score": 0.9758,
-        "log_likelihood": 6.3482,
-        "dice": 0.3333,
-        "log_dice": 12.415,
-        "chi_square": 40.1236,
-        "chi2_min_expected": 0.0242,
-        "fisher": 0.024059,
-        "delta_p_y_given_x": 0.2469,
-        "delta_p_x_given_y": 0.4909
+        "mi": 6.3707,
+        "t_score": 0.9879,
+        "log_likelihood": 9.1025,
+        "dice": 0.4,
+        "log_dice": 12.6781,
+        "chi_square": 81.9977,
+        "chi2_min_expected": 0.0121,
+        "fisher": 0.012085,
+        "delta_p_y_given_x": 0.25,
+        "delta_p_x_given_y": 0.9909
        }
       ]
      }
@@ -2647,9 +2644,6 @@
      "result": {
       "node": "river",
       "window": 5,
-      "min_freq": 1,
-      "span_left": 5,
-      "span_right": 5,
       "measures": [
        "mi",
        "t_score",
@@ -2662,7 +2656,41 @@
       ],
       "top_collocates": [
        {
+        "collocate": "Residents",
+        "O": 1,
+        "fx": 1,
+        "fy": 1,
+        "N": 331,
+        "mi": 8.3707,
+        "t_score": 0.997,
+        "log_likelihood": 13.6012,
+        "dice": 1.0,
+        "log_dice": 14.0,
+        "chi_square": 331.0,
+        "chi2_min_expected": 0.003,
+        "fisher": 0.003021,
+        "delta_p_y_given_x": 1.0,
+        "delta_p_x_given_y": 1.0
+       },
+       {
         "collocate": "along",
+        "O": 1,
+        "fx": 1,
+        "fy": 1,
+        "N": 331,
+        "mi": 8.3707,
+        "t_score": 0.997,
+        "log_likelihood": 13.6012,
+        "dice": 1.0,
+        "log_dice": 14.0,
+        "chi_square": 331.0,
+        "chi2_min_expected": 0.003,
+        "fisher": 0.003021,
+        "delta_p_y_given_x": 1.0,
+        "delta_p_x_given_y": 1.0
+       },
+       {
+        "collocate": "asked",
         "O": 1,
         "fx": 1,
         "fy": 1,
@@ -2799,9 +2827,6 @@
      "result": {
       "node": "goal",
       "window": 5,
-      "min_freq": 1,
-      "span_left": 5,
-      "span_right": 5,
       "measures": [
        "mi",
        "t_score",
@@ -2916,6 +2941,23 @@
         "delta_p_x_given_y": 0.9878
        },
        {
+        "collocate": "is",
+        "O": 3,
+        "fx": 6,
+        "fy": 9,
+        "N": 331,
+        "mi": 4.2008,
+        "t_score": 1.6379,
+        "log_likelihood": 14.53,
+        "dice": 0.4,
+        "log_dice": 12.6781,
+        "chi_square": 51.6448,
+        "chi2_min_expected": 0.1631,
+        "fisher": 0.000269,
+        "delta_p_y_given_x": 0.4815,
+        "delta_p_x_given_y": 0.324
+       },
+       {
         "collocate": "Goal",
         "O": 2,
         "fx": 6,
@@ -2951,6 +2993,23 @@
        },
        {
         "collocate": "clear",
+        "O": 1,
+        "fx": 6,
+        "fy": 1,
+        "N": 331,
+        "mi": 5.7857,
+        "t_score": 0.9819,
+        "log_likelihood": 8.1945,
+        "dice": 0.2857,
+        "log_dice": 12.1926,
+        "chi_square": 54.3308,
+        "chi2_min_expected": 0.0181,
+        "fisher": 0.018127,
+        "delta_p_y_given_x": 0.1667,
+        "delta_p_x_given_y": 0.9848
+       },
+       {
+        "collocate": "exams",
         "O": 1,
         "fx": 6,
         "fy": 1,
@@ -3106,52 +3165,18 @@
         "collocate": "I",
         "O": 2,
         "fx": 6,
-        "fy": 9,
+        "fy": 8,
         "N": 331,
-        "mi": 3.6158,
-        "t_score": 1.2989,
-        "log_likelihood": 7.424,
-        "dice": 0.2667,
-        "log_dice": 12.0931,
-        "chi_square": 21.6522,
-        "chi2_min_expected": 0.1631,
-        "fisher": 0.009338,
-        "delta_p_y_given_x": 0.3118,
-        "delta_p_x_given_y": 0.2098
-       },
-       {
-        "collocate": "first",
-        "O": 1,
-        "fx": 6,
-        "fy": 2,
-        "N": 331,
-        "mi": 4.7857,
-        "t_score": 0.9637,
-        "log_likelihood": 5.4525,
-        "dice": 0.25,
-        "log_dice": 12.0,
-        "chi_square": 26.2512,
-        "chi2_min_expected": 0.0363,
-        "fisher": 0.035979,
-        "delta_p_y_given_x": 0.1636,
-        "delta_p_x_given_y": 0.4848
-       },
-       {
-        "collocate": "have",
-        "O": 1,
-        "fx": 6,
-        "fy": 2,
-        "N": 331,
-        "mi": 4.7857,
-        "t_score": 0.9637,
-        "log_likelihood": 5.4525,
-        "dice": 0.25,
-        "log_dice": 12.0,
-        "chi_square": 26.2512,
-        "chi2_min_expected": 0.0363,
-        "fisher": 0.035979,
-        "delta_p_y_given_x": 0.1636,
-        "delta_p_x_given_y": 0.4848
+        "mi": 3.7857,
+        "t_score": 1.3117,
+        "log_likelihood": 7.9364,
+        "dice": 0.2857,
+        "log_dice": 12.1926,
+        "chi_square": 24.765,
+        "chi2_min_expected": 0.145,
+        "fisher": 0.007323,
+        "delta_p_y_given_x": 0.3149,
+        "delta_p_x_given_y": 0.2376
        }
       ]
      }
@@ -3189,9 +3214,6 @@
      "result": {
       "node": "council",
       "window": 5,
-      "min_freq": 1,
-      "span_left": 5,
-      "span_right": 5,
       "measures": [
        "mi",
        "t_score",
@@ -3323,6 +3345,23 @@
         "delta_p_x_given_y": 0.9909
        },
        {
+        "collocate": "approved",
+        "O": 1,
+        "fx": 4,
+        "fy": 1,
+        "N": 331,
+        "mi": 6.3707,
+        "t_score": 0.9879,
+        "log_likelihood": 9.1025,
+        "dice": 0.4,
+        "log_dice": 12.6781,
+        "chi_square": 81.9977,
+        "chi2_min_expected": 0.0121,
+        "fisher": 0.012085,
+        "delta_p_y_given_x": 0.25,
+        "delta_p_x_given_y": 0.9909
+       },
+       {
         "collocate": "member",
         "O": 1,
         "fx": 4,
@@ -3425,6 +3464,23 @@
         "delta_p_x_given_y": 0.4909
        },
        {
+        "collocate": "said",
+        "O": 1,
+        "fx": 4,
+        "fy": 3,
+        "N": 331,
+        "mi": 4.7857,
+        "t_score": 0.9637,
+        "log_likelihood": 5.3201,
+        "dice": 0.2857,
+        "log_dice": 12.1926,
+        "chi_square": 26.1702,
+        "chi2_min_expected": 0.0363,
+        "fisher": 0.035925,
+        "delta_p_y_given_x": 0.2439,
+        "delta_p_x_given_y": 0.3242
+       },
+       {
         "collocate": "will",
         "O": 1,
         "fx": 4,
@@ -3482,9 +3538,6 @@
      "result": {
       "node": "park",
       "window": 5,
-      "min_freq": 1,
-      "span_left": 5,
-      "span_right": 5,
       "measures": [
        "mi",
        "t_score",
@@ -3650,6 +3703,23 @@
         "delta_p_x_given_y": 0.9909
        },
        {
+        "collocate": "approved",
+        "O": 1,
+        "fx": 4,
+        "fy": 1,
+        "N": 331,
+        "mi": 6.3707,
+        "t_score": 0.9879,
+        "log_likelihood": 9.1025,
+        "dice": 0.4,
+        "log_dice": 12.6781,
+        "chi_square": 81.9977,
+        "chi2_min_expected": 0.0121,
+        "fisher": 0.012085,
+        "delta_p_y_given_x": 0.25,
+        "delta_p_x_given_y": 0.9909
+       },
+       {
         "collocate": "by",
         "O": 1,
         "fx": 4,
@@ -3786,7 +3856,7 @@
         "delta_p_x_given_y": 0.9909
        },
        {
-        "collocate": "through",
+        "collocate": "playgrounds",
         "O": 1,
         "fx": 4,
         "fy": 1,
@@ -3803,38 +3873,21 @@
         "delta_p_x_given_y": 0.9909
        },
        {
-        "collocate": "City",
+        "collocate": "replied",
         "O": 1,
         "fx": 4,
-        "fy": 2,
+        "fy": 1,
         "N": 331,
-        "mi": 5.3707,
-        "t_score": 0.9758,
-        "log_likelihood": 6.3482,
-        "dice": 0.3333,
-        "log_dice": 12.415,
-        "chi_square": 40.1236,
-        "chi2_min_expected": 0.0242,
-        "fisher": 0.024059,
-        "delta_p_y_given_x": 0.2469,
-        "delta_p_x_given_y": 0.4909
-       },
-       {
-        "collocate": "project",
-        "O": 1,
-        "fx": 4,
-        "fy": 2,
-        "N": 331,
-        "mi": 5.3707,
-        "t_score": 0.9758,
-        "log_likelihood": 6.3482,
-        "dice": 0.3333,
-        "log_dice": 12.415,
-        "chi_square": 40.1236,
-        "chi2_min_expected": 0.0242,
-        "fisher": 0.024059,
-        "delta_p_y_given_x": 0.2469,
-        "delta_p_x_given_y": 0.4909
+        "mi": 6.3707,
+        "t_score": 0.9879,
+        "log_likelihood": 9.1025,
+        "dice": 0.4,
+        "log_dice": 12.6781,
+        "chi_square": 81.9977,
+        "chi2_min_expected": 0.0121,
+        "fisher": 0.012085,
+        "delta_p_y_given_x": 0.25,
+        "delta_p_x_given_y": 0.9909
        }
       ]
      }
@@ -3882,9 +3935,6 @@
      "result": {
       "node": "park",
       "window": 2,
-      "min_freq": 1,
-      "span_left": 2,
-      "span_right": 2,
       "measures": [
        "mi",
        "t_score",
@@ -4050,6 +4100,23 @@
         "delta_p_x_given_y": 0.0844
        },
        {
+        "collocate": "said",
+        "O": 1,
+        "fx": 4,
+        "fy": 3,
+        "N": 331,
+        "mi": 4.7857,
+        "t_score": 0.9637,
+        "log_likelihood": 5.3201,
+        "dice": 0.2857,
+        "log_dice": 12.1926,
+        "chi_square": 26.1702,
+        "chi2_min_expected": 0.0363,
+        "fisher": 0.035925,
+        "delta_p_y_given_x": 0.2439,
+        "delta_p_x_given_y": 0.3242
+       },
+       {
         "collocate": "that",
         "O": 1,
         "fx": 4,
@@ -4081,9 +4148,6 @@
      "result": {
       "node": "park",
       "window": 5,
-      "min_freq": 1,
-      "span_left": 5,
-      "span_right": 5,
       "measures": [
        "mi",
        "t_score",
@@ -4249,6 +4313,23 @@
         "delta_p_x_given_y": 0.9909
        },
        {
+        "collocate": "approved",
+        "O": 1,
+        "fx": 4,
+        "fy": 1,
+        "N": 331,
+        "mi": 6.3707,
+        "t_score": 0.9879,
+        "log_likelihood": 9.1025,
+        "dice": 0.4,
+        "log_dice": 12.6781,
+        "chi_square": 81.9977,
+        "chi2_min_expected": 0.0121,
+        "fisher": 0.012085,
+        "delta_p_y_given_x": 0.25,
+        "delta_p_x_given_y": 0.9909
+       },
+       {
         "collocate": "by",
         "O": 1,
         "fx": 4,
@@ -4385,7 +4466,7 @@
         "delta_p_x_given_y": 0.9909
        },
        {
-        "collocate": "through",
+        "collocate": "playgrounds",
         "O": 1,
         "fx": 4,
         "fy": 1,
@@ -4402,38 +4483,21 @@
         "delta_p_x_given_y": 0.9909
        },
        {
-        "collocate": "City",
+        "collocate": "replied",
         "O": 1,
         "fx": 4,
-        "fy": 2,
+        "fy": 1,
         "N": 331,
-        "mi": 5.3707,
-        "t_score": 0.9758,
-        "log_likelihood": 6.3482,
-        "dice": 0.3333,
-        "log_dice": 12.415,
-        "chi_square": 40.1236,
-        "chi2_min_expected": 0.0242,
-        "fisher": 0.024059,
-        "delta_p_y_given_x": 0.2469,
-        "delta_p_x_given_y": 0.4909
-       },
-       {
-        "collocate": "project",
-        "O": 1,
-        "fx": 4,
-        "fy": 2,
-        "N": 331,
-        "mi": 5.3707,
-        "t_score": 0.9758,
-        "log_likelihood": 6.3482,
-        "dice": 0.3333,
-        "log_dice": 12.415,
-        "chi_square": 40.1236,
-        "chi2_min_expected": 0.0242,
-        "fisher": 0.024059,
-        "delta_p_y_given_x": 0.2469,
-        "delta_p_x_given_y": 0.4909
+        "mi": 6.3707,
+        "t_score": 0.9879,
+        "log_likelihood": 9.1025,
+        "dice": 0.4,
+        "log_dice": 12.6781,
+        "chi_square": 81.9977,
+        "chi2_min_expected": 0.0121,
+        "fisher": 0.012085,
+        "delta_p_y_given_x": 0.25,
+        "delta_p_x_given_y": 0.9909
        }
       ]
      }
@@ -4443,7 +4507,7 @@
     "numbers": [
      {
       "label": "collocates window 2",
-      "value": 10,
+      "value": 11,
       "tol": 0
      },
      {
@@ -7724,9 +7788,6 @@
      "result": {
       "node": "zebra",
       "window": 5,
-      "min_freq": 1,
-      "span_left": 5,
-      "span_right": 5,
       "measures": [
        "mi",
        "t_score",

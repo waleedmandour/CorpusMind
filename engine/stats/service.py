@@ -14,9 +14,9 @@ import re
 from collections import Counter, OrderedDict, defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.logging import get_logger
@@ -638,14 +638,31 @@ async def compute_frequency(
     col = {"word": Token.text, "lemma": Token.lemma, "pos": Token.pos}.get(unit)
     morph_unit = unit in ("root", "pattern")
 
+    # v2.0.8 (A3): CAMeL tags punctuation "punc" (not "punct"), so corpora
+    # tagged before the pipeline fix store EVERY token with is_punct=False
+    # and the SQL is_punct filter above never fired for them. For Arabic
+    # corpora, filter the raw CAMeL tag (pos_fine) at query time as well.
+    # English (spaCy XPOS) and other languages can never carry the CAMeL
+    # tags, so gating on the corpus language keeps their results unchanged.
+    corpus_row = await session.get(Corpus, corpus_id)
+    arabic_corpus = bool(corpus_row is not None and (corpus_row.language or "").lower() == "ar")
+
+    def _camel_punct_cond() -> ColumnElement[bool]:
+        # Token.pos_fine is a NULLABLE model attribute; as a query-time
+        # column expression it is always the SQL column — narrow for mypy.
+        fine_col = cast(ColumnElement[str], Token.pos_fine)
+        return func.lower(fine_col).not_in(("punc", "punct"))
+
     stop_cond = None
     if stopword_set and unit in ("word", "lemma"):
         lowered = func.lower(col)
         stop_cond = lowered.not_in([s.lower() for s in stopword_set])
 
-    def _base_where(stmt):
+    def _base_where(stmt: Select[Any]) -> Select[Any]:
         if not include_punct:
             stmt = stmt.where(_is_real_token())
+            if arabic_corpus:
+                stmt = stmt.where(_camel_punct_cond())
         if document_ids is not None:
             stmt = stmt.where(Token.document_id.in_(document_ids))
         if stop_cond is not None:
@@ -662,30 +679,56 @@ async def compute_frequency(
             if (norm.enabled and unit in ("word", "lemma"))
             else col
         )
-        stmt = _base_where(
-            select(
-                agg_col,
-                func.count(Token.id).label("freq"),
-                func.count(func.distinct(Token.document_id)).label("rng"),
+
+        def _grouped(extra: ColumnElement[bool] | None = None) -> Select[Any]:
+            g = _base_where(
+                select(
+                    agg_col,
+                    func.count(Token.id).label("freq"),
+                    func.count(func.distinct(Token.document_id)).label("rng"),
+                )
+                .where(Token.version_id == version_id)
+                .group_by(agg_col)
             )
-            .where(Token.version_id == version_id)
-            .group_by(agg_col)
-            .order_by(func.count(Token.id).desc())
-            .limit(limit)
-        )
-        rows_raw = (await session.execute(stmt)).all()
+            if extra is not None:
+                g = g.where(extra)
+            return g
+
+        # v2.0.8 (A2): total_types must count ALL types in scope — the LIMIT
+        # caps the returned rows, not the corpus's type count. Count the
+        # groups of the same aggregation BEFORE the limit; when normalization
+        # + stopwords are active, mirror the Python post-filter below in SQL
+        # (arnorm/fanorm/... fold the stored form exactly like norm_py does).
+        norm_stop_sql: list[str] | None = None
+        if norm.enabled and stopword_set and unit in ("word", "lemma"):
+            norm_stop_sql = [norm.norm_py(s) for s in stopword_set]
+        count_src = _grouped(agg_col.not_in(norm_stop_sql) if norm_stop_sql else None)
+        total_types = await session.scalar(
+            select(func.count()).select_from(count_src.subquery())
+        ) or 0
+
+        rows_raw = (
+            await session.execute(_grouped(None).order_by(func.count(Token.id).desc()).limit(limit))
+        ).all()
         if norm.enabled and stopword_set and unit in ("word", "lemma"):
             # Post-filter with a normalized stopword set (the SQL stop_cond
             # only matches raw surface forms).
             norm_stop = {norm.norm_py(s) for s in stopword_set}
             rows_raw = [r for r in rows_raw if norm.norm_py(str(r[0])) not in norm_stop]
         total_tokens = await _corpus_size(session, version_id, document_ids)
+        if arabic_corpus and not include_punct:
+            # v2.0.8 (A3): the corpus-size count must skip the stored Arabic
+            # punct tokens too, so per-million/percent share the same scope
+            # as the rows. English keeps _corpus_size unchanged.
+            cnt_stmt = _base_where(
+                select(func.count(Token.id)).where(Token.version_id == version_id)
+            )
+            total_tokens = await session.scalar(cnt_stmt) or 0
         if stop_cond is not None:
             cnt_stmt = _base_where(
                 select(func.count(Token.id)).where(Token.version_id == version_id)
             )
             total_tokens = await session.scalar(cnt_stmt) or 0
-        total_types = len(rows_raw)
         agg_rows = [(item, freq, rng) for item, freq, rng in rows_raw]
     else:
         # root/pattern: parse the morph layer in Python (streamed)
@@ -693,9 +736,17 @@ async def compute_frequency(
 
         tok_stmt = _base_where(
             select(Token)
-            .options(load_only(Token.text, Token.morph, Token.document_id))
+            .options(load_only(Token.text, Token.morph, Token.pos_fine, Token.document_id))
             .where(Token.version_id == version_id)
         )
+        if arabic_corpus:
+            # v2.0.8 (A3): roots/patterns are word morphology — PUNC, DIGIT
+            # and NTWS (number-words) tokens never contribute components,
+            # regardless of include_punct.
+            fine = func.lower(Token.pos_fine)
+            tok_stmt = tok_stmt.where(
+                _camel_punct_cond() & ~fine.like("digit%") & ~fine.like("ntws%")
+            )
         agg: dict[str, int] = {}
         docs: dict[str, set] = {}
         total_tokens = 0
@@ -715,8 +766,12 @@ async def compute_frequency(
         # sort would keep the scan order for ties, and the scan follows
         # document_id — a fresh hex per boot).
         ordered = sorted(agg.items(), key=lambda kv: (-kv[1], kv[0]))
-        agg_rows = [(item, freq, len(docs.get(item, ()))) for item, freq in ordered]
-        total_types = len(agg_rows)
+        # v2.0.8 (A2): the LIMIT applies to root/pattern too — it caps the
+        # returned rows, while total_types counts every type in scope.
+        total_types = len(ordered)
+        agg_rows = [
+            (item, freq, len(docs.get(item, ()))) for item, freq in ordered[:limit]
+        ]
 
     # Lexical diversity battery (word level only — needs the token stream)
     sttr_value = 0.0
@@ -731,6 +786,11 @@ async def compute_frequency(
             .order_by(Token.document_id, Token.sentence_idx, Token.token_idx)
             .execution_options(stream_results=True)
         )
+        if arabic_corpus:
+            # v2.0.8 (A3): the diversity battery always excludes punctuation
+            # (English relies on _is_real_token); stored Arabic punct tokens
+            # need the same pos_fine filter.
+            tok_stmt = tok_stmt.where(_camel_punct_cond())
         if document_ids is not None:
             tok_stmt = tok_stmt.where(Token.document_id.in_(document_ids))
         chunk_ttrs: list[float] = []

@@ -45,6 +45,29 @@ once 1.0 ships. Until then, expect breaking changes between 0.x releases.
   submitted search, so questions about "these collocations" use exactly
   what is on screen.
 
+### Fixed — Engine
+- **Arabic frequency totals (defect A2): `total_types` counted the
+  LIMIT-clipped rows.** The type count for Arabic corpora was computed
+  after the root/pattern `LIMIT` clipping, so reported type counts were
+  capped by the display limit. `total_types` now comes from a dedicated
+  count query; the limit applies only to the root/pattern lists.
+- **Arabic punctuation rows were never marked punct (defect A3).**
+  Corpora tagged with the CAMeL backend store punctuation with
+  `pos_fine='punc'` and `is_punct=False`, so the SQL `is_punct` filter
+  never fired and « » … appeared in frequency lists and totals. The
+  tagger now sets `is_punct` for CAMeL `punc` rows, and the frequency
+  query applies a query-time fallback filter (`pos_fine='punc'`) so
+  corpora ingested before the fix are clean without re-tagging.
+
+### Fixed — Web
+- **FrequencyPanel crashed on `lexical_diversity={}` (defect A1).** The
+  panel assumed the diversity object always carries values; unit-level
+  results can legitimately return `{}`. The panel now shows explicit
+  loading, error and empty states.
+- **Frequency CSV export did not match the screen (defect A4).** The
+  export now reflects the active filters, wordlist and stopword settings
+  shown on screen.
+
 ## [2.0.9] — 2026-12-21 (pre-release)
 
 Statistical-validity release: four engine statistics were computed on

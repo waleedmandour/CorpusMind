@@ -1056,6 +1056,17 @@ export const translations = {
     arb_normalize: "Arabic normalization",
     arb_normalize_hint: "Unifies أ إ آ → ا, ة → ه, ى → ي and strips diacritics before matching/aggregation.",
 
+    // --- v2.0.8 (A1): Frequency panel loading / error / empty states ---------
+    freq_loading: "Computing frequency list…",
+    freq_error: "The frequency list could not be computed. Check that the corpus has a tagged version, then retry.",
+    freq_empty: "No items matched the current filters (minimum frequency, stopwords).",
+    // Shown for root/pattern when the corpus has no morph layer: the units
+    // are Arabic-morphology-only, so say what is missing instead of an
+    // empty table.
+    freq_empty_morph: "No root/pattern data for this corpus. Root and pattern lists need Arabic morphology analysis (CAMeL Tools) — tag the corpus with Arabic analysis in Your Corpus first.",
+    // v2.0.8 (A4): the stopword filter only applies to word/lemma units.
+    freq_stopwords_disabled_hint: "Stopword filtering applies to word and lemma lists only — POS tags, roots and patterns are not filtered by stopword lists.",
+
     // --- v1.2.13-1: CQL-lite query mode (Concordancer) -----------------------
     cql_mode_simple: "Simple",
     cql_mode_simple_hint: "Single-node search: word/lemma/POS (or root/pattern) with wildcards, regex, and whitespace phrases.",
@@ -2291,6 +2302,13 @@ export const translations = {
     // --- v1.2.0: مفتاح توحيد الرسم العربي (مشترك) ---
     arb_normalize: "توحيد الرسم العربي",
     arb_normalize_hint: "يوحّد أ إ آ ← ا، ة ← ه، ى ← ي ويزيل الحركات قبل المطابقة/الإحصاء.",
+
+    // --- v2.0.8 (A1): حالات التحميل/الخطأ/الفراغ في لوحة التكرار ---
+    freq_loading: "جارٍ حساب القائمة التكرارية…",
+    freq_error: "تعذّر حساب القائمة التكرارية. تحقق من وجود نسخة موسومة للمدونة ثم أعد المحاولة.",
+    freq_empty: "لا توجد عناصر مطابقة للمرشحات الحالية (الحد الأدنى للتكرار، كلمات الوظيفة).",
+    freq_empty_morph: "لا توجد بيانات جذور/أوزان لهذه المدونة. قوائم الجذر والوزن تتطلب تحليلًا مورفولوجيًا عربيًا (CAMeL Tools) — وسِّم المدونة بالتحليل العربي من «مدونتك» أولًا.",
+    freq_stopwords_disabled_hint: "تصفية كلمات الوظيفة تنطبق على قوائم الكلمات والليمة (Lemma) فقط — وسوم POS والجذور والأوزان لا تُصفّى بقوائم كلمات الوظيفة.",
 
     // --- v1.2.13-1: وضع استعلام CQL (المفردة) ---
     cql_mode_simple: "بسيط",
