@@ -5,7 +5,6 @@ import os
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from collections.abc import AsyncIterator
 
 os.environ["CORPUSMIND_DB_URL"] = "sqlite+aiosqlite:///:memory:"
 os.environ["CORPUSMIND_DATA_DIR"] = "/tmp/cm-test-data"
