@@ -388,6 +388,10 @@ class Assistant:
                 temperature=0.2,
                 tools=schemas_for_llm(),
                 timeout=self._tool_round_timeout(),
+                # v2.0.8 (B10): the assistant tool loop opts into the native
+                # /api/chat tools path (num_ctx/keep_alive/think support);
+                # the provider default stays on the v2.0.9 /v1 wire contract.
+                native_tools=True,
             )
         else:
             # No tools → OllamaProvider uses the more reliable native /api/chat
