@@ -1280,9 +1280,9 @@ class OllamaProvider(ModelProvider):
             )
             r.raise_for_status()
         except httpx.ReadTimeout as e:
-            _local_read = os.environ.get("CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S", "120")
+            _cfg_read = os.environ.get("CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S", "120")
             raise ModelProviderError(
-                f"[ollama] the model did not respond within {_local_read}s (read timeout). "
+                f"[ollama] the model did not respond within {_cfg_read}s (read timeout). "
                 "Raise CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S, use a smaller model, "
                 "or lower num_ctx (CORPUSMIND_OLLAMA_NUM_CTX)."
             ) from e

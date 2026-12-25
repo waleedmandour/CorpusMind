@@ -810,7 +810,7 @@ def _resolve_collocation_node(user_text: str, ui_node: str | None = None) -> str
 
     text = user_text.strip()
     # 2. quoted term — same quote set _salient_terms uses
-    quoted = re.findall(r"['\"“”'']([^\"“”'']{2,40})['\"“”'']", text)
+    quoted: list[str] = re.findall(r"['\"“”'']([^\"“”'']{2,40})['\"“”'']", text)
     if quoted:
         cand = quoted[0].strip()
         if cand and cand.lower() not in _NODE_STOPWORDS:
@@ -1273,10 +1273,10 @@ def _summarize_tool_result(tool_name: str, result: dict) -> str:
         }
         return json.dumps(summary, ensure_ascii=False)
 
-    def _round_rows(rows: list) -> list:
+    def _round_rows(rows: list[object]) -> list[object]:
         """Round float measures to 4 decimals — the LLM does not need the
         full repr noise, and rounded numbers match the panel."""
-        out = []
+        out: list[object] = []
         for row in rows:
             if isinstance(row, dict):
                 out.append({

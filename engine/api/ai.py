@@ -40,7 +40,7 @@ class ChatRequest(BaseModel):
     # v2.0.8 (B1/B4): the analysis panel's current node and settings —
     # optional; absent (= None) keeps the previous behaviour.
     node: str | None = Field(None, description="the node word currently in the analysis panel")
-    analysis_params: dict | None = Field(None, description="panel settings: level/window/span_left/span_right/min_freq/stopword_list_id/pos_exclude/normalize_arabic")
+    analysis_params: dict[str, Any] | None = Field(None, description="panel settings: level/window/span_left/span_right/min_freq/stopword_list_id/pos_exclude/normalize_arabic")
 
 
 class ChatResponse(BaseModel):

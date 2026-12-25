@@ -140,7 +140,9 @@ async def post_with_resilience(
     path: str,
     *,
     json: object | None = None,
-    timeout: float | None = None,
+    # float | Timeout: the B12 local-chat path passes a split connect/read
+    # httpx.Timeout (one longer read attempt) — client.post takes both.
+    timeout: float | httpx.Timeout | None = None,
     label: str = "post",
     attempts: int = _ATTEMPTS,
     sleep: Sleep = asyncio.sleep,
