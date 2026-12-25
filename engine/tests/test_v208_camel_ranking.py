@@ -11,9 +11,18 @@ Fix contract: rank the analyses by pos_lex_logprob (descending), tie-break
 by lex_logprob (descending), then take the first. Missing/None scores rank
 last, never crash.
 
+Opt-in since the v2.0.9 line (A5 follow-up): ranking applies only under
+``CORPUSMIND_ARABIC_ANALYSIS_PROFILE=ranked``; the default ``classic``
+profile keeps the analyzer's internal order so stored tags stay
+byte-reproducible against the v2.0.9-line gold (a context-free argmax also
+flips genuine readings — طالبة ranks verb/m although it is noun/f, which
+the CI-provisioned agreement test caught). The helper itself is
+profile-independent; the gating tests below pin the resolution logic.
+
 NOTE (re-tagging): corpora tagged before this change keep the unranked
 analyses in their stored versions. Re-run the Arabic analysis (re-tag the
-corpus) to benefit — existing Token rows are not migrated.
+corpus) under the ranked profile to benefit — existing Token rows are not
+migrated.
 
 The tests feed realistic CALIMA MA-shaped analysis dicts through the
 ranking helper (no camel_tools install needed in CI).
@@ -89,3 +98,50 @@ def test_ranking_survives_missing_scores() -> None:
     ranked = rank_analyses(analyses)
     assert ranked[0]["lex"] == "عَلَى"
     assert len(ranked) == 3  # nothing dropped
+
+
+# --------------------------------------------------------------------- #
+# profile gating (A5 follow-up, v2.0.9 line): ranking is OPT-IN
+# --------------------------------------------------------------------- #
+# The ranked reading-selection flips genuine readings when the lexical
+# frequency argmax disagrees with the morphological evidence (طالبة ranks
+# verb/m although it is noun/f — CI's agreement test caught exactly that).
+# Default stays classic so stored tags remain byte-reproducible against the
+# v2.0.9-line grounding gold and the benchmarks; ranking is enabled per
+# environment via CORPUSMIND_ARABIC_ANALYSIS_PROFILE=ranked.
+
+
+def test_default_profile_is_classic(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With no env override the profile resolves to classic (reproducible)."""
+    from nlp.arabic.pipeline import analysis_profile
+
+    monkeypatch.delenv("CORPUSMIND_ARABIC_ANALYSIS_PROFILE", raising=False)
+    assert analysis_profile() == "classic"
+
+
+def test_unknown_profile_falls_back_to_classic(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Garbage values fail toward the reproducible behaviour, never ranked."""
+    from nlp.arabic.pipeline import analysis_profile
+
+    monkeypatch.setenv("CORPUSMIND_ARABIC_ANALYSIS_PROFILE", "context-aware")
+    assert analysis_profile() == "classic"
+
+
+def test_ranked_profile_opts_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CORPUSMIND_ARABIC_ANALYSIS_PROFILE=ranked selects the ranked profile."""
+    from nlp.arabic.pipeline import analysis_profile
+
+    monkeypatch.setenv("CORPUSMIND_ARABIC_ANALYSIS_PROFILE", "Ranked")
+    assert analysis_profile() == "ranked"
+
+
+def test_backend_info_carries_profile(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ArabicBackendInfo exposes the active profile (ingestion provenance:
+    PipelineInfo.model_version gains a ' (ranked)' suffix under ranked, so a
+    profile switch opens a new AnnotationVersion; classic stays byte-identical
+    to the v2.0.9 line)."""
+    from nlp.arabic.pipeline import CamelBackend, analysis_profile
+
+    monkeypatch.delenv("CORPUSMIND_ARABIC_ANALYSIS_PROFILE", raising=False)
+    backend = CamelBackend()
+    assert backend.info().analysis_profile == analysis_profile()

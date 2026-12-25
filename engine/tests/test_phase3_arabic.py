@@ -146,6 +146,30 @@ async def test_arabic_gender_and_number(client):
         assert tokens["طالبة"]["gender"] == "f"
 
 
+@_needs_camel
+@pytest.mark.asyncio
+async def test_arabic_ranked_profile_opts_in(monkeypatch, client):
+    """A5 follow-up: the ranked reading-selection is opt-in per environment.
+
+    Under CORPUSMIND_ARABIC_ANALYSIS_PROFILE=ranked ذهب must come out as the
+    verb ذَهَبَ (the probability-ranked reading, defect A5's field report),
+    while the classic default keeps the analyzer's internal order so stored
+    tags stay reproducible against the v2.0.9-line gold (the gender test
+    above pins the classic behaviour)."""
+    monkeypatch.setenv("CORPUSMIND_ARABIC_ANALYSIS_PROFILE", "ranked")
+    r = await client.post("/api/v1/arabic/analyze", json={
+        "text": "ذهب الطالب الى المدرسة",
+        "dialect": "msa",
+    })
+    assert r.status_code == 200
+    tokens = {t["text"]: t for t in r.json()["tokens"]}
+    if "ذهب" in tokens:
+        assert tokens["ذهب"]["pos"] == "verb", (
+            "ranked profile must store the verb reading for ذهب "
+            f"(got {tokens['ذهب']['pos']})"
+        )
+
+
 @pytest.mark.asyncio
 async def test_arabic_dialect_id_with_cities(client):
     """§8.21: Dialect ID with city-level scores (Phase 3 polish)."""
