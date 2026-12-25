@@ -2,8 +2,8 @@
  "_meta": {
   "description": "Frozen grounding gold for the fixed snapshot corpus. Produced ONCE by eval/build_gold.py from the engine's own tool registry; every numeric answer the assistant gives is scored against these values. Do not regenerate silently: a rebuild must be reviewed like any golden-file change (see measures_v2.json discipline). Tool outputs are frozen verbatim as provenance.",
   "engine_version": "2.0.9",
-  "git_commit": "v2.0.9",
-  "created_utc": "2026-12-21T22:36:31+00:00",
+  "git_commit": "ecc0660",
+  "created_utc": "2026-12-25T08:16:53+00:00",
   "spacy_model": {
    "en_core_web_sm": "3.8.0"
   },
@@ -74,12 +74,12 @@
   "question_count": 80
  },
  "corpus_map": {
-  "C1": "b54966c6035a4ea1",
-  "C2": "8e812f5781cc4637",
-  "C3": "52c01c0226fb47ec",
-  "C4": "7a3d5ebb18f94b25",
-  "C5": "8d752311f69e4865",
-  "C6": "3dd283b1d32c4ab8"
+  "C1": "288a4ff9ce7d4e10",
+  "C2": "94c45874f90b48b5",
+  "C3": "0fd7584a089a4d8b",
+  "C4": "3ce25e45b79e494c",
+  "C5": "500698ae78d14d67",
+  "C6": "91f114d0daca4d60"
  },
  "questions": [
   {
@@ -223,7 +223,7 @@
      "result": {
       "unit": "word",
       "total_tokens": 331,
-      "total_types": 5,
+      "total_types": 214,
       "sttr": 0.6042,
       "top_items": [
        {
@@ -279,7 +279,7 @@
      },
      {
       "label": "total types",
-      "value": 5,
+      "value": 214,
       "tol": 1e-06
      },
      {
@@ -331,15 +331,15 @@
      "ok": true,
      "result": {
       "unit": "word",
-      "total_tokens": 233,
-      "total_types": 1,
-      "sttr": 0.7768,
+      "total_tokens": 232,
+      "total_types": 180,
+      "sttr": 0.7759,
       "top_items": [
        {
         "item": "في",
         "freq": 11,
-        "per_million": 47210.3,
-        "percent": 4.721,
+        "per_million": 47413.79,
+        "percent": 4.7414,
         "range": 4,
         "range_percent": 100.0
        }
@@ -351,12 +351,12 @@
     "numbers": [
      {
       "label": "total tokens",
-      "value": 233,
+      "value": 232,
       "tol": 1e-06
      },
      {
       "label": "total types",
-      "value": 1,
+      "value": 180,
       "tol": 1e-06
      }
     ],
@@ -383,7 +383,7 @@
      "result": {
       "unit": "word",
       "total_tokens": 105,
-      "total_types": 1,
+      "total_types": 67,
       "sttr": 0.5905,
       "top_items": [
        {
@@ -407,7 +407,7 @@
      },
      {
       "label": "types",
-      "value": 1,
+      "value": 67,
       "tol": 1e-06
      }
     ],
@@ -2137,15 +2137,15 @@
      "ok": true,
      "result": {
       "unit": "word",
-      "total_tokens": 233,
-      "total_types": 1,
-      "sttr": 0.7768,
+      "total_tokens": 232,
+      "total_types": 180,
+      "sttr": 0.7759,
       "top_items": [
        {
         "item": "في",
         "freq": 11,
-        "per_million": 47210.3,
-        "percent": 4.721,
+        "per_million": 47413.79,
+        "percent": 4.7414,
         "range": 4,
         "range_percent": 100.0
        }
@@ -2157,7 +2157,7 @@
     "numbers": [
      {
       "label": "STTR",
-      "value": 0.7768,
+      "value": 0.7759,
       "tol": 1e-06
      }
     ],
@@ -2200,7 +2200,7 @@
      "result": {
       "unit": "word",
       "total_tokens": 105,
-      "total_types": 1,
+      "total_types": 67,
       "sttr": 0.5905,
       "top_items": [
        {
