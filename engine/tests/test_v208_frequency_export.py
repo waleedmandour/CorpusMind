@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import io
 import os
-
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING
 
@@ -28,7 +27,7 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture
-async def client() -> AsyncIterator["AsyncClient"]:
+async def client() -> AsyncIterator[AsyncClient]:
     os.environ["CORPUSMIND_DB_URL"] = "sqlite+aiosqlite:///:memory:"
     os.environ["CORPUSMIND_DATA_DIR"] = "/tmp/cm-test-data"
     from app.settings import get_settings
