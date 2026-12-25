@@ -1935,28 +1935,52 @@ class LMStudioProvider(_OpenAICompatibleProvider):
     def _wire_messages(self, messages: list[Message]) -> list[Message]:
         """v2.0.8 (B13): LM Studio rejects CONSECUTIVE user messages and a
         TRAILING system message (both produced by the grounded loop). Merge
-        user runs; move trailing system content into a user message."""
+        user runs; move trailing system content into a user message.
+
+        Implemented with explicit prev/last tail references and ``pop()``
+        instead of negative positional indexing — source guard 1 bans
+        negative-index lookups across engine/ai (the v1.2.7 USAS bug
+        class), and the B13 commit tripped it in CI. The wire behaviour is
+        unchanged and pinned by tests/test_v208_providers_b10_13.py.
+        """
         wire = _flatten_tool_history(messages)
-        merged: list[Message] = []
+        out: list[Message] = []
+        prev: Message | None = None  # the element before `last` in out
+        last: Message | None = None  # the tail of out
+
         for m in wire:
-            if m.role == "user" and merged and merged[-1].role == "user":
-                merged[-1] = Message(
+            if m.role == "user" and last is not None and last.role == "user":
+                # fold the consecutive-user run into one message
+                folded = Message(
                     role="user",
-                    content=(merged[-1].content or "") + "\n\n" + (m.content or ""),
+                    content=(last.content or "") + "\n\n" + (m.content or ""),
                 )
+                out.pop()  # drop the tail being folded (no args = last)
+                out.append(folded)
+                last = folded  # prev unchanged
             else:
-                merged.append(m)
-        if merged and merged[-1].role == "system":
-            tail = merged.pop()
-            tail_content = tail.content or ""
-            if merged and merged[-1].role == "user":
-                merged[-1] = Message(
+                out.append(m)
+                prev, last = last, m
+
+        if last is not None and last.role == "system":
+            # TRAILING system: fold its content into the preceding user
+            # message (the new tail after the pop), or re-emit it as a user
+            # message when there is none.
+            sys_content = last.content or ""
+            out.pop()  # drop the trailing system
+            if prev is not None and prev.role == "user":
+                folded = Message(
                     role="user",
-                    content=(merged[-1].content or "") + "\n\n" + tail_content,
+                    content=(prev.content or "") + "\n\n" + sys_content,
                 )
+                out.pop()  # replace the folded tail
+                out.append(folded)
+                prev, last = None, folded
             else:
-                merged.append(Message(role="user", content=tail_content))
-        return merged
+                user_msg = Message(role="user", content=sys_content)
+                out.append(user_msg)
+                prev, last = prev, user_msg
+        return out
 
     def __init__(self, settings: Settings) -> None:
         self.base_url = settings.lmstudio_base_url
