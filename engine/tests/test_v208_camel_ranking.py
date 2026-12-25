@@ -29,12 +29,14 @@ ranking helper (no camel_tools install needed in CI).
 """
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from nlp.arabic.pipeline import rank_analyses
 
 
-def _dhab_analyses() -> list[dict]:
+def _dhab_analyses() -> list[dict[str, Any]]:
     """ذهب: the internal order puts the noun ذَهَاب first; the verb
     ذَهَبَ carries the higher probability scores."""
     return [
@@ -90,7 +92,7 @@ def test_ranking_prefers_pos_lex_logprob_then_lex_logprob() -> None:
 
 def test_ranking_survives_missing_scores() -> None:
     """Analyses without scores rank last instead of crashing (float('-inf'))."""
-    analyses = [
+    analyses: list[dict[str, Any]] = [
         {"lex": "بِدُونِ_سُكَّان", "pos": "noun"},  # no scores at all
         {"lex": "فِي", "pos": "prep", "pos_lex_logprob": None, "lex_logprob": -3.0},
         {"lex": "عَلَى", "pos": "prep", "pos_lex_logprob": -3.0, "lex_logprob": None},

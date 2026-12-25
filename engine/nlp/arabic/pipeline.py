@@ -282,7 +282,7 @@ class ArabicBackend(Protocol):
 # --------------------------------------------------------------------------- #
 
 
-def rank_analyses(analyses: list[dict]) -> list[dict]:
+def rank_analyses(analyses: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Rank CAMeL analyses by probability (v2.0.8, defect A5).
 
     The MaxLikelihoodAnalyzer returns analyses in an INTERNAL order, not a

@@ -5,6 +5,7 @@ import os
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from collections.abc import AsyncIterator
 
 os.environ["CORPUSMIND_DB_URL"] = "sqlite+aiosqlite:///:memory:"
 os.environ["CORPUSMIND_DATA_DIR"] = "/tmp/cm-test-data"
@@ -148,7 +149,8 @@ async def test_arabic_gender_and_number(client):
 
 @_needs_camel
 @pytest.mark.asyncio
-async def test_arabic_ranked_profile_opts_in(monkeypatch, client):
+async def test_arabic_ranked_profile_opts_in(
+        monkeypatch: pytest.MonkeyPatch, client: AsyncClient) -> None:
     """A5 follow-up: the ranked reading-selection is opt-in per environment.
 
     Under CORPUSMIND_ARABIC_ANALYSIS_PROFILE=ranked ذهب must come out as the
