@@ -22,7 +22,7 @@ from typing import Any, Literal
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from ai.providers import Message, ModelProvider
+from ai.providers import Message, ModelProvider, OllamaProvider
 from ai.tools import execute_tool, schemas_for_llm
 from app.logging import get_logger
 from app.settings import get_settings
@@ -382,16 +382,18 @@ class Assistant:
 
         # Pass 1: ask the model
         if needs_tools:
+            # v2.0.8 (B10): the assistant tool loop opts the Ollama provider
+            # into the native /api/chat tools path (num_ctx/keep_alive/think
+            # support); the provider default stays on the v2.0.9 /v1 wire
+            # contract. Duck-typed providers (test stubs) don't know the
+            # kwarg — only pass it to OllamaProvider.
             first = await self.provider.chat(
                 messages,
                 model=self.model,
                 temperature=0.2,
                 tools=schemas_for_llm(),
                 timeout=self._tool_round_timeout(),
-                # v2.0.8 (B10): the assistant tool loop opts into the native
-                # /api/chat tools path (num_ctx/keep_alive/think support);
-                # the provider default stays on the v2.0.9 /v1 wire contract.
-                native_tools=True,
+                **({"native_tools": True} if isinstance(self.provider, OllamaProvider) else {}),
             )
         else:
             # No tools → OllamaProvider uses the more reliable native /api/chat
