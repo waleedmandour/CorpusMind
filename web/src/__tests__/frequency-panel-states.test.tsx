@@ -40,7 +40,7 @@ beforeEach(() => {
   cleanup();
   fetchCalls = [];
   useApp.setState({ activeCorpusId: "c1", activeProjectId: "p1" });
-  (globalThis as any).fetch = vi.fn((url: string) => {
+  (globalThis as { fetch: unknown }).fetch = vi.fn((url: string) => {
     const u = String(url);
     fetchCalls.push(u);
     if (u.includes("/frequency")) return Promise.resolve(frequencyResponse());
@@ -164,7 +164,7 @@ describe("A1 FrequencyPanel: lexical_diversity={} no longer crashes (switch Unit
 
 describe("A4 FrequencyPanel: export matches the screen; stopword menu honesty", () => {
   it("export request carries the screen's min_freq, stopwords and normalization", async () => {
-    (globalThis as any).fetch = vi.fn((url: string, init?: RequestInit) => {
+    (globalThis as { fetch: unknown }).fetch = vi.fn((url: string, init?: RequestInit) => {
       const u = String(url);
       fetchCalls.push(`${u} ${init?.method ?? "GET"} ${init?.body ?? ""}`);
       if (u.includes("/frequency") && init?.method === "POST") return Promise.resolve(frequencyResponse());
