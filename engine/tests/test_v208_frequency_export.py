@@ -18,11 +18,17 @@ from __future__ import annotations
 import io
 import os
 
+from collections.abc import AsyncIterator
+from typing import TYPE_CHECKING
+
 import pytest
+
+if TYPE_CHECKING:
+    from httpx import AsyncClient
 
 
 @pytest.fixture
-async def client():
+async def client() -> AsyncIterator["AsyncClient"]:
     os.environ["CORPUSMIND_DB_URL"] = "sqlite+aiosqlite:///:memory:"
     os.environ["CORPUSMIND_DATA_DIR"] = "/tmp/cm-test-data"
     from app.settings import get_settings
@@ -45,7 +51,7 @@ def _csv_rows(text: str) -> list[list[str]]:
 
 
 @pytest.mark.asyncio
-async def test_export_frequency_honors_stopwords_and_min_freq(client) -> None:
+async def test_export_frequency_honors_stopwords_and_min_freq(client: AsyncClient) -> None:
     r = await client.post("/api/v1/projects", json={"name": "T", "language": "en"})
     pid = r.json()["id"]
     r = await client.post(f"/api/v1/projects/{pid}/corpora", json={"name": "C", "language": "en"})
@@ -72,7 +78,7 @@ async def test_export_frequency_honors_stopwords_and_min_freq(client) -> None:
 
 
 @pytest.mark.asyncio
-async def test_export_frequency_without_filters_is_unchanged(client) -> None:
+async def test_export_frequency_without_filters_is_unchanged(client: AsyncClient) -> None:
     """Defaults keep the old behaviour (no stopwords, no normalization)."""
     r = await client.post("/api/v1/projects", json={"name": "T", "language": "en"})
     pid = r.json()["id"]
@@ -93,7 +99,7 @@ async def test_export_frequency_without_filters_is_unchanged(client) -> None:
 
 
 @pytest.mark.asyncio
-async def test_export_frequency_honors_arabic_normalization(client) -> None:
+async def test_export_frequency_honors_arabic_normalization(client: AsyncClient) -> None:
     """With normalize_arabic=true the أ/ا variants fold into one row —
     same as the screen's Arabic normalization toggle."""
     import storage.session as _ss

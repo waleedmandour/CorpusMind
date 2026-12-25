@@ -107,7 +107,7 @@ async def freq_env() -> AsyncIterator[tuple[str, str]]:
 
 
 @pytest.mark.asyncio
-async def test_word_total_types_counts_all_types_not_the_limit(freq_env) -> None:
+async def test_word_total_types_counts_all_types_not_the_limit(freq_env: tuple[str, str]) -> None:
     """limit=5 on a 13-type corpus must still report total_types=13."""
     from stats.service import compute_frequency
     from storage.session import session_scope
@@ -124,7 +124,7 @@ async def test_word_total_types_counts_all_types_not_the_limit(freq_env) -> None
 
 
 @pytest.mark.asyncio
-async def test_lemma_and_pos_paths_count_all_types(freq_env) -> None:
+async def test_lemma_and_pos_paths_count_all_types(freq_env: tuple[str, str]) -> None:
     from stats.service import compute_frequency
     from storage.session import session_scope
 
@@ -139,7 +139,7 @@ async def test_lemma_and_pos_paths_count_all_types(freq_env) -> None:
 
 
 @pytest.mark.asyncio
-async def test_root_unit_applies_limit(freq_env) -> None:
+async def test_root_unit_applies_limit(freq_env: tuple[str, str]) -> None:
     """The root list must be capped by limit (it previously returned all 12)."""
     from stats.service import compute_frequency
     from storage.session import session_scope
@@ -155,7 +155,7 @@ async def test_root_unit_applies_limit(freq_env) -> None:
 
 
 @pytest.mark.asyncio
-async def test_root_total_types_is_all_types_under_limit(freq_env) -> None:
+async def test_root_total_types_is_all_types_under_limit(freq_env: tuple[str, str]) -> None:
     from stats.service import compute_frequency
     from storage.session import session_scope
 
@@ -168,7 +168,7 @@ async def test_root_total_types_is_all_types_under_limit(freq_env) -> None:
 
 
 @pytest.mark.asyncio
-async def test_pattern_unit_applies_limit(freq_env) -> None:
+async def test_pattern_unit_applies_limit(freq_env: tuple[str, str]) -> None:
     from stats.service import compute_frequency
     from storage.session import session_scope
 
@@ -308,7 +308,7 @@ async def test_arabic_pipeline_accepts_camel_punc_pos() -> None:
 
 
 @pytest.mark.asyncio
-async def test_stored_arabic_punct_excluded_from_word_frequency(punct_env) -> None:
+async def test_stored_arabic_punct_excluded_from_word_frequency(punct_env: tuple[str, str]) -> None:
     """Stored corpora keep is_punct=False, so the SQL filter never fired;
     Arabic punctuation must be excluded at query time (include_punct=False)."""
     from stats.service import compute_frequency
@@ -329,7 +329,7 @@ async def test_stored_arabic_punct_excluded_from_word_frequency(punct_env) -> No
 
 
 @pytest.mark.asyncio
-async def test_stored_arabic_punct_excluded_from_pos_frequency(punct_env) -> None:
+async def test_stored_arabic_punct_excluded_from_pos_frequency(punct_env: tuple[str, str]) -> None:
     from stats.service import compute_frequency
     from storage.session import session_scope
 
@@ -344,7 +344,7 @@ async def test_stored_arabic_punct_excluded_from_pos_frequency(punct_env) -> Non
 
 
 @pytest.mark.asyncio
-async def test_stored_arabic_punct_digit_ntws_excluded_from_roots(punct_env) -> None:
+async def test_stored_arabic_punct_digit_ntws_excluded_from_roots(punct_env: tuple[str, str]) -> None:
     """Root/pattern lists are word morphology: PUNC, DIGIT and NTWS tokens
     must never contribute components, even when they carry a morph layer."""
     from stats.service import compute_frequency
@@ -359,7 +359,7 @@ async def test_stored_arabic_punct_digit_ntws_excluded_from_roots(punct_env) -> 
 
 
 @pytest.mark.asyncio
-async def test_query_time_punct_filter_is_language_gated(punct_env) -> None:
+async def test_query_time_punct_filter_is_language_gated(punct_env: tuple[str, str]) -> None:
     """Do not change non-Arabic results: an English token with an exotic
     pos_fine="punc" keeps its old behaviour."""
     from stats.service import compute_frequency

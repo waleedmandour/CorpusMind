@@ -14,7 +14,7 @@ import re
 from collections import Counter, OrderedDict, defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -647,15 +647,18 @@ async def compute_frequency(
     corpus_row = await session.get(Corpus, corpus_id)
     arabic_corpus = bool(corpus_row is not None and (corpus_row.language or "").lower() == "ar")
 
-    def _camel_punct_cond():
-        return func.lower(Token.pos_fine).not_in(("punc", "punct"))
+    def _camel_punct_cond() -> ColumnElement[bool]:
+        # Token.pos_fine is a NULLABLE model attribute; as a query-time
+        # column expression it is always the SQL column — narrow for mypy.
+        fine_col = cast(ColumnElement[str], Token.pos_fine)
+        return func.lower(fine_col).not_in(("punc", "punct"))
 
     stop_cond = None
     if stopword_set and unit in ("word", "lemma"):
         lowered = func.lower(col)
         stop_cond = lowered.not_in([s.lower() for s in stopword_set])
 
-    def _base_where(stmt):
+    def _base_where(stmt: Select[Any]) -> Select[Any]:
         if not include_punct:
             stmt = stmt.where(_is_real_token())
             if arabic_corpus:
@@ -677,7 +680,7 @@ async def compute_frequency(
             else col
         )
 
-        def _grouped(extra=None):
+        def _grouped(extra: ColumnElement[bool] | None = None) -> Select[Any]:
             g = _base_where(
                 select(
                     agg_col,

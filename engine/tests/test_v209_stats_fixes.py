@@ -25,10 +25,17 @@ from __future__ import annotations
 import hashlib
 import math
 from collections import Counter
+from collections.abc import MutableMapping
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from stats.measures import juillands_d, log_ratio, mutual_information
 from stats.service import compute_keyness
@@ -42,7 +49,9 @@ REF_DATA = Path(__file__).resolve().parents[2] / "reference-data" / "reference-c
 # --------------------------------------------------------------------------- #
 
 
-async def _seed_tokens(engine, corpora: dict[str, list[str]]):
+async def _seed_tokens(
+    engine: AsyncEngine, corpora: dict[str, list[str]],
+) -> tuple[async_sessionmaker[AsyncSession], dict[str, str]]:
     """Create Project/Corpus/Document/AnnotationVersion/Token rows.
 
     Each entry of ``corpora`` is one corpus keyed by a short name. Tokens
@@ -81,7 +90,7 @@ async def _seed_tokens(engine, corpora: dict[str, list[str]]):
 
 
 @pytest.mark.asyncio
-async def test_keyness_N_is_true_corpus_size_not_min_freq_filtered():
+async def test_keyness_N_is_true_corpus_size_not_min_freq_filtered() -> None:
     """N1/N2 must count every real token, including words below min_freq.
 
     Reproduction of the v2.0.9 finding: a 3,000-token target and a
@@ -115,7 +124,7 @@ async def test_keyness_N_is_true_corpus_size_not_min_freq_filtered():
 
 
 @pytest.mark.asyncio
-async def test_keyness_keeps_rare_reference_count_f2():
+async def test_keyness_keeps_rare_reference_count_f2() -> None:
     """A reference word below min_freq must keep its TRUE count (f2=3), not
     be zeroed — the old per-corpus filter reported f2=0 and inflated Log
     Ratio (10.24 instead of 7.64 in the audit's corpus)."""
@@ -150,45 +159,45 @@ async def test_keyness_keeps_rare_reference_count_f2():
 
 
 class _FakeSpec:
-    def __init__(self, reference_tokens=None):
+    def __init__(self, reference_tokens: int | None = None) -> None:
         self.reference_tokens = reference_tokens
 
 
 class _FakeManager:
-    def __init__(self, reference_tokens=None):
+    def __init__(self, reference_tokens: int | None = None) -> None:
         self._tok = reference_tokens
 
-    def spec(self, name):
+    def spec(self, name: str) -> _FakeSpec:
         return _FakeSpec(self._tok)
 
 
 class _FakeResult:
-    def __init__(self, rows):
+    def __init__(self, rows: list[tuple[str, ...]]) -> None:
         self._rows = rows
 
-    def all(self):
+    def all(self) -> list[tuple[str, ...]]:
         return self._rows
 
 
 class _FakeSession:
-    def __init__(self, rows):
+    def __init__(self, rows: list[tuple[str, ...]]) -> None:
         self._rows = rows
 
-    async def execute(self, stmt):
+    async def execute(self, stmt: object) -> _FakeResult:
         return _FakeResult(self._rows)
 
 
 @pytest.mark.asyncio
-async def test_bridge_N2_uses_reference_tokens_metadata(monkeypatch):
+async def test_bridge_N2_uses_reference_tokens_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
     """With reference_tokens metadata the bridge must use it as N2 — not the
     sum of the listed counts (the audit's finding: 397,094 vs the 1M corpus
     the old entry advertised)."""
     from reference_corpus import keyness_bridge
 
-    async def _fake_latest(*a):
+    async def _fake_latest(*a: object) -> str:
         return "vid"
 
-    async def _fake_size(*a):
+    async def _fake_size(*a: object) -> int:
         return 1000
 
     monkeypatch.setattr(keyness_bridge, "_latest_version_id", _fake_latest)
@@ -200,22 +209,23 @@ async def test_bridge_N2_uses_reference_tokens_metadata(monkeypatch):
     )
 
     res = await keyness_bridge.compute_keyness_with_reference_list(
-        _FakeSession([("word",)] * 100), "corpus-x", "english-freq-top1000"
+        cast(AsyncSession, _FakeSession([("word",)] * 100)),
+        "corpus-x", "english-freq-top1000",
     )
     assert res.N2 == 1_000_000
     assert any("reference_tokens" in w for w in res.warnings)
 
 
 @pytest.mark.asyncio
-async def test_bridge_N2_fallback_warns_when_size_unknown(monkeypatch):
+async def test_bridge_N2_fallback_warns_when_size_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
     """Without metadata the bridge falls back to the list total and MUST say
     so in warnings (the old behaviour was silent)."""
     from reference_corpus import keyness_bridge
 
-    async def _fake_latest(*a):
+    async def _fake_latest(*a: object) -> str:
         return "vid"
 
-    async def _fake_size(*a):
+    async def _fake_size(*a: object) -> int:
         return 1000
 
     monkeypatch.setattr(keyness_bridge, "_latest_version_id", _fake_latest)
@@ -226,7 +236,8 @@ async def test_bridge_N2_fallback_warns_when_size_unknown(monkeypatch):
     )
 
     res = await keyness_bridge.compute_keyness_with_reference_list(
-        _FakeSession([("word",)] * 100), "corpus-x", "leipzig-english-news"
+        cast(AsyncSession, _FakeSession([("word",)] * 100)),
+        "corpus-x", "leipzig-english-news",
     )
     assert res.N2 == 500
     assert any("sum of the listed counts" in w for w in res.warnings)
@@ -237,7 +248,7 @@ async def test_bridge_N2_fallback_warns_when_size_unknown(monkeypatch):
 # --------------------------------------------------------------------------- #
 
 
-def test_collocation_measures_use_the_displayed_observed_count():
+def test_collocation_measures_use_the_displayed_observed_count() -> None:
     """Every measure in a row must be computable from the row's own O.
 
     The audit's reproduction: a collocate whose window-slot count exceeded
@@ -261,7 +272,7 @@ def test_collocation_measures_use_the_displayed_observed_count():
     ]
     folded_counts = Counter({"node": 3, "c": 3, "x": 1})
 
-    def scan(min_freq, measures):
+    def scan(min_freq: int, measures: list[str]) -> tuple[list[dict[str, Any]], list[str]]:
         return _colloc_scan_core(
             rows_raw,
             node_folded="node",
@@ -322,7 +333,7 @@ def test_collocation_measures_use_the_displayed_observed_count():
 
 
 @pytest.mark.asyncio
-async def test_cql_collocations_measures_use_the_displayed_observed_count():
+async def test_cql_collocations_measures_use_the_displayed_observed_count() -> None:
     """compute_cql_collocations must obey the same rule as _colloc_scan_core.
 
     The word-collocation fix (finding 4) missed the CQL path: it kept
@@ -377,7 +388,7 @@ async def test_cql_collocations_measures_use_the_displayed_observed_count():
 # --------------------------------------------------------------------------- #
 
 
-def test_juillands_d_uses_relative_frequencies_with_sizes():
+def test_juillands_d_uses_relative_frequencies_with_sizes() -> None:
     """Identical relative frequency over 1,000 and 100 tokens → D = 1.0.
 
     Raw counts gave D≈0.18 (the audit's reproduction); DP over the same
@@ -403,7 +414,7 @@ def test_juillands_d_uses_relative_frequencies_with_sizes():
     )
 
 
-def test_juillands_d_warns_on_degenerate_sizes():
+def test_juillands_d_warns_on_degenerate_sizes() -> None:
     """A length-mismatched or non-positive ``sizes`` must not fall back to
     raw counts silently — the caller has to be able to see that the
     documented normalization was skipped."""
@@ -433,7 +444,7 @@ def test_juillands_d_warns_on_degenerate_sizes():
 
 
 @pytest.mark.asyncio
-async def test_non_ascii_authorization_header_returns_401(monkeypatch):
+async def test_non_ascii_authorization_header_returns_401(monkeypatch: pytest.MonkeyPatch) -> None:
     """`compare_digest` raised TypeError on non-ASCII header values — the
     server returned 500. It must return 401 for any header bytes.
 
@@ -451,12 +462,12 @@ async def test_non_ascii_authorization_header_returns_401(monkeypatch):
     get_settings.cache_clear()
     from app.main import app
 
-    async def receive():
+    async def receive() -> dict[str, object]:
         return {"type": "http.request", "body": b"", "more_body": False}
 
-    messages: list[dict] = []
+    messages: list[MutableMapping[str, Any]] = []
 
-    async def send(msg):
+    async def send(msg: MutableMapping[str, Any]) -> None:
         messages.append(msg)
 
     scope = {
@@ -486,7 +497,7 @@ async def test_non_ascii_authorization_header_returns_401(monkeypatch):
 # --------------------------------------------------------------------------- #
 
 
-def test_english_freq_list_sha256_matches_registry():
+def test_english_freq_list_sha256_matches_registry() -> None:
     from reference_corpus.registry import BUNDLED_REFERENCES
 
     spec = next(r for r in BUNDLED_REFERENCES if r.name == "english-freq-top1000")
@@ -501,7 +512,7 @@ def test_english_freq_list_sha256_matches_registry():
     assert not (REF_DATA / "en" / "be06-freq-top1000.tsv").exists()
 
 
-def test_english_freq_list_is_a_real_top_1000_baseline():
+def test_english_freq_list_is_a_real_top_1000_baseline() -> None:
     from reference_corpus.registry import BUNDLED_REFERENCES
 
     assert any(r.name == "english-freq-top1000" for r in BUNDLED_REFERENCES)
@@ -524,7 +535,7 @@ def test_english_freq_list_is_a_real_top_1000_baseline():
         assert common in words, f"'{common}' missing from the English baseline"
 
 
-def test_reference_tokens_metadata_present_for_documented_lists():
+def test_reference_tokens_metadata_present_for_documented_lists() -> None:
     from reference_corpus.registry import BUNDLED_REFERENCES
 
     by_name = {r.name: r.reference_tokens for r in BUNDLED_REFERENCES}
