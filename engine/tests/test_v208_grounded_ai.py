@@ -23,16 +23,29 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ai.providers import ChatResponse as ProviderChatResponse, ModelProvider
+
+if TYPE_CHECKING:
+    from stats.service import CollocationResult
 
 from ai.assistant import (
     _plan_auto_tools,
     _resolve_collocation_node,
     _user_message_needs_tools,
 )
-from ai.providers import ChatResponse as ProviderChatResponse
+
+def _swap_execute_tool(mod: Any, fake: Any) -> Any:
+    """Swap ai.assistant's module-level execute_tool hook for a fake and
+    return the original (the tests patch the hook, not the call sites)."""
+    orig = mod.execute_tool
+    mod.execute_tool = fake
+    return orig
+
 
 # --------------------------------------------------------------------------- #
 # B1 — node resolution order
@@ -224,9 +237,9 @@ async def test_tool_call_args_sanitized_end_to_end() -> None:
     from app.main import app
     from storage.session import dispose_db
 
-    recorded: list[dict] = []
+    recorded: list[dict[str, object]] = []
 
-    async def _fake_execute_tool(name: str, args: dict) -> dict:
+    async def _fake_execute_tool(name: str, args: dict[str, object]) -> dict[str, object]:
         recorded.append({"name": name, "args": dict(args)})
         return {"node": args.get("node"), "window": args.get("window"),
                 "measures": [], "top_collocates": [{"collocate": "policy", "O": 4}]}
@@ -270,6 +283,7 @@ async def test_tool_call_args_sanitized_end_to_end() -> None:
         from storage.models import Conversation
 
         sm = _ss._sessionmaker
+        assert sm is not None
         async with sm() as s:
             convo = Conversation(provider="ollama", model="fake-chat-model")
             s.add(convo)
@@ -278,18 +292,18 @@ async def test_tool_call_args_sanitized_end_to_end() -> None:
 
         import ai.assistant as assistant_mod
         provider = _ToolCallProvider()
-        asst = assistant_mod.Assistant(provider, model="fake-chat-model", corpus_id="cid-real")
-        orig_exec = assistant_mod.execute_tool
-        assistant_mod.execute_tool = _fake_execute_tool
+        asst = assistant_mod.Assistant(cast(ModelProvider, provider), model="fake-chat-model", corpus_id="cid-real")
+        orig_exec = _swap_execute_tool(assistant_mod, _fake_execute_tool)
         try:
             turn = await asst.answer(convo_id, "collocations of government")
         finally:
-            assistant_mod.execute_tool = orig_exec
+            _swap_execute_tool(assistant_mod, orig_exec)
 
         # the first recorded call is the corpus snapshot; find the tool call
         coll_calls = [r for r in recorded if r["name"] == "compute_collocations"]
         assert len(coll_calls) == 1
         args = coll_calls[0]["args"]
+        assert isinstance(args, dict)
         assert args["corpus_id"] == "cid-real", "active corpus must overwrite the model's id"
         assert args["window"] == 5 and isinstance(args["window"], int)
         assert "hack_extra" not in args
@@ -332,9 +346,9 @@ async def test_auto_ground_collocation_uses_panel_params() -> None:
     from app.main import app
     from storage.session import dispose_db
 
-    recorded: list[dict] = []
+    recorded: list[dict[str, object]] = []
 
-    async def _fake_execute_tool(name: str, args: dict) -> dict:
+    async def _fake_execute_tool(name: str, args: dict[str, object]) -> dict[str, object]:
         recorded.append({"name": name, "args": dict(args)})
         return {"node": args.get("node"), "window": args.get("window"),
                 "measures": [], "top_collocates": [{"collocate": "policy", "O": 4}]}
@@ -358,6 +372,7 @@ async def test_auto_ground_collocation_uses_panel_params() -> None:
         from storage.models import Conversation
 
         sm = _ss._sessionmaker
+        assert sm is not None
         async with sm() as s:
             convo = Conversation(provider="ollama", model="fake-chat-model")
             s.add(convo)
@@ -371,19 +386,19 @@ async def test_auto_ground_collocation_uses_panel_params() -> None:
             "normalize_arabic": True,
         }
         asst = assistant_mod.Assistant(
-            _NoToolCallProvider(), model="fake-chat-model", corpus_id="cid-1",
+            cast(ModelProvider, _NoToolCallProvider()), model="fake-chat-model", corpus_id="cid-1",
             node="government", analysis_params=panel,
         )
-        orig_exec = assistant_mod.execute_tool
-        assistant_mod.execute_tool = _fake_execute_tool
+        orig_exec = _swap_execute_tool(assistant_mod, _fake_execute_tool)
         try:
             await asst.answer(convo_id, "collocations of government")
         finally:
-            assistant_mod.execute_tool = orig_exec
+            _swap_execute_tool(assistant_mod, orig_exec)
 
         coll = [r for r in recorded if r["name"] == "compute_collocations"]
         assert coll, "the engine must run compute_collocations for the request"
         args = coll[0]["args"]
+        assert isinstance(args, dict)
         assert args["node"] == "government"
         assert args["level"] == "lemma"
         assert args["window"] == 3 and args["min_freq"] == 5
@@ -393,16 +408,16 @@ async def test_auto_ground_collocation_uses_panel_params() -> None:
     await dispose_db()
 
 
-def test_tool_wrapper_resolves_stopword_list_id(monkeypatch) -> None:
+def test_tool_wrapper_resolves_stopword_list_id(monkeypatch: pytest.MonkeyPatch) -> None:
     """stopword_list_id ('builtin:en') must resolve to a real stopword set
     inside the tool wrapper, mirroring what the panel does."""
     import asyncio
 
     import ai.tools as tools_mod
 
-    captured: dict = {}
+    captured: dict[str, object] = {}
 
-    async def _fake_cc(session, cid, node, **kw):
+    async def _fake_cc(session: object, cid: str, node: str, **kw: Any) -> "CollocationResult":
         captured.update(kw)
         from stats.service import CollocationResult
 
@@ -414,12 +429,14 @@ def test_tool_wrapper_resolves_stopword_list_id(monkeypatch) -> None:
 
     monkeypatch.setattr(tools_mod, "compute_collocations", _fake_cc)
     r = asyncio.run(tools_mod._compute_collocations(
-        None, corpus_id="c", node="x", window=5, min_freq=2,
+        cast(AsyncSession, None),  # no DB: builtin stopword set needs none
+        corpus_id="c", node="x", window=5, min_freq=2,
         stopword_list_id="builtin:en",
     ))
     assert r["window"] == 5
     assert captured["level"] == "lemma", "tool default must be lemma (panel parity)"
-    assert captured["stopword_set"] and "the" in captured["stopword_set"]
+    stopword_set = captured["stopword_set"]
+    assert stopword_set and "the" in cast("set[str]", stopword_set)
 
 
 # --------------------------------------------------------------------------- #
@@ -495,7 +512,8 @@ def test_summarize_reads_top_items_and_never_cuts_json() -> None:
         (RuntimeError("tool exploded"), False),
     ],
 )
-async def test_grounded_requires_success_and_data(result, expect_grounded) -> None:
+async def test_grounded_requires_success_and_data(
+        result: dict[str, object] | RuntimeError, expect_grounded: bool) -> None:
     os.environ.setdefault("CORPUSMIND_DB_URL", "sqlite+aiosqlite:///:memory:")
     os.environ.setdefault("CORPUSMIND_DATA_DIR", "/tmp/cm-test-v208b6")
     from app.settings import get_settings
@@ -504,7 +522,7 @@ async def test_grounded_requires_success_and_data(result, expect_grounded) -> No
     from app.main import app
     from storage.session import dispose_db
 
-    async def _fake_execute_tool(name: str, args: dict) -> dict:
+    async def _fake_execute_tool(name: str, args: dict[str, object]) -> dict[str, object]:
         if isinstance(result, Exception):
             raise result
         return result
@@ -516,10 +534,10 @@ async def test_grounded_requires_success_and_data(result, expect_grounded) -> No
         async def health(self) -> bool:
             return True
 
-        async def supports_tools(self, model=None) -> bool:
+        async def supports_tools(self, model: str | None = None) -> bool:
             return True
 
-        async def chat(self, messages, **kwargs):
+        async def chat(self, messages: list[Any], **kwargs: Any) -> ProviderChatResponse:
             self._n += 1
             if self._n == 1:
                 return ProviderChatResponse(
@@ -535,19 +553,19 @@ async def test_grounded_requires_success_and_data(result, expect_grounded) -> No
         from storage.models import Conversation
 
         sm = _ss._sessionmaker
+        assert sm is not None
         async with sm() as s:
             convo = Conversation(provider="ollama", model="m")
             s.add(convo)
             await s.commit()
             convo_id = convo.id
         import ai.assistant as assistant_mod
-        asst = assistant_mod.Assistant(_ToolCallProvider(), model="m", corpus_id="cid-1")
-        orig = assistant_mod.execute_tool
-        assistant_mod.execute_tool = _fake_execute_tool
+        asst = assistant_mod.Assistant(cast(ModelProvider, _ToolCallProvider()), model="m", corpus_id="cid-1")
+        orig = _swap_execute_tool(assistant_mod, _fake_execute_tool)
         try:
             turn = await asst.answer(convo_id, "collocates of gov")
         finally:
-            assistant_mod.execute_tool = orig
+            _swap_execute_tool(assistant_mod, orig)
         assert turn.grounded is expect_grounded
     await dispose_db()
 
@@ -572,7 +590,7 @@ async def test_no_tool_support_results_arrive_as_user_message() -> None:
     seen_roles: list[list[str]] = []
     ran_tools: list[str] = []
 
-    async def _fake_execute_tool(name: str, args: dict) -> dict:
+    async def _fake_execute_tool(name: str, args: dict[str, object]) -> dict[str, object]:
         ran_tools.append(name)
         return {"node": args.get("node"), "window": 5, "measures": [],
                 "top_collocates": [{"collocate": "policy", "O": 7}]}
@@ -584,10 +602,10 @@ async def test_no_tool_support_results_arrive_as_user_message() -> None:
         async def health(self) -> bool:
             return True
 
-        async def supports_tools(self, model=None) -> bool:
+        async def supports_tools(self, model: str | None = None) -> bool:
             return False
 
-        async def chat(self, messages, **kwargs):
+        async def chat(self, messages: list[Any], **kwargs: Any) -> ProviderChatResponse:
             seen_roles.append([m.role for m in messages])
             return ProviderChatResponse(content="ANSWER", model="m", provider=self.name, raw={})
 
@@ -596,19 +614,19 @@ async def test_no_tool_support_results_arrive_as_user_message() -> None:
         from storage.models import Conversation
 
         sm = _ss._sessionmaker
+        assert sm is not None
         async with sm() as s:
             convo = Conversation(provider="ollama", model="m")
             s.add(convo)
             await s.commit()
             convo_id = convo.id
         import ai.assistant as assistant_mod
-        asst = assistant_mod.Assistant(_NoToolCapProvider(), model="m", corpus_id="cid-1")
-        orig = assistant_mod.execute_tool
-        assistant_mod.execute_tool = _fake_execute_tool
+        asst = assistant_mod.Assistant(cast(ModelProvider, _NoToolCapProvider()), model="m", corpus_id="cid-1")
+        orig = _swap_execute_tool(assistant_mod, _fake_execute_tool)
         try:
             turn = await asst.answer(convo_id, "collocations of government")
         finally:
-            assistant_mod.execute_tool = orig
+            _swap_execute_tool(assistant_mod, orig)
         assert "compute_collocations" in ran_tools, "the ENGINE must run the tool"
         assert turn.grounded is True
         for roles in seen_roles:

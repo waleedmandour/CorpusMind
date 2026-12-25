@@ -3,15 +3,19 @@ LM Studio message order, import capability checks. MockTransport only."""
 from __future__ import annotations
 
 import json
+from typing import TYPE_CHECKING
 
 import httpx
 import pytest
+
+if TYPE_CHECKING:
+    from app.settings import Settings
 
 from ai.providers import LMStudioProvider, Message, ModelProviderError, OllamaProvider
 from ai.resilience import post_with_resilience
 
 
-def _settings():
+def _settings() -> Settings:
     from app.settings import Settings
 
     return Settings(
@@ -22,7 +26,7 @@ def _settings():
     )
 
 
-def _swap(provider: OllamaProvider | LMStudioProvider, transport: httpx.MockTransport):
+def _swap(provider: OllamaProvider | LMStudioProvider, transport: httpx.MockTransport) -> httpx.AsyncClient:
     original = provider._client
     provider._client = httpx.AsyncClient(
         base_url=original.base_url, headers=original.headers,
@@ -32,10 +36,10 @@ def _swap(provider: OllamaProvider | LMStudioProvider, transport: httpx.MockTran
 
 
 @pytest.mark.asyncio
-async def test_b10_tools_go_to_native_api_chat_with_options():
+async def test_b10_tools_go_to_native_api_chat_with_options() -> None:
     """Tool calls use /api/chat (so num_ctx is settable), keep_alive is a
     top-level field, num_predict raised to 2048, /v1 only a fallback."""
-    seen: dict = {}
+    seen: dict[str, object] = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen["path"] = request.url.path
@@ -58,6 +62,7 @@ async def test_b10_tools_go_to_native_api_chat_with_options():
     assert resp.content == "ok"
     assert seen["path"] == "/api/chat", "tools must use the native endpoint"
     payload = seen["payload"]
+    assert isinstance(payload, dict)
     assert "tools" in payload
     assert payload["keep_alive"] == "5m" and "keep_alive" not in payload["options"]
     assert payload["options"]["num_ctx"] == 8192
@@ -65,7 +70,7 @@ async def test_b10_tools_go_to_native_api_chat_with_options():
 
 
 @pytest.mark.asyncio
-async def test_b10_v1_fallback_when_native_rejects_tools():
+async def test_b10_v1_fallback_when_native_rejects_tools() -> None:
     """With native_tools opted IN, a native rejection falls back to the
     OpenAI-compat path (which keeps its own 400-retry machinery)."""
     calls: list[str] = []
@@ -88,7 +93,7 @@ async def test_b10_v1_fallback_when_native_rejects_tools():
     assert resp.content == "via-v1"
     assert calls == ["/api/chat", "/v1/chat/completions"], "/v1 stays the fallback"
 @pytest.mark.asyncio
-async def test_b10_native_tools_is_opt_in():
+async def test_b10_native_tools_is_opt_in() -> None:
     """v2.0.9 compat (review 0.1): by DEFAULT tools run on the OpenAI-compat
     /v1 path with the 2-call 400-retry contract; the native tools path is
     opt-in per call (native_tools=True) or via CORPUSMIND_OLLAMA_NATIVE_TOOLS=1."""
@@ -114,7 +119,7 @@ async def test_b10_native_tools_is_opt_in():
 
 
 @pytest.mark.asyncio
-async def test_b12_read_timeout_not_retried_when_disabled():
+async def test_b12_read_timeout_not_retried_when_disabled() -> None:
     attempts = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -140,12 +145,12 @@ async def test_b12_read_timeout_not_retried_when_disabled():
     assert r.status_code == 200 and attempts2["n"] == 3
 
 
-async def _noop():  # instant sleep stub
+async def _noop() -> None:  # instant sleep stub
     return None
 
 
 @pytest.mark.asyncio
-async def test_b12_ollama_chat_read_timeout_single_long_attempt():
+async def test_b12_ollama_chat_read_timeout_single_long_attempt() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("still generating", request=request)
 
@@ -161,7 +166,7 @@ async def test_b12_ollama_chat_read_timeout_single_long_attempt():
     assert "CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S" in str(ei.value)
 
 
-def test_b13_lmstudio_message_order():
+def test_b13_lmstudio_message_order() -> None:
     p = LMStudioProvider(_settings())
     wire = p._wire_messages([
         Message(role="system", content="sys"),
@@ -176,7 +181,7 @@ def test_b13_lmstudio_message_order():
     assert wire[1].content.startswith("first")
 
 
-def test_b11_import_capability_warnings():
+def test_b11_import_capability_warnings() -> None:
     from api.system import _import_capability_warnings
 
     none = _import_capability_warnings([])

@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -126,7 +126,7 @@ async def _get_frequency(session: AsyncSession, *, corpus_id: str, unit: str = "
 async def _compute_collocations(session: AsyncSession, *, corpus_id: str, node: str,
                                  window: int = 5, min_freq: int = 3,
                                  measures: list[str] | None = None,
-                                 level: str = "lemma",
+                                 level: Literal["word", "lemma"] = "lemma",
                                  span_left: int | None = None,
                                  span_right: int | None = None,
                                  pos_exclude: list[str] | None = None,
