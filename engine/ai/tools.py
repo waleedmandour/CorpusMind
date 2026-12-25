@@ -125,13 +125,32 @@ async def _get_frequency(session: AsyncSession, *, corpus_id: str, unit: str = "
 
 async def _compute_collocations(session: AsyncSession, *, corpus_id: str, node: str,
                                  window: int = 5, min_freq: int = 3,
-                                 measures: list[str] | None = None) -> dict:
+                                 measures: list[str] | None = None,
+                                 level: str = "lemma",
+                                 span_left: int | None = None,
+                                 span_right: int | None = None,
+                                 pos_exclude: list[str] | None = None,
+                                 stopword_list_id: str | None = None,
+                                 normalize_arabic: bool = False) -> dict:
+    """v2.0.8 (B4): accept the analysis panel's full parameter set so the
+    tool's numbers MATCH the panel (the panel computes at LEMMA level —
+    the old tool default was "word"). stopword_list_id resolves exactly
+    like the analysis endpoint resolves it."""
+    from api.wordlists import resolve_stopword_set
+
+    stopword_set = await resolve_stopword_set(session, stopword_list_id)
     r = await compute_collocations(
-        session, corpus_id, node, window=window, min_freq=min_freq, measures=measures, limit=20,
+        session, corpus_id, node, level=level, window=window,
+        span_left=span_left, span_right=span_right, min_freq=min_freq,
+        measures=measures, pos_exclude=pos_exclude, stopword_set=stopword_set,
+        normalize_arabic=normalize_arabic, limit=20,
     )
     return {
         "node": r.node,
         "window": r.window,
+        "min_freq": r.min_freq,
+        "span_left": r.span_left,
+        "span_right": r.span_right,
         "measures": r.measures,
         "top_collocates": r.rows,
     }
@@ -722,8 +741,15 @@ TOOL_SCHEMAS: list[dict] = [
                 "properties": {
                     "corpus_id": {"type": "string"},
                     "node": {"type": "string", "description": "The node word"},
+                    "level": {"type": "string", "enum": ["word", "lemma"], "default": "lemma",
+                              "description": "Match the analysis panel (lemma default)"},
                     "window": {"type": "integer", "default": 5},
                     "min_freq": {"type": "integer", "default": 3},
+                    "span_left": {"type": "integer"},
+                    "span_right": {"type": "integer"},
+                    "pos_exclude": {"type": "array", "items": {"type": "string"}},
+                    "stopword_list_id": {"type": "string"},
+                    "normalize_arabic": {"type": "boolean"},
                 },
                 "required": ["corpus_id", "node"],
             },

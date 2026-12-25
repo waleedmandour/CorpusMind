@@ -89,6 +89,7 @@ async def _resilient_send(
     attempts: int = _ATTEMPTS,
     sleep: Sleep = asyncio.sleep,
     discard_response: Callable[[httpx.Response], Awaitable[None]] | None = None,
+    retry_read_timeout: bool = True,
 ) -> httpx.Response:
     """Drive `send` with the transient-retry policy above.
 
@@ -102,6 +103,11 @@ async def _resilient_send(
         except httpx.TransportError as e:
             if attempt == attempts:
                 raise  # caller's existing except httpx.HTTPError wraps it
+            # v2.0.8 (B12): a LOCAL chat read timeout is NOT transient — the
+            # model is simply still generating. Chat gets ONE longer
+            # (configurable) attempt instead of 3×60 s, then a clear error.
+            if isinstance(e, httpx.ReadTimeout) and not retry_read_timeout:
+                raise
             wait = next_wait_s(attempt, None)
             log.warning(
                 "provider_retry",
@@ -138,15 +144,21 @@ async def post_with_resilience(
     label: str = "post",
     attempts: int = _ATTEMPTS,
     sleep: Sleep = asyncio.sleep,
+    retry_read_timeout: bool = True,
 ) -> httpx.Response:
     """POST with the transient-retry policy. Returns the final response
     (any status); re-raises the last transport error once the budget is
-    spent, preserving every caller's existing error contract."""
+    spent, preserving every caller's existing error contract.
+
+    v2.0.8 (B12): ``retry_read_timeout=False`` — used for LOCAL chat —
+    re-raises a read timeout immediately instead of burning the retry
+    budget on a model that is simply still generating."""
     return await _resilient_send(
         lambda: client.post(path, json=json, timeout=timeout),
         label=label,
         attempts=attempts,
         sleep=sleep,
+        retry_read_timeout=retry_read_timeout,
     )
 
 

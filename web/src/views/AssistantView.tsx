@@ -38,6 +38,15 @@ export function AssistantView() {
   const cid = useApp((s) => s.activeCorpusId);
   const storeModel = useApp((s) => s.selectedOllamaModel);
   const setActiveNav = useUI((s) => s.setActiveNav);
+  // v2.0.8 (B9): provider + PER-PROVIDER model live in the shared store —
+  // storeModel (the Settings Ollama pick) only applies to the Ollama
+  // provider; an Ollama model name must never reach LM Studio/cloud.
+  const assistantProvider = useApp((s) => s.assistantProvider);
+  const setAssistantProvider = useApp((s) => s.setAssistantProvider);
+  const modelByProvider = useApp((s) => s.assistantModelByProvider);
+  const setAssistantModelForProvider = useApp((s) => s.setAssistantModelForProvider);
+  const analysisNode = useApp((s) => s.analysisNode);
+  const analysisParams = useApp((s) => s.analysisParams);
   const studentMode = useUI((s) => s.studentMode);
   // v1.2.9 Student Mode (classroom client): the engine forces the teacher's
   // classroom model for every student chat, so the provider/model pickers
@@ -65,32 +74,46 @@ export function AssistantView() {
   const pwaEngineOffline = !isTauri && !studentClient && health.isFetched && health.data?.status !== "ok";
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
-  const [provider, setProvider] = useState<"ollama" | "lmstudio" | "cloud">("ollama");
-  const [localModel, setLocalModel] = useState<string>("");
+  const provider = assistantProvider;
+  const setProvider = (p: "ollama" | "lmstudio" | "cloud") => setAssistantProvider(p);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [showStudentInput, setShowStudentInput] = useState<number | null>(null);
 
-  // The effective model: store-loaded takes priority, then local selection, then auto
-  const selectedModel = storeModel || localModel;
+  // v2.0.8 (B9): the model of the SELECTED provider only.
+  const selectedModel = modelByProvider[provider] ?? (provider === "ollama" ? (storeModel ?? "") : "");
+  const setSelectedModel = (m: string) => setAssistantModelForProvider(provider, m);
   const [studentText, setStudentText] = useState("");
 
   const tools = useQuery({ queryKey: ["tools"], queryFn: api.listTools });
   const providers = useQuery({ queryKey: ["providers"], queryFn: api.providers });
 
-  // List installed Ollama models for the model selector
-  const ollamaModels = useQuery({
-    queryKey: ["ollama-models"],
-    queryFn: () => api.listModels("ollama"),
-    enabled: provider === "ollama",
+  // v2.0.8 (B9): list models for the CURRENT provider — LM Studio included,
+  // so every installed or imported model is selectable there too.
+  const providerModels = useQuery({
+    queryKey: ["provider-models", provider],
+    queryFn: () => api.listModels(provider),
+    enabled: provider === "ollama" || provider === "lmstudio",
     refetchInterval: 10_000,
   });
 
   // Auto-select the first available model when none is selected
   useEffect(() => {
-    if (provider === "ollama" && !storeModel && !localModel && ollamaModels.data && ollamaModels.data.models.length > 0) {
-      setLocalModel(ollamaModels.data.models[0]);
+    if ((provider === "ollama" || provider === "lmstudio") && !selectedModel
+        && providerModels.data && providerModels.data.models.length > 0) {
+      setSelectedModel(providerModels.data.models[0]);
     }
-  }, [provider, storeModel, localModel, ollamaModels.data]);
+  }, [provider, selectedModel, providerModels.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // v2.0.8 (B9): a stored model that is no longer installed (deleted,
+  // un-imported) is cleared so Auto takes over instead of a 404.
+  useEffect(() => {
+    if (selectedModel && providerModels.data) {
+      const installed = providerModels.data.models;
+      if (installed.length > 0 && !installed.includes(selectedModel)) {
+        setAssistantModelForProvider(provider, "");
+      }
+    }
+  }, [provider, selectedModel, providerModels.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // v1.2.14 (P2.2): AbortController ref for the in-flight chat turn.
   // Mirrors the FloatingAssistant pattern; used by the Cancel button.
@@ -114,6 +137,9 @@ export function AssistantView() {
         model: selectedModel || null,
         conversation_id: conversationId,
         corpus_id: cid,
+        // v2.0.8 (B8): the current analysis node + panel settings.
+        node: analysisNode ?? undefined,
+        analysis_params: analysisParams ?? undefined,
       }, abortRef.current.signal);
     },
     onSuccess: (turn: ChatTurnResponse) => {
@@ -252,7 +278,7 @@ export function AssistantView() {
         {!studentClient && (
         <>
         <h3>Model Provider</h3>
-        <select value={provider} onChange={(e) => { setProvider(e.target.value as typeof provider); setLocalModel(""); }}>
+        <select value={provider} onChange={(e) => { setProvider(e.target.value as typeof provider); }}>
           <option value="ollama">Ollama (local)</option>
           <option value="lmstudio">LM Studio (local)</option>
           <option value="cloud">Cloud (opt-in)</option>
@@ -261,16 +287,17 @@ export function AssistantView() {
           {providerHealthy ? "Connected" : "Offline"}
         </div>
 
-        {provider === "ollama" && ollamaModels.data && ollamaModels.data.models.length > 0 && (
+        {(provider === "ollama" || provider === "lmstudio") && providerModels.data
+          && providerModels.data.models.length > 0 && (
           <>
             <h3>Loaded Model</h3>
             <select
               value={selectedModel}
-              onChange={(e) => setLocalModel(e.target.value)}
+              onChange={(e) => setSelectedModel(e.target.value)}
               className="model-select"
             >
               <option value="">Auto (default)</option>
-              {ollamaModels.data.models.map((m) => (
+              {providerModels.data.models.map((m) => (
                 <option key={m} value={m}>{m}</option>
               ))}
             </select>
@@ -281,8 +308,11 @@ export function AssistantView() {
             )}
           </>
         )}
-        {provider === "ollama" && ollamaModels.data?.models.length === 0 && (
+        {provider === "ollama" && providerModels.data?.models.length === 0 && (
           <p className="hint">No models installed. Go to Settings to download one.</p>
+        )}
+        {provider === "lmstudio" && providerModels.data?.models.length === 0 && (
+          <p className="hint">No models found in LM Studio. Load one in LM Studio first.</p>
         )}
         </>
         )}

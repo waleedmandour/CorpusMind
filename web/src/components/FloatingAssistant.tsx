@@ -47,7 +47,15 @@ export function FloatingAssistant() {
   const activeNav = useUI((s) => s.activeNav);
   const lang = useUI((s) => s.lang);
   const activeCorpusId = useApp((s) => s.activeCorpusId);
-  const model = useApp((s) => s.selectedOllamaModel);
+  // v2.0.8 (B8): provider/model shared with the full AssistantView; the
+  // analysis panel's current node + settings ride along (B4 numbers match).
+  const provider = useApp((s) => s.assistantProvider);
+  const modelByProvider = useApp((s) => s.assistantModelByProvider);
+  const analysisNode = useApp((s) => s.analysisNode);
+  const analysisParams = useApp((s) => s.analysisParams);
+  const storeOllamaModel = useApp((s) => s.selectedOllamaModel);
+  const model =
+    modelByProvider[provider] ?? (provider === "ollama" ? storeOllamaModel : undefined);
   // v1.2.14-2 (PWA): student-client mode routes chat to the classroom
   // server, not the local engine — the offline gate below must not touch it.
   const studentClient = useUI((s) => s.studentClient);
@@ -96,7 +104,7 @@ export function FloatingAssistant() {
     queryKey: ["ai-dynamic-suggestions", lang, activeCorpusId, model],
     queryFn: () =>
       api.getDynamicSuggestions({
-        provider: "ollama",
+        provider,
         model: model ?? null,
         corpus_id: activeCorpusId,
         language: lang,
@@ -131,11 +139,14 @@ export function FloatingAssistant() {
       const context = `${lang === "ar" ? "المستخدم يعرض حاليًا" : "The user is currently viewing the"} "${navLabel(activeNav, lang)}" ${lang === "ar" ? "شاشة التحليل." : "analysis screen."}`;
       const resp: ChatTurnResponse = await api.chat({
         message: msg,
-        provider: "ollama",
+        provider,
         model: model ?? undefined,
         conversation_id: conversationId,
         corpus_id: activeCorpusId,
         context,
+        // v2.0.8 (B8): the current analysis node + panel settings.
+        node: analysisNode ?? undefined,
+        analysis_params: analysisParams ?? undefined,
       }, signal);
       setConversationId(resp.conversation_id);
       setMessages((m) => [
@@ -191,7 +202,7 @@ export function FloatingAssistant() {
         <div className="ai-drawer" role="dialog" aria-label={t(lang, "ai_drawer_title")}>
           <div className="ai-drawer-header">
             <strong>{t(lang, "ai_drawer_title")}</strong>
-            <span className="ai-drawer-model">{model || "auto"}</span>
+            <span className="ai-drawer-model">{`${provider}${model ? ` · ${model}` : " · auto"}`}</span>
             <button
               className="ai-drawer-close"
               onClick={() => setOpen(false)}

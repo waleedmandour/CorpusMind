@@ -5,9 +5,22 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+type AssistantProvider = "ollama" | "lmstudio" | "cloud";
+
 interface AppState {
   activeProjectId: string | null;
   activeCorpusId: string | null;
+  /** v2.0.8 (B8): the AI provider shared by BOTH assistant windows. */
+  assistantProvider: AssistantProvider;
+  /** v2.0.8 (B9): model kept PER provider — an Ollama model name must
+   *  never reach LM Studio/cloud. */
+  assistantModelByProvider: Partial<Record<AssistantProvider, string>>;
+  /** v2.0.8 (B8): the analysis panel's current node + settings. */
+  analysisNode: string | null;
+  analysisParams: Record<string, unknown> | null;
+  setAssistantProvider: (p: AssistantProvider) => void;
+  setAssistantModelForProvider: (p: AssistantProvider, model: string) => void;
+  setAnalysisContext: (node: string | null, params: Record<string, unknown> | null) => void;
   /** The corpus chosen as "reference" for keyness comparisons (uploaded corpus). */
   referenceCorpusId: string | null;
   /** v0.1.17: The name of an installed bundled reference frequency list
@@ -32,6 +45,10 @@ export const useApp = create<AppState>()(
       referenceCorpusId: null,
       selectedReferenceName: null,
       selectedOllamaModel: null,
+      setAssistantProvider: (assistantProvider) => set({ assistantProvider }),
+      setAssistantModelForProvider: (p, model) =>
+        set((s) => ({ assistantModelByProvider: { ...s.assistantModelByProvider, [p]: model } })),
+      setAnalysisContext: (analysisNode, analysisParams) => set({ analysisNode, analysisParams }),
       setActiveProject: (activeProjectId) => set({ activeProjectId, activeCorpusId: null }),
       setActiveCorpus: (activeCorpusId) => set({ activeCorpusId }),
       setReferenceCorpus: (referenceCorpusId) => set({ referenceCorpusId }),

@@ -300,6 +300,9 @@ function FrequencyPanel({ cid }: { cid: string }) {
 
 function CollocationPanel({ cid }: { cid: string }) {
   const lang = useUI((s) => s.lang);
+  // v2.0.8 (B8): publish node + settings so BOTH assistant windows ground
+  // their tool calls on what the screen shows (B4 parity).
+  const setAnalysisContext = useApp((s) => s.setAnalysisContext);
   const [node, setNode] = useState("");
   const [level, setLevel] = useState<"word" | "lemma">("lemma");
   const [window, setWindow] = useState(5);
@@ -342,6 +345,17 @@ function CollocationPanel({ cid }: { cid: string }) {
       nm: normalizeArabic,
     });
   };
+
+  // v2.0.8 (B8): keep the shared assistant state in step with the screen.
+  useEffect(() => {
+    if (!submitted) return;
+    setAnalysisContext(submitted.n, {
+      level: submitted.l, window: submitted.w, span_left: submitted.sl,
+      span_right: submitted.sr, min_freq: submitted.mf,
+      stopword_list_id: submitted.sw, pos_exclude: submitted.pe,
+      normalize_arabic: submitted.nm,
+    });
+  }, [submitted, setAnalysisContext]);
 
   const exportStatus = useExportStatus();
 

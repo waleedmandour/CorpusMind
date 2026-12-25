@@ -923,6 +923,32 @@ class OllamaImportRequest(BaseModel):
     file_path: str = Field(..., description="Absolute path to the .gguf file on disk, picked via the file dialog")
 
 
+def _import_capability_warnings(capabilities: list[str]) -> list[str]:
+    """v2.0.8 (B11): readable warnings for an imported model's missing
+    capabilities (Ollama /api/tags names: 'completion', 'tools', ...).
+    A bare 'FROM <file>' Modelfile has no template — say so."""
+    if not capabilities:
+        return [
+            "The imported model did not report any capabilities — it may lack a chat "
+            "template (a bare 'FROM <file>' Modelfile has none). Try 'ollama run "
+            "<model>' once; if it answers, chat works.",
+        ]
+    warnings: list[str] = []
+    if "completion" not in capabilities:
+        warnings.append(
+            "The imported model does NOT advertise chat support ('completion') — a bare "
+            "'FROM <file>' Modelfile has no template. It may only complete text; create "
+            "it from an existing chat model (or add a TEMPLATE) for chat use."
+        )
+    if "tools" not in capabilities:
+        warnings.append(
+            "The imported model does NOT advertise tool support — the grounded "
+            "Assistant will fall back to engine-run tools with plain answers, but "
+            "interactive tool calling needs a tool-capable model."
+        )
+    return warnings
+
+
 @router.post("/ollama/import")
 async def ollama_import(req: OllamaImportRequest, request: Request) -> dict:
     """Import a local .gguf file as an Ollama model via `ollama create`.
@@ -1029,10 +1055,32 @@ async def ollama_import(req: OllamaImportRequest, request: Request) -> dict:
             raise HTTPException(500, f"ollama create failed: {result.stderr}")
 
         log.info("ollama_import_success", model=model_name)
+
+        # v2.0.8 (B11): a bare "FROM <file>" Modelfile has no TEMPLATE —
+        # Ollama defaults it, which usually means a COMPLETION-only model.
+        # Probe the imported model's capabilities (never guessed) and WARN
+        # when chat or tool support is missing.
+        capabilities: list[str] = []
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                r_tags = await client.get(f"{base_url}/api/tags")
+                if r_tags.status_code == 200:
+                    for m in r_tags.json().get("models", []):
+                        if m.get("name") in (model_name, f"{model_name}:latest"):
+                            capabilities = list(m.get("capabilities") or [])
+                            break
+        except Exception as e:
+            log.warning("ollama_import_caps_probe_failed", error=str(e))
+        warnings = _import_capability_warnings(capabilities)
+        message = f"Model '{model_name}' imported. It now appears in your Ollama model list."
+        if warnings:
+            message += " Note: " + " ".join(warnings)
         return {
             "ok": True,
             "model": model_name,
-            "message": f"Model '{model_name}' imported. It now appears in your Ollama model list.",
+            "capabilities": capabilities,
+            "warnings": warnings,
+            "message": message,
         }
     except subprocess.TimeoutExpired:
         raise HTTPException(504, "ollama create timed out (5 min). The file may be too large.") from None
