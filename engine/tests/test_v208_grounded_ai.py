@@ -28,7 +28,8 @@ from typing import TYPE_CHECKING, Any, cast
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ai.providers import ChatResponse as ProviderChatResponse, ModelProvider
+from ai.providers import ChatResponse as ProviderChatResponse
+from ai.providers import ModelProvider
 
 if TYPE_CHECKING:
     from stats.service import CollocationResult
@@ -38,6 +39,7 @@ from ai.assistant import (
     _resolve_collocation_node,
     _user_message_needs_tools,
 )
+
 
 def _swap_execute_tool(mod: Any, fake: Any) -> Any:
     """Swap ai.assistant's module-level execute_tool hook for a fake and
@@ -417,7 +419,7 @@ def test_tool_wrapper_resolves_stopword_list_id(monkeypatch: pytest.MonkeyPatch)
 
     captured: dict[str, object] = {}
 
-    async def _fake_cc(session: object, cid: str, node: str, **kw: Any) -> "CollocationResult":
+    async def _fake_cc(session: object, cid: str, node: str, **kw: Any) -> CollocationResult:
         captured.update(kw)
         from stats.service import CollocationResult
 
