@@ -48,7 +48,12 @@ jobs:
           # explicitly here (plus its runtime deps that aren't auto-pulled)
           # so the 9 tests in test_phase3_arabic.py that actually exercise
           # Arabic morphology can run in CI instead of being skipped.
-          pip install camel-tools docopt pyrsistent muddler emoji
+          # scikit-learn is pinned to the same version the [arabic] extra
+          # pins: DIDModel6 ships as a pickled sklearn 1.9.0 pipeline, and
+          # cross-version unpickling warns ("might lead to invalid results")
+          # and can silently shift the dialect-ID scores the frozen
+          # grounding gold records.
+          pip install camel-tools docopt pyrsistent muddler emoji scikit-learn==1.9.0
 
       - name: Cache CAMeL Tools data
         # camel_tools' morphology DB (~40 MB) + dialect-ID model (~128 MB)
