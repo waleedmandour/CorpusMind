@@ -68,6 +68,28 @@ once 1.0 ships. Until then, expect breaking changes between 0.x releases.
   export now reflects the active filters, wordlist and stopword settings
   shown on screen.
 
+### Changed
+- **Arabic analysis: CAMeL analysis ranking (defect A5 — separate PR) is now
+  OPT-IN, off by default.** `CamelBackend` takes `analyses[0]` verbatim, but
+  the MaxLikelihoodAnalyzer returns analyses in an internal order, not a
+  probability rank — ذهب can come out as the noun ذَهَاب ("gold") instead of
+  the verb ذَهَبَ ("went"), and إلى/على/في as nouns instead of prepositions.
+  Setting `CORPUSMIND_ARABIC_ANALYSIS_PROFILE=ranked` ranks analyses by
+  `pos_lex_logprob` (descending), tie-broken by `lex_logprob`, before the
+  first is taken. **The default profile stays `classic`** (the v2.0.9-line
+  behaviour): a context-free argmax also flips genuine readings — the
+  CI-provisioned agreement test caught طالبة ranking as verb/m although it
+  is noun/f — and stored tags must stay byte-reproducible against the
+  v2.0.9-line grounding gold and benchmarks. Ranking becomes the default
+  only after the planned context-aware evaluation (function-word and
+  suffix-agreement features over a hand-goldenized sample) passes. The
+  active profile is exposed on the backend info, and a profile switch opens
+  a new annotation version (`model_version` gains a ` (ranked)` suffix), so
+  corpora record which reading-selection produced their stored tags.
+  **Corpora need re-tagging after switching profiles**: re-run the Arabic
+  analysis to re-tag under the active profile; existing Token rows are not
+  migrated.
+
 ## [2.0.9] — 2026-12-21 (pre-release)
 
 Statistical-validity release: four engine statistics were computed on

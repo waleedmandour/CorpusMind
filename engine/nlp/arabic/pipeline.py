@@ -263,6 +263,12 @@ class ArabicBackendInfo:
     version: str
     model: str
     dialects_supported: list[str]
+    # v2.0.9-line (A5 follow-up): which reading-selection profile produced the
+    # tags — "classic" (analyzer's internal order, the line default) or
+    # "ranked" (pos_lex_logprob rank, opt-in). Carried into PipelineInfo so a
+    # profile switch opens a new AnnotationVersion (versioning per
+    # pipeline-change) while the classic default stays byte-identical.
+    analysis_profile: str = "classic"
 
 
 class ArabicBackend(Protocol):
@@ -274,6 +280,65 @@ class ArabicBackend(Protocol):
 # --------------------------------------------------------------------------- #
 # CAMeL Tools backend (default)
 # --------------------------------------------------------------------------- #
+
+
+def rank_analyses(analyses: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rank CAMeL analyses by probability (v2.0.8, defect A5).
+
+    The MaxLikelihoodAnalyzer returns analyses in an INTERNAL order, not a
+    ranked one — taking ``analyses[0]`` verbatim could store ذهب as the
+    noun ذَهَاب ("gold") instead of the verb ذَهَبَ ("went"), and prepositions
+    (إلى على في) as nouns. The documented rank order is:
+
+      1. ``pos_lex_logprob`` — the joint POS+lexeme probability, descending;
+      2. ``lex_logprob`` — the lexeme probability, as the tie-break.
+
+    Analyses without scores rank last (``-inf``); nothing is dropped, so
+    downstream code still sees every reading. Callers take the first entry.
+    """
+    def _score(a: dict) -> tuple[float, float]:
+        pos_lp = a.get("pos_lex_logprob")
+        lex_lp = a.get("lex_logprob")
+        try:
+            pos_val = float(pos_lp) if pos_lp is not None else float("-inf")
+        except (TypeError, ValueError):
+            pos_val = float("-inf")
+        try:
+            lex_val = float(lex_lp) if lex_lp is not None else float("-inf")
+        except (TypeError, ValueError):
+            lex_val = float("-inf")
+        return (-pos_val, -lex_val)
+
+    return sorted(analyses, key=_score)
+
+
+# --------------------------------------------------------------------------- #
+# Analysis profile (A5 follow-up): classic (default) vs ranked (opt-in)
+# --------------------------------------------------------------------------- #
+
+ANALYSIS_PROFILES = ("classic", "ranked")
+
+
+def analysis_profile() -> str:
+    """Resolve the CAMeL reading-selection profile.
+
+    ``classic`` (default) — take ``analyses[0]`` verbatim, exactly as the
+        v2.0.9 line did. Stored tags stay byte-identical to the v2.0.9-line
+        gold/benchmarks, so CI (which provisions the calima pack) reproduces
+        the published numbers; the grounding gold and the agreement tests
+        (طالبة → noun/f) pass unchanged.
+    ``ranked`` — apply :func:`rank_analyses` (pos_lex_logprob, then
+        lex_logprob) before taking the first, per defect A5. Opt-in via
+        ``CORPUSMIND_ARABIC_ANALYSIS_PROFILE=ranked`` while the context-aware
+        evaluation is pending: a context-free argmax also flips genuine
+        readings (طالبة ranks verb/m although it is noun/f), so flipping the
+        default is a reviewed, benchmark-gated event — not a default.
+
+    Unknown values fall back to ``classic`` (fail toward the reproducible
+    behaviour, never toward the experimental one).
+    """
+    raw = os.environ.get("CORPUSMIND_ARABIC_ANALYSIS_PROFILE", "classic").strip().lower()
+    return raw if raw in ANALYSIS_PROFILES else "classic"
 
 
 # Map CAMeL dialect DB names to friendly labels
@@ -294,6 +359,17 @@ class CamelBackend:
       - camel_tools.utils.dediac.dediac_ar for diacritics removal
       - camel_tools.utils.charmap.CharMapper for Buckwalter transliteration
       - camel_tools.utils.normalize for character normalization
+
+    v2.0.8 (defect A5), opt-in since the v2.0.9 line: the analyzer's
+    analyses are ranked by pos_lex_logprob then lex_logprob before the first
+    one is taken — but only under ``CORPUSMIND_ARABIC_ANALYSIS_PROFILE=ranked``
+    (see :func:`analysis_profile`). The classic default keeps the analyzer's
+    internal order so stored tags stay reproducible against the v2.0.9-line
+    gold; ranking becomes the default only after the context-aware
+    evaluation passes. Corpora tagged under a profile keep that profile's
+    readings; re-run the Arabic analysis (re-tag the corpus) to switch —
+    a profile switch opens a new AnnotationVersion (model_version carries a
+    " (ranked)" suffix under the ranked profile).
     """
 
     name = "camel"
@@ -364,6 +440,7 @@ class CamelBackend:
             version=camel_tools.__version__ if hasattr(camel_tools, "__version__") else "1.5+",
             model=db_name,
             dialects_supported=list(_CAMEL_DIALECT_DBS.keys()),
+            analysis_profile=analysis_profile(),
         )
         log.info("camel_loaded", model=db_name)
 
@@ -407,8 +484,23 @@ class CamelBackend:
                 )
                 continue
 
-            # Take the first analysis (CAMeL returns analyses ranked by frequency)
-            a = analyses[0]
+            # v2.0.8 (defect A5) — opt-in since the v2.0.9 line: rank the
+            # analyses before taking the first ONLY under the ranked profile
+            # (CORPUSMIND_ARABIC_ANALYSIS_PROFILE=ranked). The default stays
+            # classic: the context-free argmax also flips genuine readings
+            # (طالبة ranks verb/m although it is noun/f), and the stored tags
+            # must stay reproducible for the v2.0.9-line gold and benchmarks.
+            # The analyzer's internal order is NOT a probability rank — the
+            # classic `analyses[0]` could store ذهب as the noun ذَهَاب instead
+            # of the verb ذَهَبَ, and إلى/على/في as nouns instead of
+            # prepositions; that known trade-off is exactly why ranking is
+            # evaluated (Phase 3: context-aware features) before it becomes
+            # the default.
+            # NOTE: corpora tagged before this change keep the unranked
+            # analyses in their stored versions — re-run the Arabic analysis
+            # (re-tag the corpus) to benefit; existing Token rows are not
+            # migrated.
+            a = rank_analyses(analyses)[0] if analysis_profile() == "ranked" else analyses[0]
             number = a.get("num", "")
             gender = a.get("gen", "")
             # Detect broken plural (جمع تكسير): plural noun whose pattern is not
@@ -793,10 +885,14 @@ class ArabicPipeline:
 
         if self._info is None:
             bi = self._backend.info()
+            # Annotation-version discipline (§4.8): a profile switch is a
+            # pipeline change, so it must open a new AnnotationVersion. The
+            # classic default stays byte-identical to the v2.0.9 line.
+            version_suffix = "" if bi.analysis_profile == "classic" else f" ({bi.analysis_profile})"
             self._info = PipelineInfo(
                 backend=f"arabic-{bi.name}",
                 model_name=bi.model,
-                model_version=bi.version,
+                model_version=f"{bi.version}{version_suffix}",
                 spacy_version="(CAMeL Tools)",
                 language="ar",
             )
