@@ -50,6 +50,7 @@ async def test_b10_tools_go_to_native_api_chat_with_options():
     try:
         resp = await p.chat(
             [Message(role="user", content="hi")], tools=[{"type": "function", "function": {"name": "ping", "parameters": {}}}],
+            native_tools=True,
         )
     finally:
         p._client = orig
@@ -65,6 +66,8 @@ async def test_b10_tools_go_to_native_api_chat_with_options():
 
 @pytest.mark.asyncio
 async def test_b10_v1_fallback_when_native_rejects_tools():
+    """With native_tools opted IN, a native rejection falls back to the
+    OpenAI-compat path (which keeps its own 400-retry machinery)."""
     calls: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -77,12 +80,37 @@ async def test_b10_v1_fallback_when_native_rejects_tools():
     orig = _swap(p, httpx.MockTransport(handler))
     try:
         resp = await p.chat([Message(role="user", content="hi")],
-                            tools=[{"type": "function", "function": {"name": "ping", "parameters": {}}}])
+                            tools=[{"type": "function", "function": {"name": "ping", "parameters": {}}}],
+                               native_tools=True)
     finally:
         p._client = orig
         await orig.aclose()
     assert resp.content == "via-v1"
     assert calls == ["/api/chat", "/v1/chat/completions"], "/v1 stays the fallback"
+@pytest.mark.asyncio
+async def test_b10_native_tools_is_opt_in():
+    """v2.0.9 compat (review 0.1): by DEFAULT tools run on the OpenAI-compat
+    /v1 path with the 2-call 400-retry contract; the native tools path is
+    opt-in per call (native_tools=True) or via CORPUSMIND_OLLAMA_NATIVE_TOOLS=1."""
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        body = json.loads(request.content.decode())
+        if "tools" in body:
+            return httpx.Response(400, json={"error": "model does not support tools"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Tools were unavailable, but here is my answer."}}]})
+
+    p = OllamaProvider(_settings())
+    orig = _swap(p, httpx.MockTransport(handler))
+    try:
+        resp = await p.chat([Message(role="user", content="hi")],
+                            tools=[{"type": "function", "function": {"name": "ping", "parameters": {}}}])
+    finally:
+        p._client = orig
+        await orig.aclose()
+    assert resp.content == "Tools were unavailable, but here is my answer."
+    assert calls == ["/v1/chat/completions", "/v1/chat/completions"], "no native attempt by default"
 
 
 @pytest.mark.asyncio

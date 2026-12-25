@@ -1150,6 +1150,7 @@ class OllamaProvider(ModelProvider):
         timeout: float | None = 60.0,
         json_mode: bool = False,
         max_tokens: int | None = None,
+        native_tools: bool | None = None,
     ) -> ChatResponse:
         model_name = model or self.default_model
         is_qwen3 = self._is_qwen3(model_name)
@@ -1193,7 +1194,14 @@ class OllamaProvider(ModelProvider):
         # (Ollama >= 0.4). /v1/chat/completions cannot set options.num_ctx
         # at all. /v1 remains the FALLBACK when the server rejects the
         # tool payload (older releases, proxies).
-        if tools:
+        # v2.0.9 compat (review 0.1): the v2.0.9 wire contract — one /v1
+        # attempt with tools, one 400-retry without — is the DEFAULT.
+        # The native tools path is opt-in: the assistant tool loop passes
+        # native_tools=True, or set CORPUSMIND_OLLAMA_NATIVE_TOOLS=1.
+        native_tools_eff = native_tools if native_tools is not None else (
+            os.environ.get("CORPUSMIND_OLLAMA_NATIVE_TOOLS", "0") == "1"
+        )
+        if tools and native_tools_eff:
             # Same defense-in-depth as the /v1 fallback: strip the
             # non-portable JSON-Schema keywords older Ollama releases 400 on.
             payload["tools"] = sanitize_tools_for_compat(tools)
@@ -1233,6 +1241,22 @@ class OllamaProvider(ModelProvider):
                     f"[ollama] empty translation. Model: {model_name}. Raw: {_debug_raw(raw_text)}"
                 )
             return ChatResponse(content=content, model=model_name, provider=self.name, raw=data)
+
+        if tools:
+            # v2.0.9 wire contract (review 0.1): unless the native tools
+            # path was opted into above (assistant tool loop passes
+            # native_tools=True, or CORPUSMIND_OLLAMA_NATIVE_TOOLS=1),
+            # tools run on the OpenAI-compat /v1 machinery with its
+            # 2-call 400-retry — exactly as in unmodified v2.0.9.
+            return await self._chat_openai_compat(
+                messages,
+                model=model_name,
+                temperature=temperature,
+                tools=tools,
+                timeout=timeout,
+                json_mode=json_mode,
+                max_tokens=max_tokens,
+            )
 
         try:
             log.info(

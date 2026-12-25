@@ -52,9 +52,11 @@ once 1.0 ships. Until then, expect breaking changes between 0.x releases.
   data (B6), and engine-run tool results reach non-tool models as a plain
   user message (B7)** so tool-less local models still answer over the
   computed table.
-- **Ollama tool calls run on the native `/api/chat` endpoint (B10)** with
-  the same options as chat; a rejection falls back to the OpenAI-style
-  path. Import capability checks warn instead of failing (B11); local
+- **Ollama tool calls can run on the native `/api/chat` endpoint (B10)**
+  with the same options as chat; a rejection falls back to the OpenAI-style
+  path. Review 0.1: this is opt-in per call (the assistant tool loop) or
+  via `CORPUSMIND_OLLAMA_NATIVE_TOOLS=1` — the default wire contract is
+  unchanged v2.0.9 (one /v1 attempt with tools, one 400-retry without). Import capability checks warn instead of failing (B11); local
   providers use a single long read attempt instead of short retries
   (B12); LM Studio keeps strict message order with the merged user run
   folding the trailing system message (B13).
