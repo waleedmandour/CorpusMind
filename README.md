@@ -2,7 +2,7 @@
 
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.23216073-blue)](https://doi.org/10.5281/zenodo.23216073)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](https://www.gnu.org/licenses/agpl-3.0.html)
-[![GitHub release](https://img.shields.io/badge/release-v2.0.8-blue)](https://github.com/waleedmandour/CorpusMind/releases)
+[![GitHub release](https://img.shields.io/badge/release-v2.0.9-blue)](https://github.com/waleedmandour/CorpusMind/releases)
 [![CI](https://github.com/waleedmandour/CorpusMind/actions/workflows/ci.yml/badge.svg)](https://github.com/waleedmandour/CorpusMind/actions/workflows/ci.yml)
 
 > A local-first, AI-native research environment for corpus linguistics and multimodal discourse analysis.
@@ -34,9 +34,9 @@ run entirely on the researcher's own machine.
 
 ## Status
 
-**Current release: v2.0.8** — the text suite is fully functional.
+**Current release: v2.0.9** — the text suite is fully functional.
 
-**Language support (v2.0.8):**
+**Language support (v2.0.9):**
 
 | Language | Script | Coverage |
 | --- | --- | --- |
@@ -61,15 +61,17 @@ and a **multi-taxonomy Discourse page** (Hyland 2005 metadiscourse, Halliday &
 Hasan 1976 cohesion, Martin & White 2005 Appraisal, and the CLAWS/USAS
 semantic tagset — each result cites its taxonomy).
 
-**Suite B (Vision):** lives in the companion repo — the vision workbench
-(image ingestion with OCR, Visual Grammar, multimodal alignment, Vision-LM
-describe with a consent-gated ethical guardrail, batch analysis) is now
-maintained as **CorpusMind Lens** at
-[waleedmandour/CorpusMind-Lens](https://github.com/waleedmandour/CorpusMind-Lens);
-this repository ships only the CorpusMind text-analysis app.
+**Suite B (Vision):** the dedicated vision desktop experience is the
+companion repo **CorpusMind Lens** at
+[waleedmandour/CorpusMind-Lens](https://github.com/waleedmandour/CorpusMind-Lens).
+The engine in THIS repository still carries the full vision/multimodal API
+surface the Lens shell is built on (36 REST routes across `api/vision.py`
+and `api/visual_corpus.py`: image ingestion with OCR, Visual Grammar,
+multimodal alignment, Vision-LM describe with a consent-gated ethical
+guardrail, batch analysis) — only the Lens desktop shell lives elsewhere.
 
 **Both apps:** a web app + a Tauri 2 desktop shell (CorpusMind here,
-CorpusMind Lens in its own repo), 1047+ backend tests, ruff-clean,
+CorpusMind Lens in its own repo), 1057+ backend tests, ruff-clean,
 self-hosted Docker image. The two apps connect via the versioned
 Companion-Mode API when both are installed.
 
@@ -115,7 +117,7 @@ These translate the [research-basis gap analysis](docs/AI_AGENT_BUILD_PROMPT.md#
 3. **Effect size and significance, always together.** A "key" word is never reported as important on frequency-of-occurrence-in-a-huge-corpus grounds alone — Log Ratio, %DIFF, Simple Maths, and Odds Ratio ride alongside log-likelihood, and significance is reported with exact per-word p-values plus Benjamini–Hochberg-corrected q-values (`q_bh < 0.05`), never per-word thresholds alone.
 4. **Zero-code, not zero-transparency.** Every one-click automatic output (a POS tag, a keyness list, a "power relation" score) is inspectable: the user can always see which model / formula / version produced it, and can export that as citeable methodology text.
 5. **Interpretive claims are hypotheses, framework-lensed, not facts.** Anything in the CDA / MCDA / ideology / power / persuasion family is labeled with the theoretical framework that produced it and phrased as *"under a [Framework] reading, X may indicate Y"* — never as a bare assertion.
-6. **Arabic is a first-class citizen, not a bolt-on.** RTL layout, dialect-aware tooling, and the CAMeL Tools / SinaTools / Farasa ecosystem are part of the core architecture from day one.
+6. **Arabic is a first-class citizen, not a bolt-on.** RTL layout, dialect-aware tooling, and the CAMeL Tools backend (morphology, dialect ID, diacritization) are part of the core architecture from day one. Farasa and SinaTools have defined interface stubs in `nlp/arabic/pipeline.py` but are not wired yet — installing either raises `NotImplementedError`; use CAMeL Tools.
 7. **Practical scale, honestly stated.** Currently tested with corpora up to ~100K tokens on consumer hardware. Analysis queries run as per-query SQL over the token table with bounded in-memory sets (v1.2.10: frequent-node collocations use a bounded self-join rather than a per-query token-stream load; concordance fetches are capped). On ~100K tokens expect roughly a second per collocation query and a few seconds per concordance query; when a whole classroom queries at once, CPU-bound requests serialize and waits stretch accordingly (Student Mode surfaces this in the UI). A SQLite FTS5 positional index for production-scale corpora (millions of tokens) is a roadmap item, not yet implemented.
 8. **Reproducibility is a feature.** Every project pins the exact tokenizer, tagger, model, and formula versions used, and can emit a "Methods" paragraph for a paper's methodology section.
 9. **Consent and restraint around biometric-adjacent features.** Facial/body "age group," "gender presentation," "emotion," "gaze," and dominance/submission inference ship as an opt-in module, disabled by default, and never perform identity recognition or re-identification of real individuals.
@@ -145,7 +147,7 @@ Health check:
 
 ```bash
 curl http://127.0.0.1:8765/api/v1/health
-# {"status":"ok","engine":"corpusmind-engine","version":"2.0.8"}
+# {"status":"ok","engine":"corpusmind-engine","version":"2.0.9"}
 ```
 
 ### 2. Run the web frontend
@@ -276,7 +278,7 @@ corpusmind/
 │   ├── ingestion/     # upload, cleaning, encoding/language detection
 │   ├── nlp/           # tokenization, POS, lemmatization, dependency parsing
 │   │   ├── general/   # spaCy / Stanza pipelines (ur/hi/fa via Stanza when installed)
-│   │   ├── arabic/    # CAMeL Tools, Farasa, SinaTools, CamelParser2.0 wrapper
+│   │   ├── arabic/    # CAMeL Tools backend (Farasa/SinaTools stubs planned)
 │   │   ├── languages.py  # per-language capability registry (GET /api/v1/languages)
 │   │   ├── normalizers.py  # ar/fa/ur/hi normalization (SQL scalars mirror these)
 │   │   └── script_detect.py  # heuristic language detection guard
@@ -286,7 +288,7 @@ corpusmind/
 │   ├── multimodal/    # image-text alignment, cross-modal meaning, visual grammar scoring
 │   ├── ai/            # ModelProvider abstraction, RAG index, tool-calling layer, prompt templates
 │   ├── storage/       # corpus index, project DB, annotation store, versioning
-│   └── api/           # REST + WebSocket routes, OpenAPI schema
+│   └── api/           # REST routes (227 operations), OpenAPI schema
 ├── web/               # corpusmind-web — single frontend (web + embedded in Tauri)
 │   ├── src/
 │   └── public/
@@ -305,7 +307,7 @@ The single most important architectural call: **a headless engine, multiple shel
 A browser app is sandboxed code — it cannot itself run spaCy / Stanza / CAMeL
 Tools pipelines or a local LLM. A Tauri desktop app can. So we build one backend
 service (`corpusmind-engine`) that does all heavy lifting, one frontend
-(`corpusmind-web`) that talks only to its HTTP/WebSocket API, and ship that
+(`corpusmind-web`) that talks only to its HTTP API, and ship that
 frontend three ways: as a web app, embedded in Tauri, and as a self-hosted
 multi-user engine for labs.
 
@@ -438,7 +440,7 @@ If you use CorpusMind in your research, please cite it as:
 
 > Mandour, W., & Ibrahim, W. (2026). *CorpusMind: A local-first, AI-native
 > research environment for corpus linguistics and multimodal discourse
-> analysis* (Version 2.0.8) [Computer software]. Zenodo.
+> analysis* (Version 2.0.9) [Computer software]. Zenodo.
 > https://doi.org/10.5281/zenodo.23216073
 >
 > Dr. Waleed Mandour, Sultan Qaboos University, ORCID: 0000-0002-9262-5993
@@ -453,7 +455,7 @@ If you use CorpusMind in your research, please cite it as:
                    for corpus linguistics and multimodal discourse analysis}},
   month        = dec,
   year         = 2026,
-  version      = {2.0.8},
+  version      = {2.0.9},
   publisher    = {Zenodo},
   doi          = {10.5281/zenodo.23216073},
   url          = {https://doi.org/10.5281/zenodo.23216073}
@@ -487,7 +489,7 @@ DOI for citation and archival. Both are kept in sync.
 
 CorpusMind stands on the shoulders of a substantial open-source ecosystem,
 including (but not limited to) spaCy, Stanza, CAMeL Tools, SinaTools,
-Farasa, Camelira, CamelParser2.0, FastAPI, Tauri, React, Ollama, and LM Studio.
+Farasa, FastAPI, Tauri, React, Ollama, and LM Studio.
 The methodology draws on the corpus-linguistics and multimodal-discourse
 literature cited inline throughout the spec — Kress & van Leeuwen, Halliday,
 Fairclough, van Dijk, Wodak, Machin & Mayr, Barthes, Peirce, Lakoff & Johnson,
@@ -525,228 +527,3 @@ on GitHub.
 *Built with ❤ to the Academic Community.*
 
 ---
-
-## v1.2.6 Release Notes
-
-### Multi-taxonomy Discourse page, floating-assistant alignment fix, resilience + honest troubleshooting docs, Settings regrouping, green-button audit
-
-> v1.2.6 was rebuilt before its rollout completed: the first build's Settings grouping did not match the agreed design and three verification buttons carried non-white text on green. If you installed the first v1.2.6 build, reinstall this one (same version number — no in-app update prompt).
-
-**Discourse page — four citable taxonomies (was Hyland-only):**
-
-- The Discourse analysis page now offers a taxonomy selector. Every result names and cites its taxonomy, so findings stay reportable and comparable across studies.
-- **Hyland (2005)** metadiscourse (interactive + interactional) — unchanged default, fully backward compatible (bodyless POSTs keep the old behaviour).
-- **Halliday & Hasan (1976)** cohesion — reference pronouns, the four conjunction classes, and computed lexical-repetition chains across adjacent sentences (substitution/ellipsis intentionally not covered).
-- **Martin & White (2005)** Appraisal — engagement (entertain/attribute/deny/counter/proclaim), graduation-force intensifiers, and an inscribed-affect starter set (invoked attitude not covered).
-- **CLAWS/USAS semantic tagset (top-level)** — the bundled USAS lexicon maps words onto 24 semantic categories, each annotated with a discourse-functional group (communication, cognition, emotion, politics...); lexicon misses are honestly reported as *unmatched*. If the user has applied a CLAWS semantic tagset to their corpus language, the Discourse page now puts it to work on linguistic and discursive features.
-- New endpoint `GET /corpora/{cid}/discourse/taxonomies` (registry with citations); `POST /corpora/{cid}/discourse` accepts `{"taxonomy": ...}`; unknown keys → 400, missing USAS lexicon for the corpus language → 503.
-
-**Floating AI Assistant — alignment fixed:**
-
-- The AI Assistant drawer (available in every analysis tool) rendered assistant responses inside a 260px + 1fr grid with a clipped bubble: the reply text was squeezed into a narrow column on the right while the "ASSISTANT / grounded" header sat invisible in the wide left column.
-- Root cause: the drawer's message elements used bare role classes (`ai-drawer-msg assistant`), which also matched the full Assistant view's page-layout rule `.assistant { display: grid; grid-template-columns: 260px 1fr; height: 100% }`. Role modifiers are now namespaced (`ai-role-*`) and cannot collide with page-level classes.
-- Also fixed: USAS-style examples without a sentence preview no longer push the matched cue to the far edge of the panel.
-
-**Settings — Gemini Interpretation is its own block, Smart Troubleshooting + Mute Notifications share one block:**
-
-- **Gemini Interpretation** (status, consent, API-key entry, clear button) now lives in its own dedicated Settings card.
-- **Smart Troubleshooting** (error detection + explanation) and **Mute Notifications** (the mute toggle) are merged into a single card, so a feature and its notification control are always seen together; the card badge switches between *Active* and *Muted*.
-
-**Buttons — green always means white text:**
-
-- Every green button in the app now renders its label in white. Three verification actions (accept/reject/edit) previously drew green/red text on a solid green background (green-on-green); they are now ghost/outline buttons with themed borders.
-- A rule-by-rule audit of all 39 green-background rules in the app stylesheet confirmed every other text-bearing green control (primary/small/toolbar/search/run/onboarding buttons, source tabs, badges, the user message bubble) already uses white text; the only remaining match (the toggle-switch slider) contains no text by design.
-
-**Resilience (from the unreleased v1.2.5+ work, shipped here):**
-
-- Embed transport retries now cover any dropped connection (not just timeouts); an exhausted retry budget surfaces as `502 embedding_unreachable` with a restart hint instead of a misleading 409.
-- New `ensure_engine` Tauri command: the desktop shell probes backend health and restarts only what is actually down; the frontend auto-invokes it on connection errors and retries once. Boot health-wait extended 60s → 120s (antivirus + PyInstaller one-file extraction).
-- Vector KWIC shows a friendly 502 card (EN/AR) mirroring the 503 card.
-
-**User Guide (comprehensive but concise):**
-
-- New **Troubleshooting Common Issues** section (EN + AR + in-app guide) covering the confirmed Grammarly/security-software × Ollama interference case (HTTP 500), Ollama reachability, missing models, CPU embedding timeouts, engine reachability, macOS window lifecycle, Arabic tool prerequisites, and where the logs live.
-- Guide refreshed to the v1.2.x feature set (Vector KWIC, Learner Research, multi-taxonomy Discourse, floating assistant) and tightened throughout; regenerated as `CorpusMind_User_Guide_v1.2.6.pdf` (EN) and `CorpusMind_User_Guide_Arabic_v1.2.6.pdf` (AR); the installer-bundled PDF is refreshed too.
-
-### Tests
-- **Engine: 645 passed, 9 skipped, 0 failed — includes the v1.2.11 language suite (normalizer parity, script detection, per-language fixtures, registry + student-route tests).
-- **Ruff**: All checks passed.
-- **Web typecheck (tsc) + build**: passed; floating-assistant fix verified end-to-end against the dev engine with a scripted browser session.
-
----
-
-## v1.0.0 Release Notes
-
-### First stable release — CorpusMind + CorpusMind Lens
-
-This is the first stable (1.0) release. It includes all features from the v0.1.x development cycle plus the completed CorpusMind Lens vision-LM subsystem.
-
-**CorpusMind Lens** is a separate installable desktop app that connects to the same engine and focuses on vision-LM-powered multimodal discourse analysis. It opens directly to the Vision Suite and shows only vision-relevant navigation. Lens has its own Zenodo DOI: [10.5281/zenodo.21673083](https://doi.org/10.5281/zenodo.21673083).
-
-**What's new in v1.0.0:**
-
-- **Removed "Coming Soon" label** from the Vision Suite nav item — the Vision Suite is fully functional.
-- **Added vision models to the download catalogue**: `moondream` (1.7 GB, 1.8B), `llama3.2-vision:11b` (7.9 GB, 11B), and `gemma3:4b` (3.3 GB, 4B, multilingual) are now listed in Settings → Model Providers with a "vision" tag. Users can download them directly from within the app.
-- **Updated About view** — shows "CorpusMind Lens" branding when running inside the Lens shell. Updated test count to 202, added "Discourse Lenses (LLM)" stat.
-- **Updated User Guide** — the Vision Suite section now documents all Lens features: image-set management, vision-LM description, discourse LLM modes, alignment inspector, batch view, consent gate, and how to download vision models. A comprehensive 15-page PDF user guide is available on the [release page](https://github.com/waleedmandour/CorpusMind/releases/tag/v1.0.0).
-- **Lens UI is distinct** — Lens shows only vision-relevant sidebar items (Overview, Corpora, Vision, AI, System), defaults to the Vision view, and the sidebar logo says "CorpusMind Lens."
-- **Consent-gate gaps fixed** — the consent gate now also filters ethnicity/race descriptors (Asian, Black, Caucasian, etc.), religious/cultural attire (hijab, turban, kippah, etc.), and socioeconomic speculation (wealthy, poor, working-class, etc.). Previously only age, gender, expression, and appearance were filtered.
-- **Port conflict fixed** — both desktop shells now check if an engine is already running on port 8765 before spawning a new one. If CorpusMind and Lens are both installed and running, the second app connects to the existing engine instead of crashing with "address already in use."
-
-**Full feature set (cumulative from v0.1.0):**
-
-- Corpus management: upload, clean, tokenize (spaCy + CAMeL Tools for Arabic)
-- Analysis: concordance, frequency, collocation, keyness (with case-insensitive grouping), dispersion, n-grams, POS, grammar, dependency, discourse, vocabulary, sentiment, metaphor
-- Reference corpora: BE06, Leipzig, BNC Baby, BAWE (with magic-byte archive detection + TEI-XML extraction fix)
-- Arabic NLP: full CAMeL Tools integration (morphology, dialect ID, register detection, bilingual alignment)
-- Vision Suite: image-set management, cached analysis (OCR/colour/composition), Visual Grammar (Kress & van Leeuwen)
-- Vision-LM: image description, 8 discourse frameworks with `?mode=llm`, alignment inspector, batch view, consent gate
-- AI Assistant: 25 grounded-AI tools, tool-calling agent with citation-enforced output
-- Desktop: Tauri 2 shells for both CorpusMind and CorpusMind Lens, cross-platform (Windows, Linux, macOS)
-- Privacy: local-first by default, cloud opt-in, no telemetry
-
-### Tests
-- **Engine: 205 passed, 9 skipped** (camel_tools data not installed in some envs), 0 failed.
-- **Ruff**: All checks passed.
-- **Web typecheck + build**: passed.
-- **Cargo check**: passes for both `desktop` and `desktop-lens` Tauri shells in CI.
-
-**Download (v1.0.0):** https://github.com/waleedmandour/CorpusMind/releases/tag/v1.0.0
-
----
-
-## v0.1.27 Release Notes
-
-### CorpusMind Lens — Vision-LM-Powered Multimodal Discourse Analysis
-
-This release ships **CorpusMind Lens**, a separate installable desktop app that connects to the same CorpusMind engine and focuses on vision-LM-powered image understanding. Lens runs fully against a local Ollama or LM Studio instance with zero cloud calls.
-
-**Lens build steps (all 8 complete):**
-
-1. **Vision-message provider support** — Extended `Message` dataclass with `images: tuple[bytes, ...]` field, threaded through both wire formats (Ollama native sibling `images` field + OpenAI-compatible multipart content array). 20 HTTP-mocked tests.
-2. **Image-set manager + analysis viewer** — Replaced the 39-line VisionView placeholder with a real frontend: image-set picker, drag-drop upload, thumbnail grid, cached analysis drawer (OCR/colours/composition), lazy-loaded Visual Grammar panel. 373 lines of CSS with RTL support.
-3. **`POST /images/{img_id}/describe` route** — The first route that sends real image bytes to a vision-LM. Provenance metadata, OCR disagreement detection, caching with full-reassignment pattern (JSON-column mutation safety), 500-on-empty-content with actionable hint. 13 tests + real E2E test against moondream.
-4. **Vision-LM sibling paths for 8 discourse routes** — All 8 discourse-framework routes (`social-semiotic`, `cda`, `persuasion`, `framing`, `narrative`, `visual-metaphor`, `emotion`, `cultural`) now accept `?mode=llm`. Hedging contract baked into system prompt (§4 Principle 5). Defensive JSON parser. Full-reassignment caching. Falls back to heuristic — never an error state. 14 tests + real E2E against moondream.
-5. **Consent-gate filter for all vision-LM output** — Post-processing filter that redacts person-descriptive content (age, gender, expression, appearance) from vision-LM output when the consent gate is closed. Applied to `/describe` + all 8 discourse LLM routes + alignment route, even on cache hits. 18 tests.
-6. **Alignment inspector UI + LLM alignment mode** — `?mode=llm` on `/align` route. Frontend with heuristic/llm/both modes (side-by-side comparison). 10 tests.
-7. **Batch view** — `GET /image-sets/{iset_id}/batch-analysis` aggregates cached vision-LM analysis across all images in a set: recurring framework themes, OCR-derived frequency list, VLM description summary. Frontend panel with three-column layout. 8 tests.
-8. **New Tauri shell** — `desktop-lens/` directory templated from `desktop/`. Same engine sidecar, same supervisor logic, different branding. New `desktop-lens` CI job (cargo check passes).
-
-### Bug Fixes (from earlier in this release cycle)
-
-- **BNC/TEI-XML word triplication + reordering** — Fixed extraction loop that duplicated every word 3–4×. Now uses BeautifulSoup's `get_text(separator=" ")`.
-- **BNC Baby multi-file extraction crash** — Fixed `root` variable shadowing that crashed on the 2nd `.xml` file in any directory (`TypeError: expected str, bytes or os.PathLike object, not Tag`).
-- **Keyness case-sensitivity** — Fixed `compute_keyness()` grouping by raw `Token.text` instead of `LOWER(text)`, making it inconsistent with `compute_keyness_with_reference_list()`.
-- **`min_corpus_tokens` UI warning** — Added non-blocking warning in Keyness panel when target corpus is below the reference's threshold.
-- **Arabic CI hardening** — Replaced file-level `--ignore` with per-test `skipif` markers. Added camel_tools + cached morphology DB to CI. All 17 Arabic tests now run in CI.
-- **`list_backends` exception-swallowing** — Fixed bare `except Exception: pass` that hid broken camel_tools installs.
-
-### Tests
-- **Engine: 205 passed, 9 skipped** (camel_tools data not installed in some envs — cleanly skipped with reason), 0 failed.
-- **Ruff**: All checks passed.
-- **Web typecheck + build**: passed.
-- **Cargo check**: passes for both `desktop` and `desktop-lens` Tauri shells in CI.
-
-**Download (v0.1.27):** https://github.com/waleedmandour/CorpusMind/releases/tag/v0.1.27
-
----
-
-## v0.1.26 Release Notes
-
-### Bug Fixes
-
-#### BNC/TEI-XML text extraction — word triplication + reordering
-- **Fixed: BNC Baby and BAWE documents were ingested with every word duplicated 3–4× and scrambled ordering, silently corrupting every frequency count and keyness comparison run against them.**
-
-#### Keyness case-sensitivity — inconsistent rankings for the same corpus
-- **Fixed: The same target corpus could produce different keyword rankings depending on which reference type the user picked.**
-
-### UI Improvements
-
-#### `min_corpus_tokens` advisory warning
-- **Added: Non-blocking warning in the Keyness panel when the target corpus's token count is below the selected reference's `min_corpus_tokens`.**
-
-### Tests
-- **Engine: 110 passed, 0 failed** (test_phase3_arabic.py legitimately skipped).
-- **Ruff**: All checks passed.
-- **Web typecheck + build**: passed.
-
-**Download (v0.1.26):** https://github.com/waleedmandour/CorpusMind/releases/tag/v0.1.26
-
----
-
-## v0.1.25 Release Notes
-
-### Bug Fixes
-
-#### Reference Corpora — Full-corpus archive extraction
-- **Fixed: BNC Baby and BAWE downloads silently failed with "No text files found in archive."**
-  - **Root cause:** The extraction code branched on `spec.source_url.endswith(".zip")`, but the Oxford Text Archive hosts both corpora at URLs ending with a query string (`...2553.zip?sequence=3&isAllowed=y` and `...2539.zip?sequence=3&isAllowed=y`). The suffix check never matched, so the code downloaded the archive successfully and then silently skipped extraction entirely.
-  - **Fix:** Detect archive type by **magic bytes** (`b"PK"` for ZIP, `b"\x1f\x8b"` for gzip), which works regardless of URL shape.
-  - Added a clearer error for genuinely-unrecognized formats (names expected magic bytes) instead of the misleading "No text files found" message.
-  - Refined the "no text files found" message to mention which format was detected, so the user knows extraction did succeed.
-
-#### Reference Corpora — Background-task GC hazard
-- **Fixed: Background download task could be garbage-collected mid-download.**
-  - `asyncio.create_task(...)` was called without storing the returned `Task` anywhere. Python's own `asyncio` docs warn that the event loop may GC such tasks mid-flight.
-  - Now held in a module-level `set` with a `done_callback` that discards the task on completion — no leak, no GC risk.
-
-### Tests
-- **6 new regression tests** in `engine/tests/test_reference_corpus_archive.py`:
-  1. Unit test proving the old URL-suffix check fails on the real OTA URL pattern.
-  2. End-to-end: ZIP at a query-string URL (BNC Baby case) is detected via magic bytes, extracted, and ingested.
-  3. End-to-end: BAWE (same OTA URL shape, distinct registry entry with `2539.zip`, genre="academic") — belts-and-braces coverage.
-  4. Regression guard: tar.gz (Leipzig 10K) path still works after the magic-byte refactor.
-  5. Unrecognized format produces the new clearer error, NOT the misleading old one.
-  6. Surface check that the `_full_corpus_tasks` strong-reference set exists.
-
-### Build
-- All 4 CI jobs pass on `v0.1.25` (Engine Python 3.12, Web Node 20, Desktop Rust, License gate).
-- Engine: 110/110 tests pass; ruff clean.
-
-**Download (v0.1.25):** https://github.com/waleedmandour/CorpusMind/releases/tag/v0.1.25
-
----
-
-## v0.1.24 Release Notes
-
-### New Features
-
-#### Reference Corpora
-- **3 new downloadable reference corpora** with SHA-256 verification:
-  - **Leipzig English News** (CC BY 4.0) — top-100 word frequency list for general English keyness
-  - **Quranic Arabic** (GPL-3.0) — word frequency from the Quranic Arabic Corpus for Classical Arabic
-  - **CAMeL Arabic** (CC BY-SA 4.0) — top-1000 MSA Arabic frequency list from CAMeL Lab
-- **Select downloaded reference for analysis** — installed reference frequency lists can be selected directly from the Keyness panel, no need to upload a full reference corpus
-- arTenTen and enTenTen listed as "requires Sketch Engine" (proprietary, not redistributable)
-
-#### Document Management
-- **Delete individual files** from a corpus (`DELETE /corpora/{cid}/documents/{did}`)
-- **Recompile corpus** button — re-runs the full NLP pipeline (clean → tokenize → tag → parse) on all documents
-- **Professional document table** — shows filename, format, language, size, and delete button per document
-- Auto-recomputes corpus stats after document deletion
-
-#### UX Improvements
-- **Auto-load last corpus on startup** — validates the persisted corpus ID and loads it automatically
-- **Dark mode button contrast fix** — `--brand-500` overridden to `#2a9070` in dark mode (6.2:1 contrast, WCAG AA pass)
-- Removed hardcoded `color: white` inline styles in SettingsView
-
-### Bug Fixes
-- AI Assistant Ollama communication: `_chat_openai_compat` now passes `json_mode`, strips Qwen3 thinking, handles empty content (tool-only responses), includes `name` field for tool messages
-- AI Assistant tool-call parsing: handles both OpenAI-compat and native `/api/chat` response formats
-- AI Assistant tool heuristic: improved — defaults to tools=True for questions with `?` or >30 chars
-- PyInstaller hidden imports: added `langdetect`, `charset_normalizer`, `PIL`, `tenacity`, `anyio`, `structlog`, `websockets`, `pydantic_settings`, `httpx`, `multipart`
-- CI now installs `[dev,vision]` deps + `cairosvg` (was only `[dev]`)
-- Removed `cairosvg` from PyInstaller excludes (PNG export now works)
-- macOS universal DMG (arm64 + x86_64)
-- AppImage added to tauri.conf.json targets
-- Deleted dead view files (`CorpusManagerView.tsx`, `CorpusHubView.tsx`)
-- Fixed circular import in `reference_corpus/manager.py`
-
-### Build
-- All 4 CI jobs pass (Linux deb+AppImage, macOS universal DMG, Windows NSIS+MSI, Web PWA)
-- Engine: 24/24 tests pass
-- Web: typecheck clean, build clean
-- Desktop: cargo check clean
-
-**Download (v0.1.24):** https://github.com/waleedmandour/CorpusMind/releases/tag/v0.1.24

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capability set for CorpusMind desktop. Issue 10 fix: the shell-spawn/fs-write grants were broader than this file's own 'minimal permissions' claim - the webview never spawns shells or writes files (the Rust side owns the sidecar and Ollama lifecycle, which is not IPC-gated), so shell-spawn and fs-mutating permissions are removed entirely and fs reads are scoped to app data + common user folders (dialog-picked paths are auto-allowed by the dialog plugin).",
+  "description": "Default capability set for CorpusMind desktop. Issue 10 fix: the shell-spawn/fs-write grants were broader than this file's own 'minimal permissions' claim - the webview never spawns shells or writes files (the Rust side owns the sidecar and Ollama lifecycle, which is not IPC-gated), so shell-spawn and fs-mutating permissions are removed entirely and fs reads are scoped to app data + common user folders (dialog-picked paths are auto-allowed by the dialog plugin). v2.0.9: the previous blanket $HOME/** grant was removed \u2014 it silently made every other entry redundant and exposed dotfiles and unrelated user files; the webview only ever reads app data and the folder classes listed here.",
   "windows": [
     "main"
   ],
@@ -19,9 +19,6 @@
         },
         {
           "path": "$APPLOCALDATA/**"
-        },
-        {
-          "path": "$HOME/**"
         },
         {
           "path": "$DOCUMENT/**"

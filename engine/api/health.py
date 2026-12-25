@@ -91,7 +91,7 @@ async def resources_health() -> dict:
         # the one that regressed in v1.2.8 — a missing file anywhere in the
         # pack is a bundle defect the smoke gate must catch.
         out["reference_corpora"] = {
-            "be06_top1000": exists("reference-corpora", "en", "be06-freq-top1000.tsv"),
+            "english_freq_top1000": exists("reference-corpora", "en", "english-freq-top1000.tsv"),
             "leipzig_news_top100": exists(
                 "reference-corpora", "en", "leipzig-english-news-top100.tsv"
             ),

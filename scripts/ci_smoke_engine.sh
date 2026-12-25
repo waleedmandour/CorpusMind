@@ -41,7 +41,7 @@ for rel in \
   "reference-data/tagsets/usas-ar-top.tsv" \
   "reference-data/wordlists/awl-sublists.tsv" \
   "reference-data/wordlists/en/top200.tsv" \
-  "reference-data/reference-corpora/en/be06-freq-top1000.tsv"; do
+  "reference-data/reference-corpora/en/english-freq-top1000.tsv"; do
   if [ -f "${INTERNAL_DIR}/${rel}" ]; then
     echo "[smoke] OK   ${rel}"
   else
@@ -175,7 +175,7 @@ need('wordlists.awl', d.get('wordlists', {}).get('awl') is True, 'AWL wordlist m
 need('wordlists.k1_top200', d.get('wordlists', {}).get('k1_top200') is True, 'K1 top200 wordlist missing')
 
 rc = d.get('reference_corpora', {})
-for k in ('be06_top1000', 'leipzig_news_top100', 'ellipse_learner_top1000',
+for k in ('english_freq_top1000', 'leipzig_news_top100', 'ellipse_learner_top1000',
           'pd_persuasive_top1000', 'camel_arabic_top1000',
           'quranic_arabic_freq', 'dialectal_tweets_top1000',
           'urdu_freq_top1000', 'hindi_freq_top1000', 'farsi_freq_top1000'):

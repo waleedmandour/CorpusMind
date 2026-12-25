@@ -46,6 +46,21 @@ from app.settings import get_settings
 from storage.session import dispose_db, init_db
 
 
+def _bearer_matches(provided: str, expected: str) -> bool:
+    """Constant-time bearer-token comparison that tolerates non-ASCII input.
+
+    v2.0.9 fix: ``secrets.compare_digest`` raises ``TypeError`` on str
+    arguments containing non-ASCII characters. HTTP headers are latin-1
+    decoded, so a client sending ``Authorization: Bearer café`` crashed the
+    middleware into a 500 instead of getting the intended 401. Comparing
+    UTF-8 encoded bytes keeps the constant-time property and returns False
+    (never raises) for any header value.
+    """
+    import secrets
+
+    return secrets.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
+
+
 def _start_arabic_warmup(log: Any) -> threading.Thread | None:
     """v1.2.12 (field report: "sample text fails to analyze even after the
     data pack install"): pre-load the default MSA morphology backend in a
@@ -124,6 +139,26 @@ async def lifespan(app: FastAPI):
     if server_mode.reset_session_state(settings, sm_state):
         log.info("server_mode_reset_off")
     app.state.server_mode = sm_state
+
+    # v2.0.9 (self-hosted safety): a non-loopback bind with NO auth token and
+    # NO classroom mode exposes every /api route unauthenticated to whatever
+    # network can reach the host — the exact configuration the bundled
+    # nginx TLS profile publishes (infra/nginx.conf). The engine no longer
+    # starts silently in that state: it stays runnable (firewalled setups
+    # are legitimate) but logs a loud warning at startup, and
+    # infra/.env.example documents CORPUSMIND_AUTH_TOKEN as required.
+    _loopback_host = settings.host in ("127.0.0.1", "::1", "localhost") or settings.host.startswith("127.")
+    if not _loopback_host and not settings.auth_token and not sm_state.config.enabled:
+        log.warning(
+            "unauthenticated_non_loopback_bind",
+            host=settings.host,
+            detail=(
+                "Engine binds to a non-loopback host with no CORPUSMIND_AUTH_TOKEN "
+                "and Student Mode disabled: every API route is reachable without "
+                "credentials. Set CORPUSMIND_AUTH_TOKEN (see infra/.env.example) "
+                "or bind to 127.0.0.1 if this exposure is not intended."
+            ),
+        )
 
     registry = ProviderRegistry(settings)
     app.state.providers = registry
@@ -255,8 +290,6 @@ def create_app() -> FastAPI:
         via_proxy = request.headers.get("X-CorpusMind-Classroom", "") == "1"
 
         if sm is not None and sm.config.enabled and via_proxy and path.startswith("/api/"):
-            import secrets as _secrets
-
             from fastapi.responses import JSONResponse
 
             if path != "/api/v1/health":
@@ -264,9 +297,9 @@ def create_app() -> FastAPI:
                 role = None
                 teacher_header = f"Bearer {sm.config.teacher_token}" if sm.config.teacher_token else None
                 student_header = f"Bearer {sm.config.student_token}" if sm.config.student_token else None
-                if teacher_header and _secrets.compare_digest(provided, teacher_header):
+                if teacher_header and _bearer_matches(provided, teacher_header):
                     role = "teacher"
-                elif student_header and _secrets.compare_digest(provided, student_header):
+                elif student_header and _bearer_matches(provided, student_header):
                     role = "student"
                 if role is None:
                     return JSONResponse(
@@ -325,8 +358,7 @@ def create_app() -> FastAPI:
         if token and not loopback and path.startswith("/api/"):
             if path != "/api/v1/health":
                 provided = request.headers.get("Authorization", "")
-                import secrets as _secrets
-                if not _secrets.compare_digest(provided, f"Bearer {token}"):
+                if not _bearer_matches(provided, f"Bearer {token}"):
                     from fastapi.responses import JSONResponse
                     return JSONResponse(
                         {"detail": "Unauthorized. Set Authorization: Bearer <CORPUSMIND_AUTH_TOKEN>."},

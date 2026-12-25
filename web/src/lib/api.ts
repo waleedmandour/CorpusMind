@@ -709,6 +709,9 @@ export async function nativeConvertCorpusFiles(
 }
 
 export interface ChatRequest {
+  // v2.0.8 (B1/B4/B8): optional analysis-panel context.
+  node?: string | null;
+  analysis_params?: Record<string, unknown> | null;
   message: string;
   provider?: "ollama" | "lmstudio" | "cloud";
   model?: string | null;

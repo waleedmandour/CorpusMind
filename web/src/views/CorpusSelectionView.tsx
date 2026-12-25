@@ -21,7 +21,7 @@
  *   Reference Corpus:
  *     - Download (search open-access corpora)
  *     - Upload (file picker for reference files)
- *     - Bundled (pre-built frequency lists: BE06, AmE06, etc.)
+ *     - Bundled (pre-built frequency lists: English wordfreq, AmE06, etc.)
  */
 import { useState, useRef, useEffect } from "react";
 import { useTroubleshoot } from "@/store/troubleshooting";
@@ -2147,7 +2147,7 @@ function ReferenceUpload() {
             {activeReferenceId ? (
               <>
                 <div className="dropzone" onClick={() => (isTauri ? browseNative() : fileInputRef.current?.click())} role="button" tabIndex={0}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); isTauri ? browseNative() : fileInputRef.current?.click(); } }}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (isTauri) browseNative(); else fileInputRef.current?.click(); } }}
                   onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add("drag-over"); }}
                   onDragLeave={(e) => e.currentTarget.classList.remove("drag-over")}
                   onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove("drag-over"); onUploadFiles(Array.from(e.dataTransfer.files)); }}>
@@ -2200,8 +2200,8 @@ function ReferenceUpload() {
               <option value="hi">Hindi</option>
               <option value="fa">Farsi (Persian)</option>
             </select>
-            <div className="dropzone" onClick={() => { if (newCorpusName.trim()) isTauri ? void browseNative() : fileInputRef.current?.click(); }} role="button" tabIndex={0}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (newCorpusName.trim()) isTauri ? void browseNative() : fileInputRef.current?.click(); } }}
+            <div className="dropzone" onClick={() => { if (newCorpusName.trim()) { if (isTauri) void browseNative(); else fileInputRef.current?.click(); } }} role="button" tabIndex={0}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (newCorpusName.trim()) { if (isTauri) void browseNative(); else fileInputRef.current?.click(); } } }}
               onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add("drag-over"); }}
               onDragLeave={(e) => e.currentTarget.classList.remove("drag-over")}
               onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove("drag-over"); onUploadFiles(Array.from(e.dataTransfer.files)); }}

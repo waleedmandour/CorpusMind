@@ -37,6 +37,10 @@ class ChatRequest(BaseModel):
     conversation_id: str | None = Field(None)
     corpus_id: str | None = Field(None)
     context: str | None = Field(None, description="v1.2.0: short UI context, prepended to the system prompt")
+    # v2.0.8 (B1/B4): the analysis panel's current node and settings —
+    # optional; absent (= None) keeps the previous behaviour.
+    node: str | None = Field(None, description="the node word currently in the analysis panel")
+    analysis_params: dict[str, Any] | None = Field(None, description="panel settings: level/window/span_left/span_right/min_freq/stopword_list_id/pos_exclude/normalize_arabic")
 
 
 class ChatResponse(BaseModel):
@@ -191,7 +195,10 @@ async def chat(
     # Commit the request session so it's fully done before answer() opens its own.
     await session.commit()
 
-    assistant = Assistant(provider, model=req.model, corpus_id=req.corpus_id)
+    assistant = Assistant(
+        provider, model=req.model, corpus_id=req.corpus_id,
+        node=req.node, analysis_params=req.analysis_params,
+    )
     # v1.2.14-8 (r8, P0-2): deadline-recovery payload. answer() fills this
     # right after persisting the turn; the dict is shared by reference so it
     # survives the wait_for cancellation below.

@@ -20,6 +20,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import structlog
+
 # --------------------------------------------------------------------------- #
 # Collocation measures
 # --------------------------------------------------------------------------- #
@@ -359,15 +361,48 @@ def benjamini_hochberg(p_values: list[float]) -> list[float]:
 # --------------------------------------------------------------------------- #
 
 
-def juillands_d(freqs: list[int]) -> float:
-    """Juilland's D = 1 − (CV / sqrt(n−1)) across n corpus parts. Range 0–1, higher = more even."""
+def juillands_d(freqs: list[int], sizes: list[int] | None = None) -> float:
+    """Juilland's D = 1 − (CV / sqrt(n−1)) across n corpus parts. Range 0–1, higher = more even.
+
+    v2.0.9: when ``sizes`` (per-part token totals) is given, D is computed
+    over the per-part RELATIVE frequencies (fᵢ / sizeᵢ) — the textbook
+    definition, which is what makes D comparable across parts of unequal
+    length. The coefficient of variation is scale-invariant, so equal-sized
+    parts give exactly the same value as the old raw-count computation;
+    unequal parts previously collapsed to spuriously low D (two parts with
+    identical relative frequency but 1,000 vs 100 tokens scored D≈0.18
+    instead of 1.0). Without ``sizes`` the raw counts are used (equal-parts
+    assumption), so existing callers keep their behaviour.
+
+    v2.0.9 audit follow-up: ``sizes`` that is length-mismatched or contains
+    a non-positive part size previously triggered the raw-count fallback
+    SILENTLY — the caller had no way to know the documented normalization
+    did not happen. The fallback is kept (zero-token parts are degenerate
+    but the call should still answer), but it now logs a warning naming the
+    reason, so a downstream surprise is diagnosable instead of silent.
+    """
     n = len(freqs)
     if n < 2:
         return 1.0
-    mean = sum(freqs) / n
+    values: list[float] = list(freqs)
+    if sizes is not None and len(sizes) == n and all(s > 0 for s in sizes):
+        values = [f / s for f, s in zip(freqs, sizes, strict=True)]
+    elif sizes is not None:
+        structlog.get_logger(__name__).warning(
+            "juillands_d_sizes_degenerate_fallback",
+            reason=(
+                "sizes was provided but is length-mismatched or contains a "
+                "non-positive part size; falling back to raw counts "
+                "(equal-parts assumption)"
+            ),
+            n_parts=n,
+            n_sizes=len(sizes),
+            sizes=list(sizes),
+        )
+    mean = sum(values) / n
     if mean == 0:
         return 0.0
-    var = sum((f - mean) ** 2 for f in freqs) / n
+    var = sum((v - mean) ** 2 for v in values) / n
     sd = math.sqrt(var)
     cv = sd / mean
     return max(0.0, 1 - (cv / math.sqrt(n - 1)))

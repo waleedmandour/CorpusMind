@@ -22,7 +22,7 @@ from typing import Any, Literal
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from ai.providers import Message, ModelProvider
+from ai.providers import Message, ModelProvider, OllamaProvider
 from ai.tools import execute_tool, schemas_for_llm
 from app.logging import get_logger
 from app.settings import get_settings
@@ -90,6 +90,36 @@ class Assistant:
     them; each call's result is appended to the conversation and cited in
     the final answer. If no tool is called, `grounded: false` — the UI MUST
     render the ungrounded badge (§11.1, load-bearing)."""
+
+    def __init__(
+        self, provider: ModelProvider, *, model: str | None = None, corpus_id: str | None = None,
+        node: str | None = None, analysis_params: dict[str, Any] | None = None,
+    ) -> None:
+        self.provider = provider
+        self.model = model
+        self.corpus_id = corpus_id
+        # v2.0.8 (B1): the node currently in the analysis panel, sent by the
+        # UI — rank 1 for collocation node resolution ("the node from the UI").
+        self.node = (node or "").strip() or None
+        # v2.0.8 (B4): the analysis panel's current settings (level, window,
+        # span, min_freq, stopwords, POS filter, normalization) so engine-run
+        # tools produce numbers that MATCH the panel.
+        self.analysis_params = analysis_params or None
+
+    _PANEL_PARAM_KEYS = ("level", "window", "span_left", "span_right", "min_freq",
+                         "pos_exclude", "stopword_list_id", "normalize_arabic")
+
+    def _apply_panel_params(self, tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
+        """v2.0.8 (B4): merge the analysis panel's settings into a
+        compute_collocations call so the numbers match the screen. Panel
+        values win over the model's guess for every key the panel sent."""
+        if tool_name != "compute_collocations" or not self.analysis_params:
+            return args
+        merged = dict(args)
+        for key in self._PANEL_PARAM_KEYS:
+            if key in self.analysis_params and self.analysis_params[key] is not None:
+                merged[key] = self.analysis_params[key]
+        return merged
 
     SYSTEM_PROMPT = (
         "You are the CorpusMind AI Assistant - a corpus linguistics expert.\n"
@@ -159,13 +189,6 @@ class Assistant:
         "the data you need for a simple claim, cite it directly - it IS live "
         "tool evidence gathered just before this turn.\n"
     )
-
-    def __init__(
-        self, provider: ModelProvider, *, model: str | None = None, corpus_id: str | None = None
-    ) -> None:
-        self.provider = provider
-        self.model = model
-        self.corpus_id = corpus_id
 
     @staticmethod
     def _confidence_layer_enabled(provider: ModelProvider) -> bool:
@@ -301,6 +324,10 @@ class Assistant:
         tool_calls: list[dict[str, Any]] = []
         evidence: list[Evidence] = []
         content = ""
+        # v2.0.8 (B6): grounded only when a tool call SUCCEEDED and returned
+        # actual data — a failed call or an empty result must not light the
+        # green badge.
+        grounded_any = False
 
         # Issue 2a fix: only pass tools when the user's message genuinely
         # needs grounding. The OllamaProvider's own docstring says the
@@ -327,6 +354,7 @@ class Assistant:
         # can't do tool calling (Ollama /api/tags capabilities). Sending a
         # tool payload to a non-tool model (embedding models are common in
         # /api/tags) made every grounded turn fail with HTTP 502/400.
+        model_supports_tools = True
         if needs_tools:
             try:
                 model_supports_tools = await self.provider.supports_tools(self.model)
@@ -354,12 +382,18 @@ class Assistant:
 
         # Pass 1: ask the model
         if needs_tools:
+            # v2.0.8 (B10): the assistant tool loop opts the Ollama provider
+            # into the native /api/chat tools path (num_ctx/keep_alive/think
+            # support); the provider default stays on the v2.0.9 /v1 wire
+            # contract. Duck-typed providers (test stubs) don't know the
+            # kwarg — only pass it to OllamaProvider.
             first = await self.provider.chat(
                 messages,
                 model=self.model,
                 temperature=0.2,
                 tools=schemas_for_llm(),
                 timeout=self._tool_round_timeout(),
+                **({"native_tools": True} if isinstance(self.provider, OllamaProvider) else {}),
             )
         else:
             # No tools → OllamaProvider uses the more reliable native /api/chat
@@ -388,10 +422,40 @@ class Assistant:
         # from the message, run them deterministically, feed the results
         # back, and re-ask. The final answer is then genuinely grounded.
         if empirical_intent and not tool_call_reqs:
-            if self.corpus_id:
-                auto_calls = await self._auto_ground(messages, user_text, evidence)
+            _AR_COLLOC = ("متلازمات", "التلازمات", "تلازمات")
+            coll_intent = (
+                "collocat" in user_text.lower()
+                or any(kw in user_text for kw in _AR_COLLOC)
+            )
+            if coll_intent and self.corpus_id and not _resolve_collocation_node(
+                user_text, self.node
+            ):
+                messages.append(
+                    Message(
+                        role="system",
+                        content=(
+                            "NOTE: The user asked about collocations, but no specific node "
+                            "word could be identified from the message or the UI. ASK the "
+                            "user which word or phrase to compute collocations for (e.g. "
+                            "'Which word should I compute collocations for?'). Do NOT pick "
+                            "a word yourself and do NOT run any tool yet."
+                        ),
+                    )
+                )
+                final = await self.provider.chat(
+                    messages, model=self.model, temperature=0.2,
+                    timeout=self._tool_round_timeout(),
+                )
+                content = final.content
+            elif self.corpus_id:
+                auto_calls = await self._auto_ground(
+                    messages, user_text, evidence, ui_node=self.node,
+                    as_user=not model_supports_tools,
+                )
                 if auto_calls:
                     tool_calls.extend(auto_calls)
+                    # B6: an auto-run counts only when it produced data.
+                    grounded_any = grounded_any or any(c.get("data") for c in auto_calls)
                     final = await self.provider.chat(
                         messages, model=self.model, temperature=0.2,
                         timeout=self._tool_round_timeout(),
@@ -431,13 +495,23 @@ class Assistant:
                 except json.JSONDecodeError:
                     args = {}
 
-                if self.corpus_id and "corpus_id" in _tool_param_names(name):
-                    if "corpus_id" not in args:
-                        args["corpus_id"] = self.corpus_id
+                # v2.0.8 (B3): sanitize before execution — force the ACTIVE
+                # corpus, drop unknown arguments, coerce numeric strings,
+                # and surface a readable error for a missing node.
+                args, sanitize_err = _sanitize_tool_args(name, args, self.corpus_id)
+                # v2.0.8 (B4): panel settings win so numbers match the screen.
+                args = self._apply_panel_params(name, args)
+
+                if sanitize_err is not None:
+                    tool_calls.append({"name": name, "args": args, "ok": False, "error": sanitize_err})
+                    messages.append(Message(role="tool", content=f"ERROR: {sanitize_err}", name=name))
+                    continue
 
                 try:
                     result = await execute_tool(name, args)
                     tool_calls.append({"name": name, "args": args, "ok": True})
+                    if _tool_result_has_data(result):
+                        grounded_any = True
                     if name == "search_concordance" and "lines" in result:
                         for line in result["lines"][:5]:
                             evidence.append(
@@ -517,7 +591,7 @@ class Assistant:
             progress.update({
                 "turn_id": persisted_turn_id,
                 "content": content,
-                "grounded": bool(tool_calls),
+                "grounded": grounded_any,
                 "tool_calls": tool_calls,
                 "evidence": [
                     {"kind": e.kind, "ref": e.ref, "snippet": e.snippet} for e in evidence
@@ -528,7 +602,7 @@ class Assistant:
         log.info(
             "assistant_turn",
             conversation=convo_id,
-            grounded=bool(tool_calls),
+            grounded=grounded_any,
             tools=[t["name"] for t in tool_calls],
             ms=elapsed,
             persisted=persisted_turn_id is not None,
@@ -592,7 +666,7 @@ class Assistant:
 
         return AssistantTurn(
             content=content,
-            grounded=bool(tool_calls),
+            grounded=grounded_any,
             evidence=evidence,
             tool_calls=tool_calls,
             elapsed_ms=elapsed,
@@ -610,6 +684,9 @@ class Assistant:
         messages: list[Message],
         user_text: str,
         evidence: list[Evidence],
+        *,
+        ui_node: str | None = None,
+        as_user: bool = False,
     ) -> list[dict[str, Any]]:
         """Deterministic auto-grounding fallback (v1.2.1).
 
@@ -620,11 +697,16 @@ class Assistant:
         the results as tool messages, and let the caller re-ask the model.
         The reply is then genuinely grounded even for models that cannot
         drive the tool-calling protocol themselves.
+
+        v2.0.8 (B1): ``ui_node`` — the analysis panel's current node — is
+        the rank-1 source for the collocation node.
         """
-        plans = _plan_auto_tools(user_text)
+        plans = _plan_auto_tools(user_text, ui_node)
         executed: list[dict[str, Any]] = []
         seen: set[str] = set()
         for name, args in plans:
+            # v2.0.8 (B4): engine-run tools must match the panel's numbers.
+            args = self._apply_panel_params(name, args)
             if len(executed) >= 3 or name in seen:
                 continue
             seen.add(name)
@@ -632,7 +714,10 @@ class Assistant:
             try:
                 result = await execute_tool(name, call_args)
                 result_str = _summarize_tool_result(name, result)
-                executed.append({"name": name, "args": call_args, "ok": True, "auto": True})
+                executed.append({
+                    "name": name, "args": call_args, "ok": True, "auto": True,
+                    "data": _tool_result_has_data(result),
+                })
                 evidence.append(
                     Evidence(
                         kind="tool_result",
@@ -640,7 +725,18 @@ class Assistant:
                         snippet=result_str[:500],
                     )
                 )
-                messages.append(Message(role="tool", content=result_str, name=name))
+                # v2.0.8 (B7): models WITHOUT tool support must never receive
+                # role="tool" messages — the results go as a user message.
+                if as_user:
+                    messages.append(Message(
+                        role="user",
+                        content=(
+                            "Corpus tool results (computed for you by the engine because "
+                            "the selected model cannot call tools):\n\n" + result_str
+                        ),
+                    ))
+                else:
+                    messages.append(Message(role="tool", content=result_str, name=name))
             except Exception as e:
                 executed.append(
                     {"name": name, "args": call_args, "ok": False, "error": str(e), "auto": True}
@@ -683,8 +779,68 @@ _TERM_STOPWORDS = frozenset(
     common commonly often appear appears appearing occurrence occurrences
     occur occurs example examples context contexts collocation collocates
     collocations statistic statistics number numbers count counts
+    insights insight interpret interpretation run summarize summary
+    explain explanation answer node nodes panel
     """.split()
 )
+
+
+# v2.0.8 (B1): words that must never become the collocation node.
+_NODE_STOPWORDS = frozenset(
+    "the a an of for to in on from with about and or please give me show "
+    "what is are all list word words".split()
+)
+
+
+def _resolve_collocation_node(user_text: str, ui_node: str | None = None) -> str | None:
+    """Resolve the node word for a collocation request (v2.0.8, B1).
+
+    Resolution order (the task spec):
+      1. the node from the UI (the analysis panel's current node);
+      2. a quoted term in the message;
+      3. a "collocates/collocations of X" pattern — English AND Arabic forms
+         (متلازمات / التلازمات / تلازمات … كلمة …);
+      4. None — the caller must ASK the user which word to use. Never guess.
+    """
+    # 1. node from the UI
+    if ui_node and ui_node.strip():
+        return ui_node.strip()
+
+    import re
+
+    text = user_text.strip()
+    # 2. quoted term — same quote set _salient_terms uses
+    quoted: list[str] = re.findall(r"['\"“”'']([^\"“”'']{2,40})['\"“”'']", text)
+    if quoted:
+        cand = quoted[0].strip()
+        if cand and cand.lower() not in _NODE_STOPWORDS:
+            return cand
+
+    # 3a. English: "collocates/collocations of X" / "for X"
+    m = re.search(r"collocat\w*\s+(?:of|for)\s+(.+)", text, re.IGNORECASE)
+    if m:
+        tail = m.group(1).strip().strip("\"'«»“”")
+        tail = re.split(r"[?,.!؛]", tail)[0].strip().strip("\"'«»“”")
+        words = [w for w in tail.split() if w.lower() not in _NODE_STOPWORDS]
+        if words:
+            return " ".join(words[:3])
+
+    # 3b. Arabic: متلازمات/التلازمات/تلازمات [الدلالية] [كلمة|لـ] X
+    for kw in ("المتلازمات", "التلازمات", "متلازمات", "تلازمات"):
+        idx = text.find(kw)
+        if idx < 0:
+            continue
+        tail = text[idx + len(kw):]
+        tail = re.sub(r"^\s*الدلالي[ةه]\s*", "", tail)
+        tail = re.sub(r"^\s*ل?(?:لكلمة|كلمة|لفظة|للعبارة|عبارة|ل)?\s*", "", tail, count=1)
+        tail = tail.split("؟")[0].split("?")[0].strip()
+        tail = tail.strip("،,.!؛\"'«»“”")
+        words = [w for w in tail.split() if w and w not in _NODE_STOPWORDS]
+        if words:
+            return " ".join(words[:3])
+
+    # 4. nothing resolvable — ask the user, never guess
+    return None
 
 
 def _salient_terms(user_text: str, max_terms: int = 3) -> list[str]:
@@ -712,20 +868,32 @@ def _salient_terms(user_text: str, max_terms: int = 3) -> list[str]:
     return kept
 
 
-def _plan_auto_tools(user_text: str) -> list[tuple[str, dict[str, Any]]]:
+def _plan_auto_tools(
+    user_text: str, ui_node: str | None = None
+) -> list[tuple[str, dict[str, Any]]]:
     """Map a user message onto (tool_name, args) pairs to auto-execute.
 
     Uses only tools that (a) need just the active corpus_id and (b) do not
     require a reference corpus (keyness is excluded for that reason).
     Args match the TOOL_SCHEMAS parameter names exactly.
+
+    v2.0.8 (B1): the collocation node comes from _resolve_collocation_node
+    (UI node → quoted term → collocations-of pattern), NOT from
+    _salient_terms — the old term pick computed collocations for
+    "insights"/"Interpret"/"Run" on the field report's message. When no
+    node can be resolved, the collocation plan is SKIPPED (never guessed).
     """
     text = user_text.lower()
     terms = _salient_terms(user_text)
     term = terms[0] if terms else None
     plans: list[tuple[str, dict[str, Any]]] = []
 
-    if "collocat" in text and term:
-        plans.append(("compute_collocations", {"node": term, "window": 5, "min_freq": 2}))
+    # Collocation intent: English "collocat*" or the Arabic forms.
+    _AR_COLLOC_KEYWORDS = ("متلازمات", "التلازمات", "تلازمات")
+    coll_intent = "collocat" in text or any(kw in user_text for kw in _AR_COLLOC_KEYWORDS)
+    coll_node = _resolve_collocation_node(user_text, ui_node) if coll_intent else None
+    if coll_intent and coll_node:
+        plans.append(("compute_collocations", {"node": coll_node, "window": 5, "min_freq": 2}))
 
     if term and any(
         k in text
@@ -805,6 +973,100 @@ def _tool_param_names(tool_name: str) -> set[str]:
         if s["function"]["name"] == tool_name:
             return set(s["function"]["parameters"].get("properties", {}).keys())
     return set()
+
+
+_ROW_KEYS = ("top_collocates", "rows", "lines", "top_items", "top_ngrams",
+             "positive_keywords", "negative_keywords", "per_part_freqs", "distribution_top")
+
+
+def _tool_result_has_data(result: Any) -> bool:
+    """v2.0.8 (B6): whether a successful tool call actually RETURNED data.
+
+    For row-shaped results (collocations, frequency, concordance, ...) the
+    row lists must be non-empty — an empty 'top_collocates' is a real answer
+    ("nothing met min_freq") but NOT grounding data. Other tools count any
+    non-error payload.
+    """
+    if not isinstance(result, dict) or not result:
+        return False
+    if result.get("error"):
+        return False
+    row_like = [k for k in _ROW_KEYS if k in result]
+    if row_like:
+        return any(isinstance(result[k], list) and result[k] for k in row_like)
+    return True
+
+
+def _tool_param_specs(tool_name: str) -> dict[str, dict[str, Any]]:
+    """Helper — return the parameter specs (name → JSON-schema property) of a tool."""
+    from ai.tools import TOOL_SCHEMAS
+
+    for s in TOOL_SCHEMAS:
+        if s["function"]["name"] == tool_name:
+            return dict(s["function"]["parameters"].get("properties", {}))
+    return {}
+
+
+# v2.0.8 (B3): model-supplied tool arguments are NEVER trusted as-is.
+def _sanitize_tool_args(
+    tool_name: str, raw_args: dict[str, Any] | None, active_corpus_id: str | None
+) -> tuple[dict[str, Any], str | None]:
+    """Sanitize a model-emitted tool call before execution.
+
+    Returns (args, error). Contract (defect B3):
+      - ``corpus_id`` AND ``target_corpus_id`` are ALWAYS overwritten with
+        the active corpus (the old code only filled a MISSING corpus_id, so
+        the model's guess — or a stale id it remembered — silently won and
+        grounded the answer in the wrong corpus);
+      - arguments the tool schema does not declare are DROPPED;
+      - numeric strings ("5") are coerced per the schema type (integers
+        keep ints; booleans are never coerced);
+      - compute_collocations without a node returns a READABLE error for
+        the user and the model instead of an opaque traceback.
+    """
+    from ai.tools import TOOL_SCHEMAS
+
+    if not any(s["function"]["name"] == tool_name for s in TOOL_SCHEMAS):
+        # Unknown tool: pass through nothing but the corpus ids — execute_tool
+        # raises its own unknown-tool error, which the loop records.
+        return {}, None
+
+    specs = _tool_param_specs(tool_name)
+    args: dict[str, Any] = {}
+    for key, value in (raw_args or {}).items():
+        if key not in specs:
+            continue  # unknown argument — dropped
+        spec = specs.get(key) or {}
+        stype = spec.get("type")
+        if stype == "integer" and not isinstance(value, bool):
+            try:
+                value = int(value)
+            except (TypeError, ValueError):
+                continue  # garbage — dropped, the schema default applies
+        elif stype == "number" and not isinstance(value, bool):
+            try:
+                value = float(value)
+            except (TypeError, ValueError):
+                continue
+        args[key] = value
+
+    if active_corpus_id:
+        # Always overwrite with the ACTIVE corpus — both spellings.
+        if "corpus_id" in specs:
+            args["corpus_id"] = active_corpus_id
+        if "target_corpus_id" in specs:
+            args["target_corpus_id"] = active_corpus_id
+
+    err: str | None = None
+    if tool_name == "compute_collocations" and not str(args.get("node") or "").strip():
+        err = (
+            "A node word is required for collocations — the word or phrase whose "
+            "co-occurring collocates should be computed. Please tell the user which "
+            "word to use, or ask them to pick one in the Collocations panel. "
+            "(No node was provided in this tool call.)"
+        )
+        args.pop("node", None)
+    return args, err
 
 
 # Issue 2a: keyword heuristic for deciding whether a user message needs
@@ -888,6 +1150,16 @@ _GROUNDING_PATTERNS = (
     'of "',
     "for '",
     'for "',
+    # v2.0.8 (B2): Arabic analysis keywords — متلازمات/تلازمات
+    # (collocations), تكرار/تكرارات (repetition/frequency), توزيع
+    # (distribution), الكلمات (the words …).
+    "متلازمات",
+    "التلازمات",
+    "تلازمات",
+    "تكرار",
+    "تكرارات",
+    "توزيع",
+    "الكلمات",
 )
 
 
@@ -905,20 +1177,28 @@ def _user_message_needs_tools(user_text: str) -> bool:
     through without tools and got an ungrounded answer. Now we default
     to True for any message that contains a question mark or an
     analysis-related word, regardless of length.
+
+    v2.0.8 (B2): the GROUNDING (analysis) keywords are checked FIRST. The
+    old order matched the tool-free patterns ("please", "explain", "what
+    does", "ok", "help me") first, so every polite analysis request —
+    "Please show me the collocations of government" — was routed to the
+    tool-less path and answered ungrounded. Politeness must never disable
+    grounding.
     """
     text = user_text.lower().strip()
     if not text:
         return False
 
-    # Check tool-free patterns first — these are definitely conversational
-    for pat in _TOOL_FREE_PATTERNS:
-        if text.startswith(pat) or text == pat.rstrip():
-            return False
-
-    # Check grounding patterns — these definitely need tools
+    # Check grounding patterns FIRST (v2.0.8 B2) — analysis keywords win
+    # over politeness/meta phrasing.
     for pat in _GROUNDING_PATTERNS:
         if pat in text:
             return True
+
+    # Check tool-free patterns — these are definitely conversational
+    for pat in _TOOL_FREE_PATTERNS:
+        if text.startswith(pat) or text == pat.rstrip():
+            return False
 
     # Issue 8: if the message contains a question mark, it's likely a
     # question that should be grounded. Default to tools=True.
@@ -993,24 +1273,78 @@ def _summarize_tool_result(tool_name: str, result: dict) -> str:
         }
         return json.dumps(summary, ensure_ascii=False)
 
-    # Collocations: show top 20 rows
-    if "rows" in result and "node" in result:
-        rows = result["rows"]
+    def _round_rows(rows: list[object]) -> list[object]:
+        """Round float measures to 4 decimals — the LLM does not need the
+        full repr noise, and rounded numbers match the panel."""
+        out: list[object] = []
+        for row in rows:
+            if isinstance(row, dict):
+                out.append({
+                    k: (round(v, 4) if isinstance(v, float) else v)
+                    for k, v in row.items()
+                })
+            else:
+                out.append(row)
+        return out
+
+    # v2.0.8 (B5): the collocation TOOL returns "top_collocates" (not "rows")
+    # and carries min_freq — the old check missed it and the default branch
+    # cut the JSON mid-way, so grounded turns got invalid payloads.
+    if "top_collocates" in result and isinstance(result["top_collocates"], list):
+        rows = _round_rows(result["top_collocates"])
         summary = {
             "node": result.get("node"),
             "window": result.get("window"),
             "min_freq": result.get("min_freq"),
             "measures": result.get("measures"),
-            "showing": f"Top {MAX_ROWS} of {len(rows)} collocates",
-            "rows": rows[:MAX_ROWS],
-            "note": f"{len(rows) - MAX_ROWS} more collocates omitted."
-            if len(rows) > MAX_ROWS
-            else "",
+        }
+        if not rows:
+            summary["top_collocates"] = []
+            summary["note"] = (
+                f"No collocates were found for '{result.get('node', 'the node')}'. Either the "
+                "node does not occur in this corpus, or no co-occurrence reached the "
+                f"minimum frequency (min_freq={result.get('min_freq', 'n/a')}). Try another "
+                "node or lower min_freq. Report this honestly; do not invent collocates."
+            )
+            return json.dumps(summary, ensure_ascii=False)
+        summary["showing"] = f"Top {min(MAX_ROWS, len(rows))} of {len(rows)} collocates"
+        summary["top_collocates"] = rows[:MAX_ROWS]
+        summary["note"] = (
+            f"{len(rows) - MAX_ROWS} more collocates omitted." if len(rows) > MAX_ROWS else ""
+        )
+        return json.dumps(summary, ensure_ascii=False)
+
+    # v2.0.8 (B5): get_frequency returns "top_items" — same treatment.
+    if "top_items" in result and isinstance(result["top_items"], list):
+        rows = _round_rows(result["top_items"])
+        if len(rows) <= MAX_ROWS:
+            return json.dumps(result, ensure_ascii=False)
+        summary = {
+            "unit": result.get("unit"),
+            "total_tokens": result.get("total_tokens"),
+            "total_types": result.get("total_types"),
+            "sttr": result.get("sttr"),
+            "showing": f"Top {MAX_ROWS} of {len(rows)} items",
+            "top_items": rows[:MAX_ROWS],
+            "note": f"{len(rows) - MAX_ROWS} more items omitted.",
         }
         return json.dumps(summary, ensure_ascii=False)
 
-    # Default: if result is very large, truncate
+    # Default: if result is very large, TRIM it to a valid (smaller) JSON
+    # document — the old slice() cut the string mid-way and produced invalid
+    # JSON for the model.
     result_str = json.dumps(result, ensure_ascii=False)
-    if len(result_str) > 4000:
-        return result_str[:4000] + "\n... [truncated: result was too large]"
-    return result_str
+    if len(result_str) <= 4000:
+        return result_str
+    trimmed = {
+        k: (v[:MAX_ROWS] if isinstance(v, list) else v)
+        for k, v in result.items()
+    }
+    out = json.dumps(trimmed, ensure_ascii=False)
+    if len(out) <= 4000:
+        return out
+    return json.dumps(
+        {"truncated": True, "keys": list(result.keys()),
+         "note": "The tool result was too large; only its keys are shown."},
+        ensure_ascii=False,
+    )

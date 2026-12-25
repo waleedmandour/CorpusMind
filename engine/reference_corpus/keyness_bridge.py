@@ -213,15 +213,41 @@ async def compute_keyness_with_reference_list(
         target_freqs[(text or "").lower()] += 1
 
     # 2) Reference frequencies from disk.
+    manager = get_manager()
+    spec = manager.spec(reference_name)
     ref_freqs = load_frequency_list(reference_name)
-    N2 = sum(ref_freqs.values())
+
+    # v2.0.9 (keyness-validity fix): N2 must be the SOURCE corpus's token
+    # total, not the sum of the listed counts. For any top-N list the sum
+    # of listed counts is far below the real corpus (the mislabelled BE06
+    # list summed to 397,094 against an advertised 1M-token corpus), which
+    # inflated reference relative frequencies and pushed keyness negative.
+    # Priority: explicit registry metadata (`reference_tokens`, populated
+    # from the documented source size or the list's own per-million
+    # normalization) → fall back to the list total with an explicit caveat.
+    N2: int
+    warnings: list[str] = []
+    if spec.reference_tokens and spec.reference_tokens > 0:
+        N2 = spec.reference_tokens
+        warnings.append(
+            f"N2 = {N2} tokens (reference_tokens metadata for '{reference_name}' — "
+            f"the documented size of the source corpus behind the list, not the "
+            f"sum of the listed counts)."
+        )
+    else:
+        N2 = sum(ref_freqs.values())
+        warnings.append(
+            f"N2 = {N2} = the sum of the listed counts — the source corpus size "
+            f"for '{reference_name}' is unknown, so reference relative "
+            f"frequencies may be inflated and keyness pushed negative. Prefer a "
+            f"reference with documented size metadata or a full corpus."
+        )
 
     # v1.0.1 methodological fix: a bundled *top-N* list is not a full corpus.
     # A target word absent from the list is NOT absent from the reference
     # corpus — treating f2=0 as a real zero produced floods of spurious
     # infinite-effect keywords (Log Ratio / %DIFF = ±inf). Default now:
     # exclude target words that the list doesn't cover, and say so.
-    warnings: list[str] = []
     ref_types = len(ref_freqs)
     if ref_types < 5000:
         warnings.append(

@@ -156,6 +156,20 @@ def test_readme_doi_matches_cff_doi() -> None:
     )
 
 
+def test_author_email_matches_citation_cff() -> None:
+    """v2.0.9: pyproject and CITATION.cff carried two different author
+    addresses (w.abumandour@… vs waleed.mandour@…). The CFF is the Zenodo /
+    GitHub citation of record, so pyproject must mirror it exactly."""
+    cff = (_REPO_ROOT / "CITATION.cff").read_text(encoding="utf-8")
+    m = re.search(r'email:\s*"([^"]+)"', cff)
+    assert m, "CITATION.cff carries no author email"
+    cff_email = m.group(1)
+    pyproject = (_ENGINE_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert cff_email in pyproject, (
+        f"engine/pyproject.toml author email does not match CITATION.cff ({cff_email})"
+    )
+
+
 def test_readme_test_count_not_overstated() -> None:
     readme = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")
     m = re.search(r"(\d+)\+ backend tests", readme)

@@ -10,18 +10,18 @@ Schema (v1):
       "version": 1,
       "entries": [
         {
-          "name": "be06-top1000",
-          "display_name": "BE06 — British English Written (top 1000)",
+          "name": "english-freq-top1000",
+          "display_name": "English word frequency (top 1000)",
           "language": "en",
           "format": "tsv_freq",
-          "sha256": "3e632ede...",
+          "sha256": "cc33cb48...",
           "size_bytes": 4321,
           "installed_at": "2026-07-22T10:30:00Z",
           "source_url": "https://...",
-          "license": "CC-BY-4.0",
-          "citation": "Baker, P. (2009)...",
+          "license": "CC-BY-SA-4.0",
+          "citation": "Speer, R., et al. (wordfreq 3.1.1)...",
           "catalogue_version": "0.1.16",
-          "file_path": "be06-top1000.tsv"
+          "file_path": "english-freq-top1000.tsv"
         },
         ...
       ]

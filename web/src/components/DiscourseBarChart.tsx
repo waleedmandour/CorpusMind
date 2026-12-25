@@ -98,6 +98,10 @@ function SingleCorpusChart({ rows, lang }: { rows: DiscourseChartRow[]; lang: La
       isRate: r.info.per_million != null,
     }))
     .filter((r) => Number.isFinite(r.value));
+  // Hooks must run before any early return (rules-of-hooks): a chart that
+  // flips between empty and non-empty in the same mounted component would
+  // otherwise change hook order and crash the reconciler.
+  const figRef = useRef<HTMLElement | null>(null);
   if (valued.length === 0) return null;
 
   const max = Math.max(...valued.map((r) => r.value), 0.000001);
@@ -112,7 +116,6 @@ function SingleCorpusChart({ rows, lang }: { rows: DiscourseChartRow[]; lang: La
   const barMax = W - LABEL_W - VALUE_W;
   // v1.2.10 field fixes: Export PNG — the button lives in the caption row
   // and rasterizes THIS figure's SVG with its computed theme colors.
-  const figRef = useRef<HTMLElement | null>(null);
 
   return (
     <figure className="discourse-chart-wrap" ref={figRef}>
@@ -179,6 +182,8 @@ function GroupedCompareChart({ rows, lang }: { rows: DiscourseChartRow[]; lang: 
       hasRef: r.info.ref_per_million != null && Number.isFinite(r.info.ref_per_million),
     }))
     .filter((r) => r.hasRef && Number.isFinite(r.target));
+  // Hooks before the early return — see SingleCorpusChart above.
+  const figRef = useRef<HTMLElement | null>(null);
   if (valued.length === 0) return null;
 
   const max = Math.max(...valued.flatMap((r) => [r.target, r.reference ?? 0]), 0.000001);
@@ -190,7 +195,6 @@ function GroupedCompareChart({ rows, lang }: { rows: DiscourseChartRow[]; lang: 
   const H = valued.length * ROW_H + 26;
   const barMax = W - LABEL_W - VALUE_W;
   const BAR_H = 6;
-  const figRef = useRef<HTMLElement | null>(null);
 
   return (
     <figure className="discourse-chart-wrap" ref={figRef}>
@@ -266,6 +270,8 @@ function DivergingChart({ rows, lang }: { rows: DiscourseChartRow[]; lang: Lang 
   const skipped = rows.filter(
     (r) => r.info.log_ratio == null || !Number.isFinite(r.info.log_ratio),
   );
+  // Hooks before the early return — see SingleCorpusChart above.
+  const figRef = useRef<HTMLElement | null>(null);
   if (withLr.length === 0) return null;
 
   const maxAbs = Math.max(...withLr.map((r) => Math.abs(r.lr)), 0.000001);
@@ -280,7 +286,6 @@ function DivergingChart({ rows, lang }: { rows: DiscourseChartRow[]; lang: Lang 
   const H = withLr.length * ROW_H + 26;
   const half = W / 2 - 60;
   const midX = W / 2;
-  const figRef = useRef<HTMLElement | null>(null);
 
   return (
     <figure className="discourse-chart-wrap" ref={figRef}>

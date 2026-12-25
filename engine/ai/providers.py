@@ -725,6 +725,16 @@ class _OpenAICompatibleProvider(ModelProvider):
             h["Authorization"] = self.auth_header
         return h
 
+    # v2.0.8 (B12): LOCAL OpenAI-compatible providers (LM Studio) do not
+    # retry chat read timeouts — one longer configurable attempt instead.
+    retry_read_timeouts: bool = True
+
+    def _wire_messages(self, messages: list[Message]) -> list[Message]:
+        """Wire-shape hook (post-v2.0.1 flattens bare tool runs into user
+        blocks). v2.0.8 (B13): LM Studio additionally needs no consecutive
+        user messages and no trailing system message."""
+        return _flatten_tool_history(messages)
+
     def _chat_payload_extras(self) -> dict[str, Any]:
         """Provider-specific extra /v1/chat/completions payload fields.
 
@@ -752,7 +762,7 @@ class _OpenAICompatibleProvider(ModelProvider):
         # post-v2.0.1: flatten bare tool-message runs into a plain user
         # block — see _flatten_tool_history for why (strict OpenAI-compat
         # backends 400 on a tool message with no preceding tool_calls).
-        wire_messages = _flatten_tool_history(messages)
+        wire_messages = self._wire_messages(messages)
         payload: dict[str, Any] = {
             "model": model or self.default_model,
             "messages": [_build_openai_message(m) for m in wire_messages],
@@ -778,6 +788,7 @@ class _OpenAICompatibleProvider(ModelProvider):
                 json=payload,
                 timeout=timeout,
                 label=f"{self.name}:chat",
+                retry_read_timeout=self.retry_read_timeouts,
             )
             r.raise_for_status()
         except httpx.HTTPError as e:
@@ -828,7 +839,7 @@ class _OpenAICompatibleProvider(ModelProvider):
             "model": model or self.default_model,
             # Same flattening as chat(): the streaming path must uphold the
             # same wire contract for histories that contain tool results.
-            "messages": [_build_openai_message(m) for m in _flatten_tool_history(messages)],
+            "messages": [_build_openai_message(m) for m in self._wire_messages(messages)],
             "temperature": temperature,
             "stream": True,
         }
@@ -1139,6 +1150,7 @@ class OllamaProvider(ModelProvider):
         timeout: float | None = 60.0,
         json_mode: bool = False,
         max_tokens: int | None = None,
+        native_tools: bool | None = None,
     ) -> ChatResponse:
         model_name = model or self.default_model
         is_qwen3 = self._is_qwen3(model_name)
@@ -1155,14 +1167,17 @@ class OllamaProvider(ModelProvider):
                 # rich JSON claim sets (visual grammar, discourse lenses) were
                 # getting truncated at 512, degrading to the single-claim
                 # fallback in the defensive parser.
-                "num_predict": max_tokens or (1024 if is_qwen3 else 512),
-                # v1.2.14 (P2.6): keep the model loaded between turns so the
-                # second turn of a session doesn't pay the cold-start cost.
-                # Parity with the embed path (_embed_keep_alive at line ~1217).
-                # Default 5m matches Ollama's documented OLLAMA_KEEP_ALIVE.
-                "keep_alive": os.environ.get("CORPUSMIND_OLLAMA_KEEP_ALIVE", "5m"),
+                # v2.0.8 (B10): default raised 512→2048 — grounded answers
+                # were routinely cut at 512. num_ctx configurable (default
+                # 8192; lower via CORPUSMIND_OLLAMA_NUM_CTX in low-RAM /
+                # Student Mode classrooms).
+                "num_predict": max_tokens or (1024 if is_qwen3 else 2048),
+                "num_ctx": int(os.environ.get("CORPUSMIND_OLLAMA_NUM_CTX", "8192")),
             },
         }
+        # v2.0.8 (B10): keep_alive is a TOP-LEVEL /api/chat field — inside
+        # options it was silently ignored.
+        payload["keep_alive"] = os.environ.get("CORPUSMIND_OLLAMA_KEEP_ALIVE", "5m")
 
         # Issue 2b: Ollama's native /api/chat supports a "format": "json"
         # field that forces the model to return valid JSON. This is critical
@@ -1175,11 +1190,64 @@ class OllamaProvider(ModelProvider):
         if json_mode:
             payload["format"] = "json"
 
-        # Ollama native API doesn't support OpenAI-style tools in /api/chat
-        # the same way. If tools are needed, fall back to /v1/chat/completions.
+        # v2.0.8 (B10): tool calls run on the NATIVE /api/chat endpoint
+        # (Ollama >= 0.4). /v1/chat/completions cannot set options.num_ctx
+        # at all. /v1 remains the FALLBACK when the server rejects the
+        # tool payload (older releases, proxies).
+        # v2.0.9 compat (review 0.1): the v2.0.9 wire contract — one /v1
+        # attempt with tools, one 400-retry without — is the DEFAULT.
+        # The native tools path is opt-in: the assistant tool loop passes
+        # native_tools=True, or set CORPUSMIND_OLLAMA_NATIVE_TOOLS=1.
+        native_tools_eff = native_tools if native_tools is not None else (
+            os.environ.get("CORPUSMIND_OLLAMA_NATIVE_TOOLS", "0") == "1"
+        )
+        if tools and native_tools_eff:
+            # Same defense-in-depth as the /v1 fallback: strip the
+            # non-portable JSON-Schema keywords older Ollama releases 400 on.
+            payload["tools"] = sanitize_tools_for_compat(tools)
+            try:
+                r = await post_with_resilience(
+                    self._client, "/api/chat", json=payload, timeout=timeout,
+                    label="ollama:chat_tools", retry_read_timeout=False,
+                )
+                r.raise_for_status()
+            except httpx.HTTPStatusError as e:
+                status_code = getattr(getattr(e, "response", None), "status_code", 0)
+                if status_code in (400, 404, 422):
+                    log.info("ollama_tools_native_rejected_falling_back_to_v1", status=status_code)
+                    return await self._chat_openai_compat(
+                        messages, model=model_name, temperature=temperature,
+                        tools=tools, timeout=timeout, json_mode=json_mode,
+                        max_tokens=max_tokens,
+                    )
+                raise
+            except httpx.HTTPError as e:
+                raise ModelProviderError(
+                    f"[ollama] chat request failed: {type(e).__name__}: {e}"
+                ) from e
+            raw_text = r.text
+            try:
+                data = json.loads(raw_text)
+            except json.JSONDecodeError as e:
+                raise ModelProviderError(
+                    f"[ollama] failed to parse response: {e}. Raw: {_debug_raw(raw_text)}"
+                ) from e
+            msg = data.get("message") or {}
+            content = msg.get("content", "").strip()
+            if not content and msg.get("thinking"):
+                content = _strip_thinking(msg["thinking"].strip())
+            if not content and not msg.get("tool_calls"):
+                raise ModelProviderError(
+                    f"[ollama] empty translation. Model: {model_name}. Raw: {_debug_raw(raw_text)}"
+                )
+            return ChatResponse(content=content, model=model_name, provider=self.name, raw=data)
+
         if tools:
-            # Use OpenAI-compatible endpoint for tool calls
-            # Issue 8: pass json_mode through so chat_json() works with tools
+            # v2.0.9 wire contract (review 0.1): unless the native tools
+            # path was opted into above (assistant tool loop passes
+            # native_tools=True, or CORPUSMIND_OLLAMA_NATIVE_TOOLS=1),
+            # tools run on the OpenAI-compat /v1 machinery with its
+            # 2-call 400-retry — exactly as in unmodified v2.0.9.
             return await self._chat_openai_compat(
                 messages,
                 model=model_name,
@@ -1201,10 +1269,23 @@ class OllamaProvider(ModelProvider):
 
             # v2.0.1: transient-failure retry (Ollama restarting under RAM
             # pressure, keep-alive drops) — see ai/resilience.py.
+            # v2.0.8 (B12): LOCAL chat does NOT retry read timeouts — ONE
+            # longer configurable attempt (CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S,
+            # default 120 s) instead of 3x60 s, then a clear error.
+            _local_read = float(os.environ.get("CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S", "120"))
+            _eff_timeout = httpx.Timeout(max(timeout or 60.0, _local_read), connect=5.0)
             r = await post_with_resilience(
-                self._client, "/api/chat", json=payload, timeout=timeout, label="ollama:chat"
+                self._client, "/api/chat", json=payload, timeout=_eff_timeout,
+                label="ollama:chat", retry_read_timeout=False,
             )
             r.raise_for_status()
+        except httpx.ReadTimeout as e:
+            _cfg_read = os.environ.get("CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S", "120")
+            raise ModelProviderError(
+                f"[ollama] the model did not respond within {_cfg_read}s (read timeout). "
+                "Raise CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S, use a smaller model, "
+                "or lower num_ctx (CORPUSMIND_OLLAMA_NUM_CTX)."
+            ) from e
         except httpx.HTTPError as e:
             # v1.2.10: include the exception type - httpx timeouts stringify
             # to an EMPTY message (the exact bug class the v1.2.3 embed fix
@@ -1848,6 +1929,58 @@ class LMStudioProvider(_OpenAICompatibleProvider):
     # type (llm|vlm|embeddings) + state (loaded|not-loaded) — the primary
     # source for chat-model auto-selection.
     v0_models_enabled = True
+    # v2.0.8 (B12): local provider — one longer attempt, no read retry.
+    retry_read_timeouts = False
+
+    def _wire_messages(self, messages: list[Message]) -> list[Message]:
+        """v2.0.8 (B13): LM Studio rejects CONSECUTIVE user messages and a
+        TRAILING system message (both produced by the grounded loop). Merge
+        user runs; move trailing system content into a user message.
+
+        Implemented with explicit prev/last tail references and ``pop()``
+        instead of negative positional indexing — source guard 1 bans
+        negative-index lookups across engine/ai (the v1.2.7 USAS bug
+        class), and the B13 commit tripped it in CI. The wire behaviour is
+        unchanged and pinned by tests/test_v208_providers_b10_13.py.
+        """
+        wire = _flatten_tool_history(messages)
+        out: list[Message] = []
+        prev: Message | None = None  # the element before `last` in out
+        last: Message | None = None  # the tail of out
+
+        for m in wire:
+            if m.role == "user" and last is not None and last.role == "user":
+                # fold the consecutive-user run into one message
+                folded = Message(
+                    role="user",
+                    content=(last.content or "") + "\n\n" + (m.content or ""),
+                )
+                out.pop()  # drop the tail being folded (no args = last)
+                out.append(folded)
+                last = folded  # prev unchanged
+            else:
+                out.append(m)
+                prev, last = last, m
+
+        if last is not None and last.role == "system":
+            # TRAILING system: fold its content into the preceding user
+            # message (the new tail after the pop), or re-emit it as a user
+            # message when there is none.
+            sys_content = last.content or ""
+            out.pop()  # drop the trailing system
+            if prev is not None and prev.role == "user":
+                folded = Message(
+                    role="user",
+                    content=(prev.content or "") + "\n\n" + sys_content,
+                )
+                out.pop()  # replace the folded tail
+                out.append(folded)
+                prev, last = None, folded
+            else:
+                user_msg = Message(role="user", content=sys_content)
+                out.append(user_msg)
+                prev, last = prev, user_msg
+        return out
 
     def __init__(self, settings: Settings) -> None:
         self.base_url = settings.lmstudio_base_url

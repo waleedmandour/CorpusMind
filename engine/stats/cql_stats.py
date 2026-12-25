@@ -172,12 +172,17 @@ async def compute_cql_collocations(
     warnings: list[str] = []
     rows: list[dict] = []
     for collocate, o in O_counter.items():
-        if o < min_freq:
-            continue
         fy = word_freqs.get(collocate, 0)
         if fy == 0:
             continue
+        # v2.0.9: same consistency rule as _colloc_scan_core — the capped
+        # co-occurrence count drives the min_freq gate AND every measure
+        # (the raw window-slot count o can exceed fx and previously made
+        # MI/t-score/Dice/logDice/ΔP disagree with the displayed O and the
+        # 2x2-table measures).
         a = min(o, fx, fy)
+        if a < min_freq:
+            continue
         b = fx - a
         c = fy - a
         dcell = N - fx - fy + a
@@ -185,15 +190,15 @@ async def compute_cql_collocations(
             continue
         row = {"collocate": collocate, "O": a, "fx": fx, "fy": fy, "N": N}
         if "mi" in measures:
-            row["mi"] = round(mutual_information(O=o, R=fx, C=fy, N=N), 4)
+            row["mi"] = round(mutual_information(O=a, R=fx, C=fy, N=N), 4)
         if "t_score" in measures:
-            row["t_score"] = round(t_score(O=o, R=fx, C=fy, N=N), 4)
+            row["t_score"] = round(t_score(O=a, R=fx, C=fy, N=N), 4)
         if "log_likelihood" in measures:
             row["log_likelihood"] = round(log_likelihood_2x2(a, b, c, dcell), 4)
         if "dice" in measures:
-            row["dice"] = round(dice_coefficient(joint=o, fx=fx, fy=fy), 4)
+            row["dice"] = round(dice_coefficient(joint=a, fx=fx, fy=fy), 4)
         if "log_dice" in measures:
-            row["log_dice"] = round(log_dice(joint=o, fx=fx, fy=fy), 4)
+            row["log_dice"] = round(log_dice(joint=a, fx=fx, fy=fy), 4)
         if "chi_square" in measures:
             row["chi_square"] = round(chi_square_2x2(a, b, c, dcell), 4)
             row["chi2_min_expected"] = round(chi2_min_expected(a, b, c, dcell), 4)
@@ -206,7 +211,7 @@ async def compute_cql_collocations(
         if "fisher" in measures:
             row["fisher"] = round(fisher_exact_2x2(a, b, c, dcell), 6)
         if "delta_p" in measures:
-            dp_yx, dp_xy = delta_p(joint=o, fx=fx, fy=fy, N=N)
+            dp_yx, dp_xy = delta_p(joint=a, fx=fx, fy=fy, N=N)
             row["delta_p_y_given_x"] = round(dp_yx, 4)
             row["delta_p_x_given_y"] = round(dp_xy, 4)
         rows.append(row)
@@ -271,7 +276,7 @@ async def compute_cql_dispersion(
     n_docs = len(all_doc_ids)
     return DispersionResult(
         term=query,
-        juillands_d=round(juillands_d(per_part), 4),
+        juillands_d=round(juillands_d(per_part, sizes=sizes), 4),
         gries_dp=round(gries_dp(per_part, sizes=sizes), 4),
         gries_dp_norm=round(gries_dp_norm(per_part, sizes=sizes), 4),
         range=in_range,

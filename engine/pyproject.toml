@@ -4,13 +4,15 @@ build-backend = "hatchling.build"
 
 [project]
 name = "corpusmind-engine"
-version = "2.0.8"
+version = "2.0.9"
 description = "CorpusMind engine — local-first, AI-native research environment for corpus linguistics and multimodal discourse analysis."
 readme = "README.md"
 requires-python = ">=3.12"
 license = "AGPL-3.0-only"
 authors = [
-    { name = "Dr. Waleed Mandour", email = "waleed.mandour@squ.edu.om" },
+    # Email MUST stay identical to CITATION.cff (the Zenodo/GitHub citation
+    # of record — tests/test_version_lockstep.py enforces it).
+    { name = "Dr. Waleed Mandour", email = "w.abumandour@squ.edu.om" },
     { name = "Prof. Wesam Ibrahim" },
 ]
 keywords = ["corpus-linguistics", "discourse-analysis", "nlp", "arabic", "multimodal", "visual-grammar", "cda", "tauri", "local-llm"]

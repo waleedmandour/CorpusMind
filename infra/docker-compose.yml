@@ -20,14 +20,17 @@ services:
     build:
       context: ..
       dockerfile: infra/Dockerfile
-    image: corpusmind/engine:2.0.8
+    image: corpusmind/engine:2.0.9
     container_name: corpusmind-engine
     restart: unless-stopped
     ports:
       - "127.0.0.1:8765:8765"
     volumes:
       - corpusmind-data:/data
-      - ./engine/.env:/app/engine/.env:ro
+      # v2.0.9 fix: the engine reads .env from its WORKING DIRECTORY (/app),
+      # so the previous mount at /app/engine/.env was never read — settings
+      # in engine/.env silently did nothing in Docker.
+      - ./engine/.env:/app/.env:ro
     environment:
       CORPUSMIND_LOG_LEVEL: info
       # Cloud is hard-disabled in self-hosted mode by default — protects
@@ -47,6 +50,9 @@ services:
 
   # Optional: Nginx reverse proxy with TLS for secure multi-user access
   # Enable with: --profile tls
+  # v2.0.9: the TLS profile publishes the API beyond loopback, so the
+  # engine MUST have CORPUSMIND_AUTH_TOKEN set (see .env.example) — the
+  # proxy forwards requests as-is and does not authenticate on its own.
   nginx:
     profiles: ["tls"]
     image: nginx:alpine

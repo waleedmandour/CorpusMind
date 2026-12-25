@@ -67,8 +67,8 @@ def test_manifest_round_trip():
         assert m.get("nope") is None
 
         entry = ManifestEntry(
-            name="be06-top1000",
-            display_name="BE06",
+            name="english-freq-top1000",
+            display_name="English word frequency",
             language="en",
             format="tsv_freq",
             sha256="abc123" * 11,  # 66 chars, doesn't matter for round-trip
@@ -78,20 +78,20 @@ def test_manifest_round_trip():
             license="CC-BY-4.0",
             citation="Baker 2009",
             catalogue_version="0.1.17",
-            file_path="be06-top1000.tsv",
+            file_path="english-freq-top1000.tsv",
         )
         m.upsert(entry)
-        assert m.has("be06-top1000")
-        assert m.get("be06-top1000").size_bytes == 4321
+        assert m.has("english-freq-top1000")
+        assert m.get("english-freq-top1000").size_bytes == 4321
 
         # Reload from disk — must survive a "restart".
         m2 = ReferenceManifest(Path(d))
-        assert m2.has("be06-top1000")
-        assert m2.get("be06-top1000").display_name == "BE06"
+        assert m2.has("english-freq-top1000")
+        assert m2.get("english-freq-top1000").display_name == "English word frequency"
 
         # Delete.
-        assert m2.remove("be06-top1000") is True
-        assert m2.remove("be06-top1000") is False  # idempotent
+        assert m2.remove("english-freq-top1000") is True
+        assert m2.remove("english-freq-top1000") is False  # idempotent
         assert m2.list_entries() == []
 
 
@@ -116,18 +116,18 @@ def test_registry_unknown_reference_raises():
             mgr.spec("does-not-exist")
 
 
-def test_registry_has_be06_with_sha256():
-    """The bundled BE06 reference has a real SHA-256, not a placeholder."""
+def test_registry_has_english_freq_with_sha256():
+    """The bundled English frequency reference has a real SHA-256, not a placeholder."""
     from reference_corpus.registry import BUNDLED_REFERENCES
 
     by_name = {r.name: r for r in BUNDLED_REFERENCES}
-    assert "be06-top1000" in by_name
-    be06 = by_name["be06-top1000"]
-    assert len(be06.sha256) == 64
-    assert all(c in "0123456789abcdef" for c in be06.sha256)
+    assert "english-freq-top1000" in by_name
+    english = by_name["english-freq-top1000"]
+    assert len(english.sha256) == 64
+    assert all(c in "0123456789abcdef" for c in english.sha256)
     # Not a fake hash like all-zeros or all-aaaa.
-    assert be06.sha256 != "0" * 64
-    assert be06.sha256 != "a" * 64
+    assert english.sha256 != "0" * 64
+    assert english.sha256 != "a" * 64
 
 
 def test_keyness_bridge_loads_tsv():

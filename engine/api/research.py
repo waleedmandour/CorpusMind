@@ -461,21 +461,21 @@ async def list_bundled_references() -> dict:
         ref_dir = ""
 
     bundled = []
-    # BE06
-    be06_path = os.path.join(ref_dir, "be06-freq-top1000.tsv")
-    if os.path.exists(be06_path):
+    # English wordfreq baseline (v2.0.9 — replaces the mislabelled BE06 list)
+    en_freq_path = os.path.join(ref_dir, "english-freq-top1000.tsv")
+    if os.path.exists(en_freq_path):
         bundled.append({
-            "name": "BE06",
-            "desc": "British English written, top 1000 words (derived from open frequency data)",
-            "size": "~5 KB",
+            "name": "English (wordfreq)",
+            "desc": "English top-1000 frequency baseline from wordfreq 3.1.1 (per-million normalized; a keyness baseline, not a designed corpus)",
+            "size": "~25 KB",
             "available": True,
-            "file": "be06-freq-top1000.tsv",
+            "file": "english-freq-top1000.tsv",
         })
     else:
         bundled.append({
-            "name": "BE06",
-            "desc": "British English written reference corpus",
-            "size": "~5 MB",
+            "name": "English (wordfreq)",
+            "desc": "English word-frequency keyness baseline",
+            "size": "~25 KB",
             "available": False,
             "file": None,
         })
@@ -517,7 +517,10 @@ async def get_bundled_reference(name: str) -> dict:
 
     # Map name to file
     file_map = {
-        "BE06": "be06-freq-top1000.tsv",
+        "English (wordfreq)": "english-freq-top1000.tsv",
+        # Legacy key kept so an old client pointing at the mislabelled BE06
+        # entry still resolves — it now serves the honest wordfreq list.
+        "BE06": "english-freq-top1000.tsv",
     }
 
     filename = file_map.get(name)
