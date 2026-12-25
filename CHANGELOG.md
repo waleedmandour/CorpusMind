@@ -6,6 +6,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
+## [Unreleased]
+
+### Fixed — Engine (AI assistant)
+- **Collocation node resolution (B1):** the assistant resolves the node
+  from a quoted term, a `collocations of X` phrase, or the on-screen
+  node, and asks when none is present.
+- **Analysis keywords are checked before the tool-free patterns (B2),**
+  so "what do the collocations of government show" runs the tool instead
+  of matching a definition pattern.
+- **Model tool calls are sanitised (B3):** the active corpus is forced,
+  unknown arguments are dropped, numeric strings are coerced, and a
+  missing node produces a readable error instead of a 500.
+- **Panel settings reach `compute_collocations` (B4)** — window, span,
+  `min_freq`, POS filter, stopword list and normalisation from the
+  submitted search are passed to the tool, so the answer's numbers match
+  the screen.
+- **The summariser handles `top_collocates` / `top_items` shapes (B5)**,
+  emits valid rounded JSON and explains empty results instead of failing.
+- **`grounded` is true only on a successful model call over real tool
+  data (B6), and engine-run tool results reach non-tool models as a plain
+  user message (B7)** so tool-less local models still answer over the
+  computed table.
+- **Ollama tool calls run on the native `/api/chat` endpoint (B10)** with
+  the same options as chat; a rejection falls back to the OpenAI-style
+  path. Import capability checks warn instead of failing (B11); local
+  providers use a single long read attempt instead of short retries
+  (B12); LM Studio keeps strict message order with the merged user run
+  folding the trailing system message (B13).
+
+### Changed — Web
+- **Shared provider/model state (B8):** provider selection, per-provider
+  model lists and the selected model live in one store; deleted models
+  are cleared and the LM Studio model list is fetched from the server.
+- **The AI pop-up receives the panel's node and settings (B9)** from the
+  submitted search, so questions about "these collocations" use exactly
+  what is on screen.
+
 ## [2.0.9] — 2026-12-21 (pre-release)
 
 Statistical-validity release: four engine statistics were computed on
