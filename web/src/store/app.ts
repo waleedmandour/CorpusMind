@@ -45,6 +45,10 @@ export const useApp = create<AppState>()(
       referenceCorpusId: null,
       selectedReferenceName: null,
       selectedOllamaModel: null,
+      assistantProvider: "ollama",
+      assistantModelByProvider: {},
+      analysisNode: null,
+      analysisParams: null,
       setAssistantProvider: (assistantProvider) => set({ assistantProvider }),
       setAssistantModelForProvider: (p, model) =>
         set((s) => ({ assistantModelByProvider: { ...s.assistantModelByProvider, [p]: model } })),
