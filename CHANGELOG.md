@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
-## [Unreleased]
+## [2.0.10] — 2026-12-26 (pre-release)
 
 ### Fixed — Engine (AI assistant leftovers)
 - **A model failure after the tools ran no longer throws the data away

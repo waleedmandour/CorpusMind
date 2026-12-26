@@ -1,6 +1,6 @@
 """Generate the CorpusMind Arabic User Guide PDF with green theme and Amiri font.
 
-v2.0.9: bumped alongside the engine version lockstep.
+v2.0.10: bumped alongside the engine version lockstep.
 """
 import re
 from pathlib import Path
