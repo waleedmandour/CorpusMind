@@ -679,11 +679,22 @@ async def compute_frequency(
         lowered = func.lower(col)
         stop_cond = lowered.not_in([s.lower() for s in stopword_set])
 
+    # v2.0.10 (Part 4): legacy corpora (ingested before the punctuation fix)
+    # can hold «», … etc. as is_punct=False tokens. A token whose text trims
+    # to nothing against a punctuation set has no word content — exclude it
+    # from word/lemma lists without a custom SQL function (raw test engines
+    # never see the connect-event registrations). Tokens that merely START or
+    # END with these characters (quotes around a phrase) are unaffected.
+    _PUNCT_TRIM_CHARS = "\u00ab\u00bb\u2026\u201c\u201d\"'.,;:!?()[]{}/\\-\u2014\u2013"
+    no_word_cond = func.trim(col, _PUNCT_TRIM_CHARS) != ""
+
     def _base_where(stmt: Select[Any]) -> Select[Any]:
         if not include_punct:
             stmt = stmt.where(_is_real_token())
             if arabic_corpus:
                 stmt = stmt.where(_camel_punct_cond())
+            if unit in ("word", "lemma"):
+                stmt = stmt.where(no_word_cond)
         if document_ids is not None:
             stmt = stmt.where(Token.document_id.in_(document_ids))
         if stop_cond is not None:
@@ -1135,6 +1146,11 @@ def _colloc_scan_core(
             doc_id, sent_idx, tok_idx, text, is_punct, pos = row
             lemma = ""
         if is_punct or pos == "SPACE" or (text and text.isspace()):
+            continue
+        # v2.0.10 (Part 4): legacy corpora (ingested before the punctuation
+        # fix) can hold «», … etc. as is_punct=False tokens — a token whose
+        # text has no letter/digit character is never a collocate.
+        if text and not any(ch.isalnum() for ch in text):
             continue
         sentences[(doc_id, sent_idx)].append((tok_idx, text, lemma or "", pos or ""))
 

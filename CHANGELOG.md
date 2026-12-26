@@ -8,6 +8,27 @@ once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
 ## [Unreleased]
 
+### Fixed — Engine (AI assistant leftovers)
+- **A model failure after the tools ran no longer throws the data away
+  (Part 4).** If the final synthesis call (or the auto-ground synthesis)
+  fails after tools produced results, the turn returns those results
+  verbatim — row-shaped results as real markdown tables, everything else as
+  a bounded JSON block — under an honest header ("nothing below is
+  model-written"), grounded, instead of an error.
+- **Legacy Arabic corpora stop showing «», … as collocates or frequency
+  rows (Part 4).** Corpora ingested before the punctuation fix hold those
+  characters as `is_punct=False` tokens; the collocation sweep now also
+  skips any token whose text has no letter/digit character, and the
+  word/lemma frequency aggregation gained the same text-based guard as a
+  query-time condition (SQL trim — no custom function, so raw engines and
+  test engines behave identically). Post-fix corpora and the frozen gold
+  are unaffected (verified: gold-diff clean).
+- **"What is keyness?" is now answered, not executed (Part 4).** A concept
+  question (definition prefix + the question is ABOUT a feature's intent
+  word + no data term + no compute markers like "most"/"show"/quoted term)
+  plans no tools, so the model explains the concept; data questions and
+  compute requests keep their tools.
+
 ### Added — Web app (assistant panel context)
 - **Every analysis panel now publishes a transient context to the AI
   assistant (Part 3 of the follow-up prompt).** Frequency, dispersion,
