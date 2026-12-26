@@ -72,8 +72,29 @@ jobs:
         # Analyzer, DIDModel6 for dialect ID) — see nlp/arabic/pipeline.py.
         # The full `defaults` meta-package is ~2 GB and unnecessary here.
         run: |
-          camel_data -i morphology-db-msa-r13
-          camel_data -i dialectid-model6
+          # v2.0.11: the camel_data downloader is a flaky EXTERNAL dependency
+          # — it parses a JSON manifest from the CAMeL Lab server, and ONE
+          # non-JSON response (error page / hiccup) kills the gate in
+          # seconds (Release run 234 died 90 s in, right after the v2.0.11
+          # bump changed the pyproject hash and cold-missed the data cache).
+          # Retry with backoff; camel_data is idempotent per component, so a
+          # partial attempt is safe to rerun.
+          camel_retry() {
+            local label="$1"; shift
+            for attempt in 1 2 3 4; do
+              echo "::group::$label (attempt $attempt)"
+              if "$@"; then
+                echo "::endgroup::"
+                return 0
+              fi
+              echo "::endgroup::"
+              echo "attempt $attempt failed; backing off $((attempt * 20))s"
+              sleep $((attempt * 20))
+            done
+            return 1
+          }
+          camel_retry morphology-db-msa-r13 camel_data -i morphology-db-msa-r13 || exit 1
+          camel_retry dialectid-model6 camel_data -i dialectid-model6 || exit 1
 
       - name: Download spaCy model (en_core_web_sm)
         # Many engine tests (test_api, test_phase2, ...) require the small
