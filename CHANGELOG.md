@@ -8,6 +8,33 @@ once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
 ## [Unreleased]
 
+### Added — Engine (AI assistant)
+- **One contract for all 28 AI tools (Part 2 of the follow-up prompt).**
+  `ai/tool_contracts.py` declares, per tool: intent words (English AND
+  Arabic), required arguments and where each comes from (message → panel
+  context → ask), allowed enum values, a has-data check, a summary line and
+  honest limitation notes. The auto-planner routes through the registry with
+  word-boundary matching ("pos" can no longer fire inside "possible"), the
+  term extractor can never return a feature name as the search word ("the
+  dispersion of government" searches "government"), and requests the old
+  planner did not know (sentiment, discourse, vocabulary profile, grammar,
+  dependency, metaphors) reach their real tools instead of the
+  overview/frequency fallback. `execute_tool` answers invalid enum values
+  with a readable error (no silent fallback) and missing arguments with a
+  readable question (no raw TypeError); empty results (all-zero dispersion,
+  no dependency/metaphor/image rows) are no longer grounding data.
+- **Tool fixes under the contract:** grammar_query accepts a bare string and
+  rejects unknown pattern names with the valid list (passive_voice, modal,
+  negation, relative_clause, complex_np, tense — a count of 0 never reads as
+  a finding); discourse_analysis exposes the taxonomy the UI selector sends;
+  keyness without a reference corpus asks instead of running the wrong tool;
+  vocab_profile explains unsupported languages honestly (the band lists are
+  English); the five vision tools take `image_set_id`/`image_id` and load
+  the CACHED Lens analysis themselves; persuasion accepts a raw OCR string.
+  Schema enums now mirror the contracts exactly
+  (dependency_query.relation, grammar_query.patterns,
+  discourse_analysis.taxonomy).
+
 ### Fixed — Engine (statistics)
 - **Lemma-level collocations now measure lemmas (Part 1 item 1).** The
   collocation window scan re-found the node by SURFACE text and keyed
