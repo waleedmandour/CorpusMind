@@ -24,15 +24,12 @@ inconsistencies). Every test here pins REAL observed behaviour:
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 import pytest
 
 from ai.assistant import _plan_auto_tools, _resolve_collocation_node, _salient_terms
 from ai.tool_contracts import TOOL_CONTRACTS, _word_matches
-from ai.tools import TOOL_IMPLS
-
 
 # ---------------------------------------------------------------- #
 # Shared seeded corpus (richer than the legacy fixture: repeated
@@ -52,7 +49,6 @@ async def hotfix_corpus_env() -> str:
 
     await dispose_db()
     from app.main import app
-
     from storage.models import AnnotationVersion, Corpus, Document, Project, Token
 
     async with app.router.lifespan_context(app):
@@ -256,7 +252,6 @@ async def test_fallback_collects_user_relayed_tool_results(
     """A provider WITHOUT tool support relays results as user messages
     ("Corpus tool results (computed for you by the engine …"); when the
     synthesis call fails, the fallback must return them, not raise."""
-    import os
 
     from ai.providers import ChatResponse as ProviderChatResponse
     from app.main import app

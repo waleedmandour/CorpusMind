@@ -1417,7 +1417,9 @@ def _result_body_to_markdown(body: str) -> str:
 _USER_RELAYED_MARKER = "Corpus tool results (computed for you by the engine"
 
 
-def _collect_tool_result_messages(messages: list) -> list[tuple[str, str]]:
+def _collect_tool_result_messages(
+    messages: list[Message],
+) -> list[tuple[str, str]]:
     """Every tool-result message the synthesis call can draw on: role="tool"
     payloads AND the user-relayed results of providers without tool support
     (their single tool message is wrapped in a user sentence — v2.0.11

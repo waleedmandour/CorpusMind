@@ -1,19 +1,18 @@
 {
-  "ai": 65,
+  "ai": 79,
   "api": 355,
   "app": 19,
   "discourse": 87,
   "export_queue": 42,
   "hooks": 1,
-  "ingestion": 10,
+  "ingestion": 9,
   "learner": 33,
   "multimodal": 5,
-  "nlp": 38,
-  "reference_corpus": 1,
+  "nlp": 31,
   "semantic": 20,
   "sentiment": 30,
-  "stats": 113,
-  "storage": 29,
-  "tests": 1094,
-  "vision": 46
+  "stats": 99,
+  "storage": 30,
+  "tests": 1136,
+  "vision": 47
 }
