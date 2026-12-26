@@ -705,6 +705,20 @@ class Assistant:
         executed: list[dict[str, Any]] = []
         seen: set[str] = set()
         for name, args in plans:
+            # v2.0.10 (Part 2): an intent the planner recognised but cannot
+            # execute without user input (keyness without a reference corpus)
+            # surfaces as a readable question — never as the wrong tool.
+            if name == "__needs_input__":
+                question = str(args.get("question", ""))
+                executed.append({
+                    "name": "needs_input", "args": {}, "ok": False, "auto": True,
+                    "error": question, "data": False,
+                })
+                messages.append(Message(role="user", content=(
+                    "The user's request needs information you don't have. Relay this "
+                    "question to the user and stop:\n\n" + question
+                )))
+                continue
             # v2.0.8 (B4): engine-run tools must match the panel's numbers.
             args = self._apply_panel_params(name, args)
             if len(executed) >= 3 or name in seen:
@@ -716,7 +730,7 @@ class Assistant:
                 result_str = _summarize_tool_result(name, result)
                 executed.append({
                     "name": name, "args": call_args, "ok": True, "auto": True,
-                    "data": _tool_result_has_data(result),
+                    "data": _tool_result_has_data_for(name, result),
                 })
                 evidence.append(
                     Evidence(
@@ -857,9 +871,16 @@ def _salient_terms(user_text: str, max_terms: int = 3) -> list[str]:
     words = re.findall(r"[^\W\d_][\w'-]*", user_text, re.UNICODE)
     kept: list[str] = []
     seen: set[str] = set()
+    # v2.0.10 (Part 2): a FEATURE name must never become the search word —
+    # "the dispersion of government" searches "government", not
+    # "dispersion". Every contract intent word is excluded from term
+    # extraction.
+    from ai.tool_contracts import intent_word_set
+
+    intent_words = intent_word_set()
     for w in words:
         lw = w.lower()
-        if lw in _TERM_STOPWORDS or len(w) < 2 or lw in seen:
+        if lw in _TERM_STOPWORDS or len(w) < 2 or lw in seen or lw in intent_words:
             continue
         seen.add(lw)
         kept.append(w)
@@ -873,57 +894,68 @@ def _plan_auto_tools(
 ) -> list[tuple[str, dict[str, Any]]]:
     """Map a user message onto (tool_name, args) pairs to auto-execute.
 
-    Uses only tools that (a) need just the active corpus_id and (b) do not
-    require a reference corpus (keyness is excluded for that reason).
-    Args match the TOOL_SCHEMAS parameter names exactly.
+    v2.0.10 (Part 2): routing reads the ONE tool-contract registry
+    (ai.tool_contracts.route_intent) instead of scattered substring keyword
+    lists. That fixes the failure classes from the follow-up prompt:
 
-    v2.0.8 (B1): the collocation node comes from _resolve_collocation_node
-    (UI node → quoted term → collocations-of pattern), NOT from
-    _salient_terms — the old term pick computed collocations for
-    "insights"/"Interpret"/"Run" on the field report's message. When no
-    node can be resolved, the collocation plan is SKIPPED (never guessed).
+    - the feature name is never the search word (intent words are excluded
+      from term extraction; the message term resolves per tool);
+    - requests the old planner did not know (sentiment, discourse, vocabulary
+      profile, passives/grammar, dependency, metaphors) now route to their
+      REAL tools instead of falling through to the overview/frequency
+      fallback ("wrong tool, presented as grounded");
+    - keyness is routed but never auto-executed without a reference corpus —
+      it becomes a readable question ("__needs_input__"), because the
+      reference choice changes the keywords and must come from the panel or
+      the user;
+    - "pos" can no longer fire inside "possible" (word-boundary matching).
+
+    Args match the TOOL_SCHEMAS parameter names exactly.
     """
+    from ai.tool_contracts import AUTO_EXECUTABLE, route_intent
+
     text = user_text.lower()
     terms = _salient_terms(user_text)
     term = terms[0] if terms else None
     plans: list[tuple[str, dict[str, Any]]] = []
 
-    # Collocation intent: English "collocat*" or the Arabic forms.
-    _AR_COLLOC_KEYWORDS = ("متلازمات", "التلازمات", "تلازمات")
-    coll_intent = "collocat" in text or any(kw in user_text for kw in _AR_COLLOC_KEYWORDS)
-    coll_node = _resolve_collocation_node(user_text, ui_node) if coll_intent else None
-    if coll_intent and coll_node:
-        plans.append(("compute_collocations", {"node": coll_node, "window": 5, "min_freq": 2}))
+    # Collocation keeps its dedicated node resolution (B1: UI node → quoted
+    # term → collocations-of pattern; never guessed).
+    routed = route_intent(user_text)
+    if "compute_collocations" in routed:
+        coll_node = _resolve_collocation_node(user_text, ui_node)
+        if coll_node:
+            plans.append(("compute_collocations", {"node": coll_node, "window": 5, "min_freq": 2}))
 
-    if term and any(
-        k in text
-        for k in (
-            "concordance", "kwic", "appear", "occurrence", "context", "example",
-            "usage", "find", "search", "where does", "instances", "hits",
-        )
-    ):
-        plans.append(("search_concordance", {"query": term}))
+    for name in routed:
+        if name == "compute_collocations" or name not in AUTO_EXECUTABLE:
+            continue
+        if any(name == n for n, _ in plans):
+            continue
+        if name == "search_concordance":
+            if term:
+                plans.append((name, {"query": term}))
+        elif name == "get_dispersion":
+            if term:
+                plans.append((name, {"term": term}))
+        elif name == "grammar_query":
+            plans.append((name, {}))
+        elif name == "dependency_query":
+            if term:
+                plans.append((name, {"relation": "nsubj"}))
+        else:
+            plans.append((name, {}))
 
-    if any(
-        k in text
-        for k in (
-            "frequen", "common", "top", "vocabulary", "lexical", "divers",
-            "sttr", "type-token", "word list",
-        )
-    ):
-        plans.append(("get_frequency", {}))
-
-    if term and any(k in text for k in ("dispers", "distribut", "spread", "throughout")):
-        plans.append(("get_dispersion", {"term": term}))
-
-    if any(k in text for k in ("n-gram", "ngram", "bigram", "trigram", "lexical bundle", "phrase")):
-        plans.append(("get_ngrams", {}))
-
-    if any(k in text for k in ("pos", "part of speech", "grammatical", "tag")):
-        plans.append(("get_pos_analysis", {}))
-
-    if any(k in text for k in ("overview", "summary", "what is in", "describe the corpus", "about the corpus")):
-        plans.append(("get_corpus_overview", {}))
+    if "compute_keyness" in routed and "compute_keyness" not in AUTO_EXECUTABLE:
+        plans.append((
+            "__needs_input__",
+            {"question": (
+                "Keyness needs a REFERENCE corpus to compare against — the "
+                "choice changes the keywords. Pick the reference in the "
+                "analysis panel (reference selector) or name one of your "
+                "other corpora, and I will run it."
+            )},
+        ))
 
     # Fallback: empirical-looking message with no matched intent — give the
     # model the corpus summary and the top words so it can say something
@@ -995,6 +1027,19 @@ def _tool_result_has_data(result: Any) -> bool:
     if row_like:
         return any(isinstance(result[k], list) and result[k] for k in row_like)
     return True
+
+
+def _tool_result_has_data_for(tool_name: str, result: Any) -> bool:
+    """Contract-aware wrapper around _tool_result_has_data (Part 2)."""
+    from ai.tool_contracts import TOOL_CONTRACTS
+
+    contract = TOOL_CONTRACTS.get(tool_name)
+    if contract is not None:
+        try:
+            return bool(contract.has_data(result))
+        except Exception:
+            return False
+    return _tool_result_has_data(result)
 
 
 def _tool_param_specs(tool_name: str) -> dict[str, dict[str, Any]]:

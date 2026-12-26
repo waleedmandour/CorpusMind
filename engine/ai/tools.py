@@ -17,6 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.arabic_concurrency import ArabicBusyError, gate
 from app.logging import get_logger
+from ai.tool_contracts import (
+    TOOL_CONTRACTS,
+    invalid_value_error,
+    missing_args_question,
+)
 from discourse.service import (
     compute_dependency_analysis,
     compute_discourse_analysis,
@@ -160,7 +165,23 @@ async def _compute_collocations(session: AsyncSession, *, corpus_id: str, node: 
 
 
 async def _compute_keyness(session: AsyncSession, *, target_corpus_id: str,
-                           reference_corpus_id: str, limit: int = 20) -> dict:
+                           reference_corpus_id: str | None = None, limit: int = 20) -> dict:
+    # v2.0.10 (Part 2): a missing reference answers with a readable question
+    # (the reference must come from the panel's selector or the user) instead
+    # of a raw TypeError. The model cannot guess a reference corpus.
+    if not reference_corpus_id:
+        return {
+            "error": "missing_arguments",
+            "tool": "compute_keyness",
+            "missing": ["reference_corpus_id"],
+            "question": (
+                "Keyness compares a TARGET corpus against a REFERENCE corpus. "
+                "Which reference should I use? Pick it in the analysis panel "
+                "(the reference selector) or name one of your other corpora — "
+                "I will not pick one for you, because the choice changes the "
+                "keywords."
+            ),
+        }
     r = await compute_keyness(session, target_corpus_id, reference_corpus_id, limit=limit)
     return {
         "target_corpus_id": r.target_corpus_id,
@@ -209,8 +230,32 @@ async def _get_pos_analysis(session: AsyncSession, *, corpus_id: str,
     }
 
 
+_GRAMMAR_PATTERN_NAMES = ("passive_voice", "modal", "negation",
+                          "relative_clause", "complex_np", "tense")
+
+
 async def _grammar_query(session: AsyncSession, *, corpus_id: str,
                          patterns: list[str] | None = None, limit: int = 10) -> dict:
+    # v2.0.10 (Part 2): a bare string ("passive") must not be iterated into
+    # letters, and an unknown name must be REJECTED with the valid list —
+    # a count of 0 reads as a finding, so unknown names never reach the
+    # detectors.
+    if isinstance(patterns, str):
+        patterns = [patterns]
+    if patterns is not None:
+        bad = [p for p in patterns if p not in _GRAMMAR_PATTERN_NAMES]
+        if bad:
+            return {
+                "error": "invalid_argument_value",
+                "tool": "grammar_query",
+                "argument": "patterns",
+                "value": bad,
+                "allowed": list(_GRAMMAR_PATTERN_NAMES),
+                "question": (
+                    f"grammar_query: unknown pattern name(s) {', '.join(bad)}. "
+                    f"Valid patterns: {', '.join(_GRAMMAR_PATTERN_NAMES)}."
+                ),
+            }
     r = await compute_grammar_analysis(session, corpus_id, patterns=patterns, limit=limit)
     return {
         "counts": r.counts,
@@ -224,8 +269,22 @@ async def _dependency_query(session: AsyncSession, *, corpus_id: str,
     return {"relation": r.relation, "top_pairs": r.rows}
 
 
-async def _discourse_analysis(session: AsyncSession, *, corpus_id: str) -> dict:
-    r = await compute_discourse_analysis(session, corpus_id)
+async def _discourse_analysis(session: AsyncSession, *, corpus_id: str,
+                              taxonomy: str = "hyland2005") -> dict:
+    # v2.0.10 (Part 2): expose the taxonomy — the UI has a selector; the tool
+    # never accepted it, so Arabic discourse requests failed. compute_discourse_analysis
+    # raises ValueError for an unknown taxonomy; translate to a readable answer.
+    try:
+        r = await compute_discourse_analysis(session, corpus_id, taxonomy=taxonomy)
+    except ValueError as e:
+        return {
+            "error": "invalid_argument_value",
+            "tool": "discourse_analysis",
+            "argument": "taxonomy",
+            "value": taxonomy,
+            "allowed": list(("hyland2005", "hallidayhasan1976", "martinwhite2005", "usas")),
+            "question": f"discourse_analysis: {e}",
+        }
     return {
         "taxonomy": r.taxonomy,
         "total_tokens": r.total_tokens,
@@ -234,7 +293,28 @@ async def _discourse_analysis(session: AsyncSession, *, corpus_id: str) -> dict:
 
 
 async def _vocab_profile(session: AsyncSession, *, corpus_id: str) -> dict:
-    r = await compute_vocab_profile(session, corpus_id)
+    # v2.0.10 (Part 2): an unsupported language (e.g. Arabic — the band lists
+    # are English) answers with an honest explanation instead of a raw
+    # vocab_bands_missing:ar error string.
+    try:
+        r = await compute_vocab_profile(session, corpus_id)
+    except ValueError as e:
+        msg = str(e)
+        if msg.startswith("vocab_bands_missing:"):
+            lang = msg.split(":", 1)[1]
+            return {
+                "error": "unsupported_language",
+                "tool": "vocab_profile",
+                "language": lang,
+                "question": (
+                    f"The vocabulary band lists (West/General Service List, "
+                    f"Academic Word List) are English resources — I can't "
+                    f"produce a band profile for a {lang} corpus, and I won't "
+                    f"pretend otherwise. For {lang} I can report raw type/token "
+                    f"figures and frequency lists instead (get_frequency)."
+                ),
+            }
+        raise
     return {
         "total_tokens": r.total_tokens,
         "total_types": r.total_types,
@@ -319,155 +399,211 @@ def _arabic_transliterate(*, text: str) -> dict:
 # done by the caller — these functions just take pre-fetched analysis data.
 
 
-def _visual_grammar(*, colours: dict, composition: dict, ocr: dict, caption: str = "") -> dict:
-    """Analyse an image against Kress & van Leeuwen's Visual Grammar (§9.10)."""
+async def _load_cached_image_analysis(
+    session: AsyncSession, *, image_set_id: str | None = None,
+    image_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """v2.0.10 (Part 2): load the CACHED vision analysis (ocr/colours/
+    composition dicts, exactly what /vision stores on Image.analysis) for an
+    image set or one image — so the model never has to supply vision objects
+    it cannot see."""
+    from sqlalchemy import select
+
+    from storage.models import Image
+
+    if image_id:
+        img = await session.get(Image, image_id)
+        images = [img] if img is not None else []
+    elif image_set_id:
+        images = (
+            await session.execute(
+                select(Image)
+                .where(Image.image_set_id == image_set_id)
+                .order_by(Image.created_at)
+            )
+        ).scalars().all()
+    else:
+        return []
+    rows: list[dict[str, Any]] = []
+    for img in images:
+        a = img.analysis or {}
+        if not (a.get("ocr") or a.get("colours") or a.get("composition")):
+            continue
+        rows.append({
+            "filename": img.filename,
+            "caption": img.caption or "",
+            "ocr": a.get("ocr") or {},
+            "colours": a.get("colours") or {},
+            "composition": a.get("composition") or {},
+        })
+    return rows
+
+
+def _image_tool_question(tool: str) -> dict:
+    return {
+        "error": "missing_arguments",
+        "tool": tool,
+        "missing": ["image_set_id or image_id"],
+        "question": (
+            f"{tool} reads the CACHED vision analysis of uploaded images. "
+            f"Give me an image_set_id (list_image_sets shows them) or an "
+            f"image_id — if the images have not been analysed yet, run the "
+            f"Lens batch runner first. I cannot invent colour/composition/OCR "
+            f"objects I have not seen."
+        ),
+    }
+
+
+def _vision_objects(colours: dict, composition: dict, ocr: dict):
+    from vision.pipeline import ColourAnalysis, CompositionAnalysis, OCRResult
+
+    ocr = ocr if isinstance(ocr, dict) else {"text": str(ocr or "")}
+    colours_obj = ColourAnalysis(
+        dominant_colours=colours.get("dominant_colours", []),
+        warm_cold_balance=colours.get("warm_cold_balance", 0),
+        brightness=colours.get("brightness", 0),
+        contrast=colours.get("contrast", 0),
+        saturation=colours.get("saturation", 0),
+        colour_symbolism_notes=colours.get("colour_symbolism_notes", []),
+    )
+    comp_obj = CompositionAnalysis(
+        information_value=composition.get("information_value", {}),
+        rule_of_thirds_intersections=composition.get("rule_of_thirds_intersections", []),
+        salience_centre=tuple(composition.get("salience_centre", [0.5, 0.5])),
+        visual_balance=composition.get("visual_balance", 0),
+        framing_balance=composition.get("framing_balance", 0),
+        vectors=composition.get("vectors", []),
+    )
+    ocr_obj = OCRResult(
+        text=ocr.get("text", ""), confidence=ocr.get("confidence", 0),
+        word_count=ocr.get("word_count", 0), engine=ocr.get("engine", "none"),
+        language=ocr.get("language", "auto"),
+    )
+    return colours_obj, comp_obj, ocr_obj
+
+
+async def _run_image_tool(
+    session: AsyncSession | None, tool: str,
+    *, image_set_id: str | None, image_id: str | None,
+    colours: dict | None, composition: dict | None, ocr: dict | str | None,
+    caption: str, analyse_fn, ocr_only: bool = False, info_needed: bool = False,
+) -> dict:
+    """Shared runner for the five vision-lens tools: load cached analysis by
+    id when given, fall back to directly-passed dicts (panel/tests), aggregate
+    claims across the set."""
+    rows: list[dict[str, Any]] = []
+    if session is not None and (image_set_id or image_id):
+        rows = await _load_cached_image_analysis(
+            session, image_set_id=image_set_id, image_id=image_id)
+    if not rows:
+        if colours is None and composition is None and ocr is None:
+            return _image_tool_question(tool)
+        rows = [{
+            "filename": "(direct input)", "caption": caption or "",
+            "colours": colours or {}, "composition": composition or {},
+            "ocr": ocr if isinstance(ocr, dict) else {"text": str(ocr or "")},
+        }]
+    from vision.pipeline import ImageInfo
+
+    claims: list[dict[str, Any]] = []
+    framework = ""
+    for row in rows:
+        colours_obj, comp_obj, ocr_obj = _vision_objects(
+            row["colours"], row["composition"], row["ocr"])
+        if info_needed:
+            info = ImageInfo(width=0, height=0, format="", mode="RGB", size_bytes=0)
+            r = analyse_fn(info, ocr_obj, colours_obj, comp_obj)
+        elif ocr_only:
+            r = analyse_fn(ocr_obj, row["caption"])
+        else:
+            r = analyse_fn(colours_obj, comp_obj, ocr_obj, row["caption"])
+        framework = r.framework
+        for c in r.claims:
+            claims.append({
+                "category": getattr(c, "category", "") or getattr(c, "metafunction", ""),
+                "claim": c.claim, "confidence": c.confidence,
+            })
+    return {
+        "framework": framework,
+        "image_count": len(rows),
+        "sources": [row["filename"] for row in rows],
+        "claim_count": len(claims),
+        "top_claims": claims[:5],
+    }
+
+
+async def _visual_grammar(session: AsyncSession | None = None, *, image_set_id: str | None = None,
+                          image_id: str | None = None, colours: dict | None = None,
+                          composition: dict | None = None, ocr: dict | str | None = None,
+                          caption: str = "") -> dict:
+    """Analyse an image against Kress & van Leeuwen's Visual Grammar (§9.10) —
+    reads the CACHED analysis of an image set/image, or direct dicts."""
     from multimodal.visual_grammar import analyse_visual_grammar
-    from vision.pipeline import ColourAnalysis, CompositionAnalysis, ImageInfo, OCRResult
-    info = ImageInfo(width=0, height=0, format="", mode="RGB", size_bytes=0)
-    ocr_obj = OCRResult(
-        text=ocr.get("text", ""), confidence=ocr.get("confidence", 0),
-        word_count=ocr.get("word_count", 0), engine=ocr.get("engine", "none"),
-        language=ocr.get("language", "auto"),
+
+    return await _run_image_tool(
+        session, "visual_grammar", image_set_id=image_set_id, image_id=image_id,
+        colours=colours, composition=composition, ocr=ocr, caption=caption,
+        analyse_fn=analyse_visual_grammar, info_needed=True,
     )
-    colours_obj = ColourAnalysis(
-        dominant_colours=colours.get("dominant_colours", []),
-        warm_cold_balance=colours.get("warm_cold_balance", 0),
-        brightness=colours.get("brightness", 0),
-        contrast=colours.get("contrast", 0),
-        saturation=colours.get("saturation", 0),
-        colour_symbolism_notes=colours.get("colour_symbolism_notes", []),
-    )
-    comp_obj = CompositionAnalysis(
-        information_value=composition.get("information_value", {}),
-        rule_of_thirds_intersections=composition.get("rule_of_thirds_intersections", []),
-        salience_centre=tuple(composition.get("salience_centre", [0.5, 0.5])),
-        visual_balance=composition.get("visual_balance", 0),
-        framing_balance=composition.get("framing_balance", 0),
-        vectors=composition.get("vectors", []),
-    )
-    vg = analyse_visual_grammar(info, ocr_obj, colours_obj, comp_obj)
-    return {
-        "framework": vg.framework,
-        "claim_count": len(vg.claims),
-        "top_claims": [
-            {"metafunction": c.metafunction, "category": c.category,
-             "claim": c.claim, "confidence": c.confidence}
-            for c in vg.claims[:5]
-        ],
-    }
 
 
-def _social_semiotic(*, colours: dict, composition: dict, ocr: dict, caption: str = "") -> dict:
-    """Social semiotic analysis (§9.11)."""
+async def _social_semiotic(session: AsyncSession | None = None, *, image_set_id: str | None = None,
+                           image_id: str | None = None, colours: dict | None = None,
+                           composition: dict | None = None, ocr: dict | str | None = None,
+                           caption: str = "") -> dict:
+    """Social semiotic analysis (§9.11) — cached-analysis loading."""
     from multimodal.discourse import analyse_social_semiotic
-    from vision.pipeline import ColourAnalysis, CompositionAnalysis, OCRResult
-    colours_obj = ColourAnalysis(
-        dominant_colours=colours.get("dominant_colours", []),
-        warm_cold_balance=colours.get("warm_cold_balance", 0),
-        brightness=colours.get("brightness", 0),
-        contrast=colours.get("contrast", 0),
-        saturation=colours.get("saturation", 0),
-        colour_symbolism_notes=colours.get("colour_symbolism_notes", []),
+
+    return await _run_image_tool(
+        session, "social_semiotic", image_set_id=image_set_id, image_id=image_id,
+        colours=colours, composition=composition, ocr=ocr, caption=caption,
+        analyse_fn=analyse_social_semiotic,
     )
-    comp_obj = CompositionAnalysis(
-        information_value=composition.get("information_value", {}),
-        rule_of_thirds_intersections=composition.get("rule_of_thirds_intersections", []),
-        salience_centre=tuple(composition.get("salience_centre", [0.5, 0.5])),
-        visual_balance=composition.get("visual_balance", 0),
-        framing_balance=composition.get("framing_balance", 0),
-        vectors=composition.get("vectors", []),
-    )
-    ocr_obj = OCRResult(
-        text=ocr.get("text", ""), confidence=ocr.get("confidence", 0),
-        word_count=ocr.get("word_count", 0), engine=ocr.get("engine", "none"),
-        language=ocr.get("language", "auto"),
-    )
-    r = analyse_social_semiotic(colours_obj, comp_obj, ocr_obj, caption)
-    return {
-        "framework": r.framework,
-        "claim_count": len(r.claims),
-        "top_claims": [
-            {"category": c.category, "claim": c.claim, "confidence": c.confidence}
-            for c in r.claims[:5]
-        ],
-    }
 
 
-def _cda(*, colours: dict, composition: dict, ocr: dict, caption: str = "",
-         framework: str = "fairclough") -> dict:
-    """Critical Discourse Analysis (§9.12) — user-selectable framework."""
+async def _cda(session: AsyncSession | None = None, *, image_set_id: str | None = None,
+               image_id: str | None = None, colours: dict | None = None,
+               composition: dict | None = None, ocr: dict | str | None = None,
+               caption: str = "", framework: str = "fairclough") -> dict:
+    """Critical Discourse Analysis (§9.12) — cached-analysis loading."""
     from multimodal.discourse import analyse_cda
-    from vision.pipeline import ColourAnalysis, CompositionAnalysis, OCRResult
-    colours_obj = ColourAnalysis(
-        dominant_colours=colours.get("dominant_colours", []),
-        warm_cold_balance=colours.get("warm_cold_balance", 0),
-        brightness=colours.get("brightness", 0),
-        contrast=colours.get("contrast", 0),
-        saturation=colours.get("saturation", 0),
-        colour_symbolism_notes=colours.get("colour_symbolism_notes", []),
+
+    def _run(colours_obj, comp_obj, ocr_obj, cap):
+        return analyse_cda(colours_obj, comp_obj, ocr_obj, cap, framework=framework)
+
+    return await _run_image_tool(
+        session, "cda", image_set_id=image_set_id, image_id=image_id,
+        colours=colours, composition=composition, ocr=ocr, caption=caption,
+        analyse_fn=_run,
     )
-    comp_obj = CompositionAnalysis(
-        information_value=composition.get("information_value", {}),
-        rule_of_thirds_intersections=composition.get("rule_of_thirds_intersections", []),
-        salience_centre=tuple(composition.get("salience_centre", [0.5, 0.5])),
-        visual_balance=composition.get("visual_balance", 0),
-        framing_balance=composition.get("framing_balance", 0),
-        vectors=composition.get("vectors", []),
-    )
-    ocr_obj = OCRResult(
-        text=ocr.get("text", ""), confidence=ocr.get("confidence", 0),
-        word_count=ocr.get("word_count", 0), engine=ocr.get("engine", "none"),
-        language=ocr.get("language", "auto"),
-    )
-    r = analyse_cda(colours_obj, comp_obj, ocr_obj, caption, framework=framework)
-    return {
-        "framework": r.framework,
-        "claim_count": len(r.claims),
-        "top_claims": [
-            {"category": c.category, "claim": c.claim, "confidence": c.confidence}
-            for c in r.claims[:5]
-        ],
-    }
 
 
-def _persuasion(*, ocr: dict, caption: str = "") -> dict:
-    """Persuasion analysis (§9.13) — Aristotle + Toulmin."""
+async def _persuasion(session: AsyncSession | None = None, *, image_set_id: str | None = None,
+                      image_id: str | None = None, ocr: dict | str | None = None,
+                      caption: str = "") -> dict:
+    """Persuasion analysis (§9.13) — Aristotle + Toulmin. Accepts an ocr
+    STRING gracefully (a model that pastes raw OCR text must not crash the
+    tool with an AttributeError)."""
     from multimodal.discourse import analyse_persuasion
-    from vision.pipeline import OCRResult
-    ocr_obj = OCRResult(
-        text=ocr.get("text", ""), confidence=ocr.get("confidence", 0),
-        word_count=ocr.get("word_count", 0), engine=ocr.get("engine", "none"),
-        language=ocr.get("language", "auto"),
+
+    return await _run_image_tool(
+        session, "persuasion", image_set_id=image_set_id, image_id=image_id,
+        colours=None, composition=None, ocr=ocr, caption=caption,
+        analyse_fn=analyse_persuasion, ocr_only=True,
     )
-    r = analyse_persuasion(ocr_obj, caption)
-    return {
-        "framework": r.framework,
-        "claim_count": len(r.claims),
-        "top_claims": [
-            {"category": c.category, "claim": c.claim, "confidence": c.confidence}
-            for c in r.claims[:5]
-        ],
-    }
 
 
-def _framing(*, ocr: dict, caption: str = "") -> dict:
-    """Framing analysis (§9.14) — Entman's 4 functions."""
+async def _framing(session: AsyncSession | None = None, *, image_set_id: str | None = None,
+                   image_id: str | None = None, ocr: dict | str | None = None,
+                   caption: str = "") -> dict:
+    """Framing analysis (§9.14) — Entman's 4 functions. Cached-analysis loading."""
     from multimodal.discourse import analyse_framing
-    from vision.pipeline import OCRResult
-    ocr_obj = OCRResult(
-        text=ocr.get("text", ""), confidence=ocr.get("confidence", 0),
-        word_count=ocr.get("word_count", 0), engine=ocr.get("engine", "none"),
-        language=ocr.get("language", "auto"),
+
+    return await _run_image_tool(
+        session, "framing", image_set_id=image_set_id, image_id=image_id,
+        colours=None, composition=None, ocr=ocr, caption=caption,
+        analyse_fn=analyse_framing, ocr_only=True,
     )
-    r = analyse_framing(ocr_obj, caption)
-    return {
-        "framework": r.framework,
-        "claim_count": len(r.claims),
-        "top_claims": [
-            {"category": c.category, "claim": c.claim, "confidence": c.confidence}
-            for c in r.claims[:5]
-        ],
-    }
 
 
 # --------------------------------------------------------------------------- #
@@ -1046,18 +1182,18 @@ TOOL_SCHEMAS: list[dict] = [
             "name": "visual_grammar",
             "description": (
                 "Analyse an image against Kress & van Leeuwen's Visual Grammar (§9.10). "
-                "Pass the image's cached colour, composition, and OCR analysis dicts. "
-                "Returns framework-lensed claims across the 3 metafunctions."
+                "Pass image_set_id (or image_id) and the engine loads the image's "
+                "cached colour/composition/OCR analysis itself — you never need to "
+                "supply vision objects. Returns claims across the 3 metafunctions."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "colours": {"type": "object", "description": "The image's colour analysis dict"},
-                    "composition": {"type": "object", "description": "The image's composition analysis dict"},
-                    "ocr": {"type": "object", "description": "The image's OCR result dict"},
+                    "image_set_id": {"type": "string", "description": "Analyse every analysed image in this set (list_image_sets shows them)"},
+                    "image_id": {"type": "string", "description": "Analyse one image's cached analysis"},
                     "caption": {"type": "string", "description": "Optional co-occurring caption text"},
                 },
-                "required": ["colours", "composition", "ocr"],
+                "required": [],
             },
         },
     },
@@ -1072,12 +1208,11 @@ TOOL_SCHEMAS: list[dict] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "colours": {"type": "object"},
-                    "composition": {"type": "object"},
-                    "ocr": {"type": "object"},
+                    "image_set_id": {"type": "string", "description": "Analyse every analysed image in this set"},
+                    "image_id": {"type": "string", "description": "Analyse one image's cached analysis"},
                     "caption": {"type": "string"},
                 },
-                "required": ["colours", "composition", "ocr"],
+                "required": [],
             },
         },
     },
@@ -1093,17 +1228,11 @@ TOOL_SCHEMAS: list[dict] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "colours": {"type": "object"},
-                    "composition": {"type": "object"},
-                    "ocr": {"type": "object"},
+                    "image_set_id": {"type": "string", "description": "Analyse every analysed image in this set"},
+                    "image_id": {"type": "string", "description": "Analyse one image's cached analysis"},
                     "caption": {"type": "string"},
-                    "framework": {
-                        "type": "string",
-                        "enum": ["fairclough", "van_dijk", "wodak", "machin_mayr"],
-                        "default": "fairclough",
-                    },
                 },
-                "required": ["colours", "composition", "ocr"],
+                "required": [],
             },
         },
     },
@@ -1119,10 +1248,11 @@ TOOL_SCHEMAS: list[dict] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "ocr": {"type": "object"},
+                    "image_set_id": {"type": "string", "description": "Analyse every analysed image in this set"},
+                    "image_id": {"type": "string", "description": "Analyse one image's cached analysis"},
                     "caption": {"type": "string"},
                 },
-                "required": ["ocr"],
+                "required": [],
             },
         },
     },
@@ -1137,10 +1267,11 @@ TOOL_SCHEMAS: list[dict] = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "ocr": {"type": "object"},
+                    "image_set_id": {"type": "string", "description": "Analyse every analysed image in this set"},
+                    "image_id": {"type": "string", "description": "Analyse one image's cached analysis"},
                     "caption": {"type": "string"},
                 },
-                "required": ["ocr"],
+                "required": [],
             },
         },
     },
@@ -1255,8 +1386,9 @@ TOOL_IMPLS = {
 _STATELESS_TOOLS = {
     "arabic_morphology", "arabic_dialect_id", "arabic_roots",
     "arabic_register", "arabic_transliterate", "ping",
-    # Phase 5 — discourse tools take pre-fetched analysis dicts, not DB sessions
-    "visual_grammar", "social_semiotic", "cda", "persuasion", "framing",
+    # v2.0.10 (Part 2): visual_grammar/social_semiotic/cda/persuasion/framing
+    # left this set — they now take image_set_id/image_id and load the cached
+    # analysis from the DB through a session, like the corpus-backed tools.
 }
 
 # v1.2.11 follow-up: the Arabic stateless tools share the SAME process-wide
@@ -1288,10 +1420,45 @@ async def execute_tool(name: str, args: dict) -> Any:
     if impl is None:
         raise KeyError(f"Unknown tool: {name}")
 
+    # v2.0.10 (Part 2): contract enforcement. Invalid enum values answer with
+    # a readable error instead of silently falling back; a missing required
+    # argument answers with a readable question instead of a raw TypeError.
+    contract = TOOL_CONTRACTS.get(name)
+    if contract is not None:
+        for arg, allowed in contract.allowed.items():
+            if arg in args and args[arg] is not None and args[arg] not in allowed:
+                return invalid_value_error(name, arg, args[arg], allowed)
+
     # v1.2.14 (P2.4): per-tool deadline.
     _TOOL_TIMEOUT_S = float(os.environ.get("CORPUSMIND_AI_TOOL_TIMEOUT_S", "45"))
 
     async def _run() -> Any:
+        try:
+            return await _run_impl(impl, name, args)
+        except TypeError as e:
+            # v2.0.10 (Part 2): missing/unexpected arguments surface as a
+            # readable question — never as a raw traceback the model cannot
+            # answer with.
+            import inspect as _inspect
+
+            required = [
+                pname
+                for pname, p in _inspect.signature(impl).parameters.items()
+                if pname != "session" and p.default is _inspect.Parameter.empty
+                and p.kind in (_inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                               _inspect.Parameter.KEYWORD_ONLY)
+            ]
+            missing = [p for p in required if p not in args]
+            question = (
+                missing_args_question(name, missing)
+                if missing
+                else {"error": "invalid_arguments", "tool": name,
+                      "question": f"Could not run {name}: {e}"}
+            )
+            log.warning("tool_invalid_args", tool=name, error=str(e))
+            return question
+
+    async def _run_impl(impl, name: str, args: dict) -> Any:
         if name in _STATELESS_TOOLS:
             # v1.2.11 (Arabic Tools hang fix): the Arabic stateless tools are
             # CPU-bound CAMeL calls. They used to run inline on the event loop,
