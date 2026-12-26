@@ -53,6 +53,8 @@ export function FloatingAssistant() {
   const modelByProvider = useApp((s) => s.assistantModelByProvider);
   const analysisNode = useApp((s) => s.analysisNode);
   const analysisParams = useApp((s) => s.analysisParams);
+  // v2.0.10 (Part 3): the panels' transient context for tool-argument fill.
+  const panelContext = useApp((s) => s.panelContext);
   const storeOllamaModel = useApp((s) => s.selectedOllamaModel);
   const model =
     modelByProvider[provider] ?? (provider === "ollama" ? storeOllamaModel : undefined);
@@ -147,6 +149,9 @@ export function FloatingAssistant() {
         // v2.0.8 (B8): the current analysis node + panel settings.
         node: analysisNode ?? undefined,
         analysis_params: analysisParams ?? undefined,
+        panel_context: panelContext
+          ? { feature: panelContext.feature, corpus_id: panelContext.corpusId, params: panelContext.params }
+          : undefined,
       }, signal);
       setConversationId(resp.conversation_id);
       setMessages((m) => [

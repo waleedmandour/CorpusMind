@@ -41,6 +41,11 @@ class ChatRequest(BaseModel):
     # optional; absent (= None) keeps the previous behaviour.
     node: str | None = Field(None, description="the node word currently in the analysis panel")
     analysis_params: dict[str, Any] | None = Field(None, description="panel settings: level/window/span_left/span_right/min_freq/stopword_list_id/pos_exclude/normalize_arabic")
+    # v2.0.10 (Part 3): the analysis panels' transient context —
+    # {"feature": "dispersion", "corpus_id": ..., "params": {...}}. Never
+    # persisted; used only to fill tool arguments the contract allows from
+    # the panel, and dropped when the corpus or panel changes.
+    panel_context: dict[str, Any] | None = Field(None, description="transient analysis-panel context: feature/corpus_id/params")
 
 
 class ChatResponse(BaseModel):
@@ -198,6 +203,7 @@ async def chat(
     assistant = Assistant(
         provider, model=req.model, corpus_id=req.corpus_id,
         node=req.node, analysis_params=req.analysis_params,
+        panel_context=req.panel_context,
     )
     # v1.2.14-8 (r8, P0-2): deadline-recovery payload. answer() fills this
     # right after persisting the turn; the dict is shared by reference so it

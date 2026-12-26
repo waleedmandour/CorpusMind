@@ -94,6 +94,7 @@ class Assistant:
     def __init__(
         self, provider: ModelProvider, *, model: str | None = None, corpus_id: str | None = None,
         node: str | None = None, analysis_params: dict[str, Any] | None = None,
+        panel_context: dict[str, Any] | None = None,
     ) -> None:
         self.provider = provider
         self.model = model
@@ -105,9 +106,46 @@ class Assistant:
         # span, min_freq, stopwords, POS filter, normalization) so engine-run
         # tools produce numbers that MATCH the panel.
         self.analysis_params = analysis_params or None
+        # v2.0.10 (Part 3): the analysis panels' transient context —
+        # {"feature": "dispersion", "corpus_id": ..., "params": {...}} —
+        # published by every analysis panel, sent with the chat request and
+        # NEVER persisted server-side. A legacy B1/B4 payload (node +
+        # collocation settings) is treated as the collocations panel so
+        # older clients keep working unchanged.
+        pc = panel_context or None
+        if pc is None and (self.node or self.analysis_params):
+            legacy_params = dict(self.analysis_params or {})
+            if self.node:
+                legacy_params["node"] = self.node
+            pc = {"feature": "collocations", "params": legacy_params}
+        self.panel_context = pc
 
     _PANEL_PARAM_KEYS = ("level", "window", "span_left", "span_right", "min_freq",
                          "pos_exclude", "stopword_list_id", "normalize_arabic")
+
+    def _apply_panel_context(self, tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
+        """v2.0.10 (Part 3): fill tool arguments from the analysis panels'
+        transient context, registry-driven (ToolContract.panel_feature /
+        panel_params). The context of the MATCHING panel feature only fills
+        arguments the model left out — a message-typed value always wins,
+        and a different panel's context is ignored. The legacy B4 merge
+        (collocation settings win over the model's guesses) is unchanged."""
+        merged = self._apply_panel_params(tool_name, args)
+        pc = self.panel_context
+        if not pc:
+            return merged
+        from ai.tool_contracts import TOOL_CONTRACTS
+
+        contract = TOOL_CONTRACTS.get(tool_name)
+        if contract is None or not contract.panel_feature:
+            return merged
+        if (pc.get("feature") or "") != contract.panel_feature:
+            return merged
+        params = pc.get("params") or {}
+        for key in contract.panel_params:
+            if merged.get(key) is None and params.get(key) is not None:
+                merged[key] = params[key]
+        return merged
 
     def _apply_panel_params(self, tool_name: str, args: dict[str, Any]) -> dict[str, Any]:
         """v2.0.8 (B4): merge the analysis panel's settings into a
@@ -500,7 +538,7 @@ class Assistant:
                 # and surface a readable error for a missing node.
                 args, sanitize_err = _sanitize_tool_args(name, args, self.corpus_id)
                 # v2.0.8 (B4): panel settings win so numbers match the screen.
-                args = self._apply_panel_params(name, args)
+                args = self._apply_panel_context(name, args)
 
                 if sanitize_err is not None:
                     tool_calls.append({"name": name, "args": args, "ok": False, "error": sanitize_err})
@@ -720,7 +758,7 @@ class Assistant:
                 )))
                 continue
             # v2.0.8 (B4): engine-run tools must match the panel's numbers.
-            args = self._apply_panel_params(name, args)
+            args = self._apply_panel_context(name, args)
             if len(executed) >= 3 or name in seen:
                 continue
             seen.add(name)

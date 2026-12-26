@@ -47,6 +47,8 @@ export function AssistantView() {
   const setAssistantModelForProvider = useApp((s) => s.setAssistantModelForProvider);
   const analysisNode = useApp((s) => s.analysisNode);
   const analysisParams = useApp((s) => s.analysisParams);
+  // v2.0.10 (Part 3): the panels' transient context for tool-argument fill.
+  const panelContext = useApp((s) => s.panelContext);
   const studentMode = useUI((s) => s.studentMode);
   // v1.2.9 Student Mode (classroom client): the engine forces the teacher's
   // classroom model for every student chat, so the provider/model pickers
@@ -140,6 +142,9 @@ export function AssistantView() {
         // v2.0.8 (B8): the current analysis node + panel settings.
         node: analysisNode ?? undefined,
         analysis_params: analysisParams ?? undefined,
+        panel_context: panelContext
+          ? { feature: panelContext.feature, corpus_id: panelContext.corpusId, params: panelContext.params }
+          : undefined,
       }, abortRef.current.signal);
     },
     onSuccess: (turn: ChatTurnResponse) => {

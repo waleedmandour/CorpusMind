@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 _ROW_KEYS = ("top_collocates", "rows", "lines", "top_items", "top_ngrams",
              "positive_keywords", "negative_keywords", "per_part_freqs",
@@ -89,6 +89,20 @@ class ToolContract:
     has_data: Callable[[object], bool] = _default_has_data
     summary: str = ""
     notes: str = ""
+    # v2.0.10 (Part 3): the analysis panel that publishes this tool's
+    # transient context (feature, corpus id, submitted settings) and the
+    # context keys passed through as same-named tool arguments. The message's
+    # own values always win; the panel only fills arguments the model left
+    # out. Each entry is validated against the tool wrapper's signature by
+    # test_v211_panel_context.py, so a renamed argument fails the suite.
+    # v2.0.10 (Part 3): the analysis panel that publishes this tool's
+    # transient context (feature, corpus id, submitted settings) and the
+    # context keys passed through as same-named tool arguments. The message's
+    # own values always win; the panel only fills arguments the model left
+    # out. Each entry is validated against the tool wrapper's signature by
+    # test_v211_panel_context.py, so a renamed argument fails the suite.
+    panel_feature: str = ""
+    panel_params: tuple[str, ...] = ()
 
 
 # Dependency relations: a broad UD set — anything outside it answers with a
@@ -342,6 +356,29 @@ TOOL_CONTRACTS: dict[str, ToolContract] = {
         summary="Engine health probe.",
     ),
 }
+
+# --------------------------------------------------------------------- #
+# v2.0.10 (Part 3): panel context registry. Each analysis panel publishes
+# a transient context (feature + corpus id + submitted settings); these
+# entries say which panel feeds which tool and which context keys map to
+# same-named tool arguments. The assistant's _apply_panel_context fills
+# MISSING arguments from the matching panel; message-typed values win.
+_PANEL_FEATURES = {
+    "search_concordance": ("concordance", ("query", "window")),
+    "compute_collocations": ("collocations", ("node", "level", "window",
+                                              "span_left", "span_right",
+                                              "min_freq", "stopword_list_id",
+                                              "pos_exclude", "normalize_arabic")),
+    "get_dispersion": ("dispersion", ("term", "level")),
+    "get_frequency": ("frequency", ("unit",)),
+    "get_ngrams": ("ngrams", ("n", "min_freq", "min_range")),
+    "compute_keyness": ("keyness", ("reference_corpus_id",)),
+    "discourse_analysis": ("discourse", ("taxonomy",)),
+}
+for _pname, (_pfeat, _pparams) in _PANEL_FEATURES.items():
+    TOOL_CONTRACTS[_pname] = replace(
+        TOOL_CONTRACTS[_pname], panel_feature=_pfeat, panel_params=_pparams)
+
 
 # Tools the auto-planner may execute on intent alone (corpus-backed, no
 # reference needed, no per-image objects needed). Keyness is intentionally
