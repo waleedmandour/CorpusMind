@@ -6,6 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
+## [2.0.12] — 2026-12-26
+
+POS tagsets non-functional in shipped apps; welcome/About stats stale.
+
+- **Fixed (field report): every token tagged 'X' — POS, lemma collocations
+  by POS, and tagset views were empty in the v2.0.11 installers.** The
+  PyInstaller-frozen engine could never load its English model: spaCy's
+  `is_package()` needs the model wheel's pip metadata that PyInstaller does
+  not collect (E050), and the old fallback strategies passed the model
+  package ROOT to `spacy.load()` while `config.cfg` lives in the versioned
+  data subdir (E053) — so every bundle silently degraded to the blank
+  tokenizer-only pipeline. The loader now calls the model package's own
+  `load()` (metadata-free) and loads the resolved versioned data dir; six
+  regression tests pin the contract with the real model. Reproduced on the
+  shipped AppImage (34/34 tokens 'X') and re-verified fixed in dev.
+- **Arabic POS verified working after the in-app data install**: on the
+  v2.0.11 engine the Settings > Arabic data pack installer downloaded the
+  pinned packs, verified SHA256, and Arabic ingestion then tagged real
+  CAMeL layers (`NOUN/noun`, `ADJ/adj`, `PROPN/noun_prop`, `ADP/prep`)
+  with `tagging_degraded=false`. The missing-pack state stays honest and
+  installable in-app (the pack is GPL-licensed data and deliberately not
+  bundled).
+- **Welcome page and About key numbers re-counted from their sources**:
+  Tests 1341 (engine suite), Stat Formulas 22 (8 association + 4 keyness +
+  3 dispersion + 3 diversity + 4 readability, composition documented in
+  both views); verified unchanged: 28 AI tools, 227 API routes, 12
+  theoretical frameworks, 12 discourse lenses.
+
 ## [2.0.11] — 2026-12-26 (hotfix)
 
 Six verified inconsistencies from the release review, shipped as one hotfix:
