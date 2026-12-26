@@ -67,6 +67,25 @@ def _get_engine():
 
             dbapi_connection.create_function("arnorm", 1, _arnorm)
 
+            # v2.0.10 (Part 1 item 2): diacritic-only strip as a SQL scalar —
+            # the exact SQL mirror of stats.service._fold (lowercase + NFD
+            # combining-mark removal). Lemma-level matching for an UNVOCALIZED
+            # query compares ar_strip(lower(lemma)) with the Python-folded
+            # query so حُكُومَة matches حكومة WITHOUT the arnorm orthographic
+            # unification (أإآ→ا, ة→ه, ى→ي), which is an opt-in choice, not a
+            # matching prerequisite.
+            def _ar_strip(value):
+                if value is None:
+                    return None
+                import unicodedata as _ud
+
+                s = str(value).lower()
+                return "".join(
+                    c for c in _ud.normalize("NFD", s) if not _ud.combining(c)
+                )
+
+            dbapi_connection.create_function("ar_strip", 1, _ar_strip)
+
             # v1.2.11: language-appropriate normalizers for Persian, Urdu and
             # Hindi. Python mirrors live in nlp/normalizers.py and parity is
             # pinned by tests (tests/test_language_parity.py) over the same
