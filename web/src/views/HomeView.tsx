@@ -216,12 +216,22 @@ export function HomeView() {
       )}
 
       <div className="home-stats">
+        {/* v2.0.12: numbers re-counted from the source of truth (see
+            AboutView for the same stats + composition notes). AI Tools =
+            TOOL_CONTRACTS/TOOL_IMPLS (28); Stat Formulas = 22 user-facing
+            statistical families (8 association: MI, T, LL, Dice, Log-Dice,
+            chi-square, delta-P, Fisher + 4 keyness-only: Log-Ratio, %DIFF,
+            Simple-Maths, Odds-Ratio + 3 dispersion: Juilland's D, Gries DP,
+            DP-norm + 3 diversity: TTR, MATTR, MTLD + 4 readability: Flesch,
+            Flesch-Kincaid, LIX, RIX); Frameworks = the 12 theoretical-lens
+            YAML templates in reference-data/frameworks/; Tests = the engine
+            pytest suite (1341 at this release). Keep in sync with AboutView. */}
         <div className="home-stat">
           <span className="home-stat-num">28</span>
           <span className="home-stat-label">AI Tools</span>
         </div>
         <div className="home-stat">
-          <span className="home-stat-num">20</span>
+          <span className="home-stat-num">22</span>
           <span className="home-stat-label">Stat Formulas</span>
         </div>
         <div className="home-stat">
@@ -229,7 +239,7 @@ export function HomeView() {
           <span className="home-stat-label">Frameworks</span>
         </div>
         <div className="home-stat">
-          <span className="home-stat-num">97</span>
+          <span className="home-stat-num">1341</span>
           <span className="home-stat-label">Tests</span>
         </div>
       </div>

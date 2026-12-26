@@ -88,12 +88,20 @@ export function AboutView() {
 
       <section className="about-section">
         <h2>{t(lang, "about_key_numbers")}</h2>
+        {/* v2.0.12: re-counted from the source of truth — Tests = engine
+            pytest suite (1341 collected); Tools = TOOL_CONTRACTS (28);
+            Routes = FastAPI path x method ops in /openapi.json (227);
+            Frameworks = reference-data/frameworks/*.yaml (12); Formulas =
+            22 user-facing statistical families (8 association + 4 keyness +
+            3 dispersion + 3 diversity + 4 readability — see HomeView);
+            Lenses = the same 12 YAML lens templates in the Discourse window.
+            Keep in sync with HomeView's home-stats block. */}
         <div className="about-stats">
-          <div className="about-stat"><span className="num">985</span><span className="label">{t(lang, "about_stat_tests")}</span></div>
+          <div className="about-stat"><span className="num">1341</span><span className="label">{t(lang, "about_stat_tests")}</span></div>
           <div className="about-stat"><span className="num">28</span><span className="label">{t(lang, "about_stat_tools")}</span></div>
           <div className="about-stat"><span className="num">227</span><span className="label">{t(lang, "about_stat_routes")}</span></div>
           <div className="about-stat"><span className="num">12</span><span className="label">{t(lang, "about_stat_frameworks")}</span></div>
-          <div className="about-stat"><span className="num">21</span><span className="label">{t(lang, "about_stat_formulas")}</span></div>
+          <div className="about-stat"><span className="num">22</span><span className="label">{t(lang, "about_stat_formulas")}</span></div>
           <div className="about-stat"><span className="num">12</span><span className="label">{t(lang, "about_stat_lenses")}</span></div>
         </div>
       </section>
