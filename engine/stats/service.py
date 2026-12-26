@@ -258,6 +258,15 @@ def _ar_fold(text: str) -> str:
     return ar_norm(_fold(text))
 
 
+def _has_ar_diacritics(text: str) -> bool:
+    """True when the query itself is vocalized (carries harakat). Lemma-level
+    matching policy (v2.0.10 Part 1 item 2): an UNVOCALIZED query ignores
+    diacritics on BOTH sides (SQL ar_strip / Python _fold); a VOCALIZED query
+    matches the stored lemma exactly — the user asked for that precise
+    reading."""
+    return any(0x64B <= ord(c) <= 0x65F or ord(c) == 0x670 for c in text)
+
+
 def _morph_component_cond(component: str, query: str, case_sensitive: bool):
     """SQL condition matching one morph component (root|pattern).
 
@@ -381,6 +390,18 @@ async def search_concordance(
     if norm_sql:
         parts = [norm.norm_py(p) for p in parts]
     match_col = norm.sql_expr(col) if norm_sql else col
+    # v2.0.10 (Part 1 item 2): at LEMMA level without explicit normalization,
+    # an unvocalized query ignores diacritics on BOTH sides (ar_strip is the
+    # SQL mirror of _fold; the camel lemma حُكُومَة must match حكومة); a
+    # vocalized query matches the stored lemma exactly — the match column
+    # stays raw. Word/pos levels are untouched; regex keeps the raw column.
+    lemma_diac_insensitive = (
+        level == "lemma" and not norm_sql and not regex
+        and query_stripped and not _has_ar_diacritics(query_stripped)
+    )
+    if lemma_diac_insensitive:
+        match_col = func.ar_strip(func.lower(col))
+        parts = [_fold(p) for p in parts]
 
     # ---- node condition -------------------------------------------------- #
     if level in ("root", "pattern"):
@@ -1044,6 +1065,7 @@ def _colloc_cache_key(
     pos_include: list[str] | None,
     pos_exclude: list[str] | None,
     stopword_set: set[str] | None,
+    node_vocalized: bool = False,
 ) -> tuple[Any, ...]:
     """Hashable key covering every input that can change a collocation result.
 
@@ -1066,6 +1088,7 @@ def _colloc_cache_key(
         current_data_epoch(),
         version_id, level, sl, sr, min_freq, tuple(measures),
         node_lower, node_folded, norm_sig, doc_sig, inc_sig, exc_sig, stop_sig,
+        node_vocalized,
     )
 
 
@@ -1085,6 +1108,8 @@ def _colloc_scan_core(
     stop_norm: set[str] | None,
     inc: list[str],
     exc: list[str],
+    lemma_level: bool = False,
+    node_exact: str | None = None,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """The pure-Python half of compute_collocations (v1.2.14-6).
 
@@ -1097,11 +1122,21 @@ def _colloc_scan_core(
     restart both trace back to this blocking. rows_raw and folded_counts are
     read-only here; every mutated structure is local to this call.
     """
-    sentences: dict[tuple[str, int], list[tuple[int, str, str]]] = defaultdict(list)
-    for doc_id, sent_idx, tok_idx, text, is_punct, pos in rows_raw:
+    sentences: dict[tuple[str, int], list[tuple[int, str, str, str]]] = defaultdict(list)
+    # v2.0.10 (Part 1 item 1): rows carry the lemma column
+    # (doc, sent, tok, text, lemma, is_punct, pos). Direct callers of this
+    # helper (the v2.0.9 consistency test pins the cap semantics through the
+    # pre-lemma 6-tuple shape) are still accepted: lemma defaults to "" and
+    # the surface path is used.
+    for row in rows_raw:
+        if len(row) == 7:
+            doc_id, sent_idx, tok_idx, text, lemma, is_punct, pos = row
+        else:
+            doc_id, sent_idx, tok_idx, text, is_punct, pos = row
+            lemma = ""
         if is_punct or pos == "SPACE" or (text and text.isspace()):
             continue
-        sentences[(doc_id, sent_idx)].append((tok_idx, text, pos or ""))
+        sentences[(doc_id, sent_idx)].append((tok_idx, text, lemma or "", pos or ""))
 
     def _pos_allowed(pos: str) -> bool:
         if inc and not any(pos.startswith(p) for p in inc):
@@ -1114,16 +1149,29 @@ def _colloc_scan_core(
     surfaces: dict[str, Counter[str]] = defaultdict(Counter)
     skipped_stop = 0
     for toks in sentences.values():
-        clean = [(idx, text, pos) for idx, text, pos in toks]
-        for i, (_idx, text, _pos) in enumerate(clean):
-            if fold(text) != node_folded:
+        clean = toks
+        for i, (_idx, text, _lemma, _pos) in enumerate(clean):
+            # v2.0.10 (Part 1 item 1): the node is re-matched on the LEVEL
+            # column — at lemma level fold(lemma), not the surface text. A
+            # vocalized query (node_exact set) matches the stored lemma
+            # exactly, mirroring the SQL node condition.
+            if lemma_level:
+                if node_exact is not None:
+                    is_node = _lemma.lower() == node_exact.lower()
+                else:
+                    is_node = fold(_lemma or text) == node_folded
+            else:
+                is_node = fold(text) == node_folded
+            if not is_node:
                 continue
             lo = max(0, i - sl)
             hi = min(len(clean), i + sr + 1)
             for j in range(lo, hi):
                 if j == i:
                     continue
-                collocate_text, collocate_pos = clean[j][1], clean[j][2]
+                collocate_text, collocate_lemma, collocate_pos = (
+                    clean[j][1], clean[j][2], clean[j][3],
+                )
                 if stopword_set and (
                     collocate_text.lower() in stopword_set
                     or (stop_norm and fold(collocate_text) in stop_norm)
@@ -1132,7 +1180,16 @@ def _colloc_scan_core(
                     continue
                 if not _pos_allowed(collocate_pos):
                     continue
-                key = fold(collocate_text)
+                # v2.0.10 (Part 1 item 1): collocates key on the LEVEL column
+                # (fold(lemma) at lemma level) so O and the display aggregate
+                # under the same namespace as the lemma-vocabulary marginals
+                # (fx/fy from _get_folded_vocab at the same level). Surface
+                # forms stay display-only (surfaces[key]).
+                key = (
+                    fold(collocate_lemma)
+                    if lemma_level and collocate_lemma
+                    else fold(collocate_text)
+                )
                 O_counter[key] += 1
                 surfaces[key][collocate_text] += 1
 
@@ -1286,6 +1343,7 @@ async def compute_collocations(
     cache_key = _colloc_cache_key(
         version_id, level, sl, sr, min_freq, measures,
         node_lower, node_folded, norm, document_ids,
+        _has_ar_diacritics(node) if level == "lemma" else False,
         pos_include, pos_exclude, stopword_set,
     )
     with _COLLOC_CACHE_LOCK:
@@ -1301,8 +1359,16 @@ async def compute_collocations(
             )
 
     # --- 1. node sentences (window scan scope) ---------------------------- #
+    # v2.0.10 (Part 1 item 2): lemma-level matching policy — an UNVOCALIZED
+    # query ignores diacritics on BOTH sides (ar_strip is the SQL mirror of
+    # the Python _fold, so حُكُومَة matches حكومة); a VOCALIZED query matches
+    # the stored lemma exactly.
     if norm.enabled:
         node_cond = (norm.sql_expr(col, wrap_lower=True) == norm.norm_py(node_lower)) & _is_real_token()
+    elif level == "lemma" and not _has_ar_diacritics(node):
+        node_cond = (func.ar_strip(func.lower(col)) == node_folded) & _is_real_token()
+    elif level == "lemma":
+        node_cond = (func.lower(col) == node_lower) & _is_real_token()
     else:
         node_cond = (
             ((func.lower(col) == node_lower) | (func.lower(col) == node_folded))
@@ -1328,7 +1394,21 @@ async def compute_collocations(
     # document_ids). The vocab scan was repeated 15 times; the cache makes
     # it once. See _get_folded_vocab() above.
     folded_counts, N = await _get_folded_vocab(session, version_id, level, norm, document_ids)
-    fx = folded_counts.get(node_folded, 0)
+    if level == "lemma" and _has_ar_diacritics(node):
+        # vocalized node: fx must be the EXACT vocalized lemma's corpus
+        # frequency — the folded vocabulary aggregates every vocalization
+        # variant under one key, which would inflate the contingency table
+        # (and disagree with the concordance total for the same query).
+        fx_stmt = (
+            select(func.count())
+            .where(Token.version_id == version_id, func.lower(col) == node_lower,
+                   _is_real_token())
+        )
+        if document_ids is not None:
+            fx_stmt = fx_stmt.where(Token.document_id.in_(document_ids))
+        fx = int((await session.execute(fx_stmt)).scalar() or 0)
+    else:
+        fx = folded_counts.get(node_folded, 0)
     if fx == 0:
         return CollocationResult(node=node, window=window, span_left=sl, span_right=sr,
                                  min_freq=min_freq, measures=measures, rows=[], warnings=warnings)
@@ -1364,6 +1444,10 @@ async def compute_collocations(
     n_real = (n_tok.is_punct == False) & (n_tok.pos != "SPACE")  # noqa: E712
     if norm.enabled:
         n_cond = (norm.sql_expr(col_n, wrap_lower=True) == norm.norm_py(node_lower)) & n_real
+    elif level == "lemma" and not _has_ar_diacritics(node):
+        n_cond = (func.ar_strip(func.lower(col_n)) == node_folded) & n_real
+    elif level == "lemma":
+        n_cond = (func.lower(col_n) == node_lower) & n_real
     else:
         n_cond = (
             (func.lower(col_n) == node_lower) | (func.lower(col_n) == node_folded)
@@ -1374,6 +1458,7 @@ async def compute_collocations(
             s_tok.sentence_idx,
             s_tok.token_idx,
             s_tok.text.label("text"),
+            s_tok.lemma.label("lemma"),
             s_tok.is_punct,
             s_tok.pos,
         )
@@ -1415,6 +1500,8 @@ async def compute_collocations(
         stop_norm=stop_norm,
         inc=inc,
         exc=exc,
+        lemma_level=(level == "lemma"),
+        node_exact=(node if (level == "lemma" and _has_ar_diacritics(node)) else None),
     )
 
     # v1.2.14-6: memoise the FULL candidate set (pre-limit) + warnings.
@@ -1884,10 +1971,20 @@ async def compute_dispersion(
 
     col = {"word": Token.text, "lemma": Token.lemma}[level]
 
+    # v2.0.10 (Part 1 item 2): lemma-level matching policy as in
+    # compute_collocations/search_concordance — unvocalized query strips
+    # diacritics on both sides; vocalized query matches exactly.
+    if level == "lemma" and not _has_ar_diacritics(term):
+        term_cond = func.ar_strip(func.lower(col)) == _fold(term.lower())
+    elif level == "lemma":
+        term_cond = func.lower(col) == term.lower()
+    else:
+        term_cond = func.lower(col) == term.lower()
+
     # Frequency per document (term)
     stmt = (
         select(Token.document_id, func.count(Token.id))
-        .where(Token.version_id == version_id, func.lower(col) == term.lower())
+        .where(Token.version_id == version_id, term_cond)
         .group_by(Token.document_id)
     )
     per_doc_counter: Counter = Counter()

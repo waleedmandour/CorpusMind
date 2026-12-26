@@ -8,7 +8,40 @@ once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
 ## [Unreleased]
 
+### Fixed — Engine (statistics)
+- **Lemma-level collocations now measure lemmas (Part 1 item 1).** The
+  collocation window scan re-found the node by SURFACE text and keyed
+  collocates by SURFACE text while the marginals (fx/fy) came from the LEMMA
+  vocabulary — an inflected node ("say" with surface "said") had 10 lemma
+  concordance hits but 0 collocates, inflected collocates vanished (their
+  surface keys had no lemma-vocab marginal), and one row's O could contradict
+  its own fy. At lemma level the node is now matched on the lemma column,
+  collocates key on fold(lemma), and surface forms are display-only; the
+  collocation network inherits the fix through `compute_collocations`. Word
+  level is byte-identical (regression-pinned).
+- **Unvocalized Arabic lemma queries find their lemmas (Part 1 item 2).**
+  Lemmas are stored vocalized (حُكُومَة), so an unvocalized query (حكومة)
+  found nothing at lemma level in collocations, concordance or dispersion.
+  An unvocalized lemma query now ignores diacritics on BOTH sides (the new
+  `ar_strip` SQL function mirrors the Python `_fold`); a vocalized query
+  matches the stored lemma exactly (and its fx comes from a dedicated exact
+  count so the contingency table stays coherent). The normalize switches
+  keep their documented behavior.
+
 ### Fixed — Engine (AI assistant)
+- **`compute_collocations` AI-tool default is back to `word` (v2.0.9
+  contract).** The B4 "lemma" default silently ran every assistant
+  collocation call at lemma level, and the grounding gold re-freeze
+  recorded those outputs (G-030–G-035, G-080). The panel passthrough
+  (window, span, min_freq, POS filter, stopwords, normalisation) is
+  unchanged; the panel still sends `level` explicitly.
+  **Warning: lemma-level collocation results produced through the
+  assistant between the B4 merge and this fix (and any stored export or
+  report built on them) should be re-run** — the lemma-level scan also
+  carries the surface/lemma mixing defect fixed in the Part 1 commit of
+  this series. The affected gold entries were rebuilt to the v2.0.9
+  values and re-frozen (only G-030–G-035 + G-080; the G-003/005/006/027
+  corrections are untouched).
 - **Collocation node resolution (B1):** the assistant resolves the node
   from a quoted term, a `collocations of X` phrase, or the on-screen
   node, and asks when none is present.
