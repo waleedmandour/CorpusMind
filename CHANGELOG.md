@@ -8,6 +8,22 @@ once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
 ## [Unreleased]
 
+### Added — Web app (assistant panel context)
+- **Every analysis panel now publishes a transient context to the AI
+  assistant (Part 3 of the follow-up prompt).** Frequency, dispersion,
+  n-grams, keyness and concordance panels join the collocation panel (B8):
+  each publish {feature, corpus id, submitted settings} the moment they
+  compute. The context is never persisted (excluded from the localStorage
+  store), dropped when the corpus changes, and replaced — not merged — when
+  another panel publishes. The assistant fills only the arguments the model
+  left out, registry-driven (`ToolContract.panel_feature`/`panel_params`):
+  the dispersion panel's term feeds get_dispersion, the concordance panel's
+  query feeds search_concordance, the keyness reference selector feeds
+  compute_keyness, the discourse taxonomy feeds discourse_analysis, and the
+  message-typed value always wins. The legacy B1/B4 payload (node +
+  collocation settings) is treated as the collocations panel, so older
+  clients behave exactly as before.
+
 ### Added — Engine (AI assistant)
 - **One contract for all 28 AI tools (Part 2 of the follow-up prompt).**
   `ai/tool_contracts.py` declares, per tool: intent words (English AND

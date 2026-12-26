@@ -7,6 +7,13 @@ import { persist } from "zustand/middleware";
 
 type AssistantProvider = "ollama" | "lmstudio" | "cloud";
 
+/** v2.0.10 (Part 3): what an analysis panel publishes for the assistant. */
+export interface PanelContext {
+  feature: string;
+  corpusId: string | null;
+  params: Record<string, unknown>;
+}
+
 interface AppState {
   activeProjectId: string | null;
   activeCorpusId: string | null;
@@ -18,9 +25,15 @@ interface AppState {
   /** v2.0.8 (B8): the analysis panel's current node + settings. */
   analysisNode: string | null;
   analysisParams: Record<string, unknown> | null;
+  /** v2.0.10 (Part 3): the analysis panels' transient context (feature +
+   *  corpus + submitted settings) for the assistant. Never persisted and
+   *  dropped on corpus change; every publish REPLACES the whole context,
+   *  so switching panels drops the previous panel's context too. */
+  panelContext: PanelContext | null;
   setAssistantProvider: (p: AssistantProvider) => void;
   setAssistantModelForProvider: (p: AssistantProvider, model: string) => void;
   setAnalysisContext: (node: string | null, params: Record<string, unknown> | null) => void;
+  setPanelContext: (pc: PanelContext | null) => void;
   /** The corpus chosen as "reference" for keyness comparisons (uploaded corpus). */
   referenceCorpusId: string | null;
   /** v0.1.17: The name of an installed bundled reference frequency list
@@ -49,16 +62,40 @@ export const useApp = create<AppState>()(
       assistantModelByProvider: {},
       analysisNode: null,
       analysisParams: null,
+      panelContext: null,
       setAssistantProvider: (assistantProvider) => set({ assistantProvider }),
       setAssistantModelForProvider: (p, model) =>
         set((s) => ({ assistantModelByProvider: { ...s.assistantModelByProvider, [p]: model } })),
-      setAnalysisContext: (analysisNode, analysisParams) => set({ analysisNode, analysisParams }),
-      setActiveProject: (activeProjectId) => set({ activeProjectId, activeCorpusId: null }),
-      setActiveCorpus: (activeCorpusId) => set({ activeCorpusId }),
+      setAnalysisContext: (analysisNode, analysisParams) =>
+        set((s) => ({
+          analysisNode,
+          analysisParams,
+          // v2.0.10 (Part 3): the collocation panel also publishes the
+          // generalized context (legacy B8 fields stay for old clients).
+          panelContext: {
+            feature: "collocations",
+            corpusId: s.activeCorpusId,
+            params: { node: analysisNode, ...(analysisParams ?? {}) },
+          },
+        })),
+      setPanelContext: (panelContext) => set({ panelContext }),
+      // v2.0.10 (Part 3): a corpus change invalidates every panel context —
+      // the numbers on screen belong to the previous corpus.
+      setActiveProject: (activeProjectId) =>
+        set({ activeProjectId, activeCorpusId: null, panelContext: null }),
+      setActiveCorpus: (activeCorpusId) => set({ activeCorpusId, panelContext: null }),
       setReferenceCorpus: (referenceCorpusId) => set({ referenceCorpusId }),
       setSelectedReferenceName: (selectedReferenceName) => set({ selectedReferenceName }),
       setSelectedOllamaModel: (selectedOllamaModel) => set({ selectedOllamaModel }),
     }),
-    { name: "corpusmind-app" },
+    {
+      name: "corpusmind-app",
+      // v2.0.10 (Part 3): the panel context is transient by design — it
+      // must not survive a reload, let alone describe a stale corpus.
+      partialize: (state) => {
+        const { panelContext: _drop, ...rest } = state;
+        return rest as AppState;
+      },
+    },
   ),
 );

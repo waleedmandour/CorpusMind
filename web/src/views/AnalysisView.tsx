@@ -169,6 +169,7 @@ export function AnalysisView() {
 function FrequencyPanel({ cid }: { cid: string }) {
   const lang = useUI((s) => s.lang);
   const [unit, setUnit] = useState<"word" | "lemma" | "pos" | "root" | "pattern">("word");
+  const setPanelContext = useApp((s) => s.setPanelContext);
   const [minFreq, setMinFreq] = useState(1);
   const [stopwordListId, setStopwordListId] = useState<string | null>(null);
   // v1.2.0: Arabic normalization (alef/ya/ta-marbuta unification + dediac) before aggregation.
@@ -182,6 +183,12 @@ function FrequencyPanel({ cid }: { cid: string }) {
     queryKey: ["frequency", cid, unit, minFreq, stopwordListId, normalizeArabic],
     queryFn: () => api.frequency(cid, unit, minFreq, 200, false, stopwordListId, normalizeArabic),
   });
+  // v2.0.10 (Part 3): publish the transient panel context for the
+  // assistant (feature + corpus + current settings; message-typed values win).
+  useEffect(() => {
+    setPanelContext({ feature: "frequency", corpusId: cid, params: { unit, min_freq: minFreq, stopword_list_id: stopwordListId, normalize_arabic: normalizeArabic } });
+  }, [cid, unit, minFreq, stopwordListId, normalizeArabic, setPanelContext]);
+
 
   const exportStatus = useExportStatus();
 
@@ -511,6 +518,7 @@ function CollocationPanel({ cid }: { cid: string }) {
 function KeynessPanel({ cid }: { cid: string }) {
   const lang = useUI((s) => s.lang);
   const referenceCorpusId = useApp((s) => s.referenceCorpusId);
+  const setPanelContext = useApp((s) => s.setPanelContext);
   const setReferenceCorpus = useApp((s) => s.setReferenceCorpus);
   const selectedReferenceName = useApp((s) => s.selectedReferenceName);
   const [minFreq, setMinFreq] = useState(5);
@@ -551,6 +559,12 @@ function KeynessPanel({ cid }: { cid: string }) {
     },
     enabled: !!referenceCorpusId || !!selectedReferenceName,
   });
+  // v2.0.10 (Part 3): publish the transient panel context for the
+  // assistant (feature + corpus + current settings; message-typed values win).
+  useEffect(() => {
+    setPanelContext({ feature: "keyness", corpusId: cid, params: { reference_corpus_id: referenceCorpusId } });
+  }, [cid, referenceCorpusId, setPanelContext]);
+
 
   const exportStatus = useExportStatus();
 
@@ -705,11 +719,18 @@ function KeynessPanel({ cid }: { cid: string }) {
 function DispersionPanel({ cid }: { cid: string }) {
   const [term, setTerm] = useState("");
   const [submitted, setSubmitted] = useState<string | null>(null);
+  const setPanelContext = useApp((s) => s.setPanelContext);
   const result = useQuery({
     queryKey: ["dispersion", cid, submitted],
     queryFn: () => api.dispersion(cid, submitted!, "word"),
     enabled: !!submitted,
   });
+  // v2.0.10 (Part 3): publish the transient panel context for the
+  // assistant (feature + corpus + current settings; message-typed values win).
+  useEffect(() => {
+    setPanelContext({ feature: "dispersion", corpusId: cid, params: { term: submitted } });
+  }, [cid, submitted, setPanelContext]);
+
   const exportStatus = useExportStatus();
 
   return (
@@ -845,12 +866,19 @@ function fmt(v: number | null): string {
 
 function NGramsPanel({ cid }: { cid: string }) {
   const [n, setN] = useState(2);
+  const setPanelContext = useApp((s) => s.setPanelContext);
   const [minFreq, setMinFreq] = useState(2);
   const [minRange, setMinRange] = useState(1);
   const result = useQuery({
     queryKey: ["ngrams", cid, n, minFreq, minRange],
     queryFn: () => api.ngrams(cid, n, minFreq, minRange, 200),
   });
+  // v2.0.10 (Part 3): publish the transient panel context for the
+  // assistant (feature + corpus + current settings; message-typed values win).
+  useEffect(() => {
+    setPanelContext({ feature: "ngrams", corpusId: cid, params: { n, min_freq: minFreq, min_range: minRange } });
+  }, [cid, n, minFreq, minRange, setPanelContext]);
+
   const exportStatus = useExportStatus();
 
   return (

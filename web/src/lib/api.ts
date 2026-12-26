@@ -712,6 +712,9 @@ export interface ChatRequest {
   // v2.0.8 (B1/B4/B8): optional analysis-panel context.
   node?: string | null;
   analysis_params?: Record<string, unknown> | null;
+  /** v2.0.10 (Part 3): transient analysis-panel context (feature/corpus/
+   *  params) — fills tool arguments the contract allows from the panel. */
+  panel_context?: { feature: string; corpus_id: string | null; params: Record<string, unknown> } | null;
   message: string;
   provider?: "ollama" | "lmstudio" | "cloud";
   model?: string | null;

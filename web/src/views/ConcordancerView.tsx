@@ -101,6 +101,7 @@ export function ConcordancerView() {
   // in the same tick; the seed now lives in `submitted` only.)
   const [offset, setOffset] = useState(0);
   const [submitted, setSubmitted] = useState<{ mode: "simple" | "cql"; q: string; l: string; w: number; cs: boolean; rs: boolean; seed: number | null; rx: boolean; sort: ConcordanceSortSpec[]; nm: boolean } | null>(null);
+  const setPanelContext = useApp((s) => s.setPanelContext);
   // Issue 5: visible export status so the user knows what happened
   const [exportStatus, setExportStatus] = useState<{ kind: "success" | "error" | "info"; msg: string } | null>(null);
   // v1.2.13-2: elapsed-seconds ticker while a CQL request is in flight
@@ -141,6 +142,12 @@ export function ConcordancerView() {
     // connection-level restarts are already handled inside jsonFetch.
     retry: false,
   });
+  // v2.0.10 (Part 3): publish the transient panel context for the
+  // assistant (feature + corpus + current settings; message-typed values win).
+  useEffect(() => {
+    setPanelContext({ feature: "concordance", corpusId: cid, params: { query: submitted?.q ?? null, window: submitted?.w ?? null } });
+  }, [cid, submitted, setPanelContext]);
+
 
   // v1.2.12 lesson (query-pending guard): isPending is true before the first
   // run for enabled-gated queries — "in flight" is isFetching.
