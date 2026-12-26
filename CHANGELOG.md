@@ -6,6 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
+## [Unreleased]
+
+Release-gate hardening for the v2.0.11 POS field report. No app behaviour
+change — release scripts and this changelog only.
+
+- **Release smoke gates now verify REAL English tagging, not file
+  presence.** The v2.0.11 bundle shipped every `en_core_web_sm` file yet
+  still tagged every token 'X' (the frozen loader silently fell back to
+  the blank tokenizer-only pipeline), and the old gates only asserted
+  that the model files were collected. `ci_smoke_engine.sh` (Linux/macOS,
+  the strict boot gates) now ingests a small English sample through the
+  packaged engine's own REST API and fails the release unless UPOS comes
+  back with a real distribution (NOUN/DET/VERB present, 'X' negligible,
+  ≥ 6 distinct tags) and the PTB tagset maps from the stored fine layer;
+  the content gates on all platforms (including the Windows script, which
+  cannot boot the sidecar on the runner) additionally require the complete
+  loadable model package (meta.json + `__init__.py` + the versioned data
+  dir with `config.cfg` and `tagger/`). Verified as a dress rehearsal on
+  the shipped v2.0.12 Linux AppImage: the probe passes, and the engine log
+  shows the v2.0.12 loader path live (`spacy_strategy1_failed` →
+  `spacy_strategy2_import` → `spacy_loaded 3.8.0`).
+
 ## [2.0.12] — 2026-12-26
 
 POS tagsets non-functional in shipped apps; welcome/About stats stale.

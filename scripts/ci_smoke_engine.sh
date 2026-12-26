@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Post-build smoke gate for the packaged engine sidecar (v1.2.8, review #6;
 # v1.2.9 adds the Student Mode classroom stack; v1.2.11 follow-up branches on
-# the camel-tools data pack and adds dialect-ID + AI-chat Arabic tool checks).
+# the camel-tools data pack and adds dialect-ID + AI-chat Arabic tool checks;
+# v2.0.12 adds REAL English POS tagging end-to-end — the v2.0.11 field report
+# (every token 'X') passed the old file-presence gates).
 #
 # Launches the PyInstaller-built engine binary on a scratch port and asserts
 # that the features that regressed in the shipped v1.2.8 actually work
@@ -53,6 +55,26 @@ if [ -d "${INTERNAL_DIR}/wordfreq/data" ]; then
   echo "[smoke] OK   wordfreq data ($(find "${INTERNAL_DIR}/wordfreq/data" -type f | wc -l) files)"
 else
   echo "[smoke] FAIL: missing wordfreq data directory in bundle"
+  exit 1
+fi
+
+# v2.0.12 field-report gate: the spaCy model must be a COMPLETE, loadable
+# package — meta.json + __init__.py + the VERSIONED data dir holding
+# config.cfg and the tagger component. The v2.0.11 bundle shipped the model
+# directory, yet the frozen loader silently degraded to the blank
+# tokenizer-only pipeline and every token came out 'X'; the presence of the
+# parent directory alone (the old /health/resources probe) is not enough.
+if [ -f "${INTERNAL_DIR}/en_core_web_sm/meta.json" ] && [ -f "${INTERNAL_DIR}/en_core_web_sm/__init__.py" ]; then
+  echo "[smoke] OK   en_core_web_sm package (meta.json + __init__.py)"
+else
+  echo "[smoke] FAIL: en_core_web_sm package incomplete in the bundle (missing meta.json/__init__.py)"
+  exit 1
+fi
+ESM_VDIR="$(find "${INTERNAL_DIR}/en_core_web_sm" -maxdepth 1 -type d -name 'en_core_web_sm-*' | head -1)"
+if [ -n "${ESM_VDIR}" ] && [ -f "${ESM_VDIR}/config.cfg" ] && [ -d "${ESM_VDIR}/tagger" ]; then
+  echo "[smoke] OK   en_core_web_sm versioned data dir ($(basename "${ESM_VDIR}"): config.cfg + tagger)"
+else
+  echo "[smoke] FAIL: en_core_web_sm versioned data dir missing config.cfg/tagger — the frozen loader would degrade to the blank 'X' pipeline"
   exit 1
 fi
 
@@ -247,6 +269,76 @@ assert isinstance(d.get('providers'), dict), f\"health/ready providers shape wro
 " || fail "health/ready did not report a providers object"
 
 # ---------------------------------------------------------------------------
+# v2.0.12 field-report gate: REAL English POS tagging END-TO-END inside the
+# bundle. The v2.0.11 installers passed every file-presence check while the
+# frozen loader silently fell back to spacy.blank() — every token stored
+# pos='X' and every POS tagset view showed nothing but 'X'. The registry
+# probe above only proves the model FILES were collected; this probe proves
+# the loader actually tags. Ingest a small English sample through the real
+# API, then require a real UPOS distribution and a working PTB mapping.
+# A regression here fails the release.
+# ---------------------------------------------------------------------------
+echo "[smoke] English POS end-to-end probe (v2.0.12 field-report gate)"
+PROBE_DIR="$(mktemp -d)"
+cat > "${PROBE_DIR}/smoke_en.txt" <<'EOF'
+The students are studying in the library. The professor gave a very interesting lecture about language and the mind. Corpus linguistics analyzes frequency distributions and collocations carefully.
+EOF
+PROBE_PROJECT="$(curl -fsS --max-time 30 -X POST "${BASE}/api/v1/projects" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"smoke-pos-probe","language":"en"}' \
+  | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")" \
+  || fail "POS probe: project creation failed"
+PROBE_CORPUS="$(curl -fsS --max-time 30 -X POST "${BASE}/api/v1/projects/${PROBE_PROJECT}/corpora" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"smoke-pos-probe","language":"en"}' \
+  | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")" \
+  || fail "POS probe: corpus creation failed"
+curl -fsS --max-time 120 -X POST "${BASE}/api/v1/corpora/${PROBE_CORPUS}/documents" \
+  -F "files=@${PROBE_DIR}/smoke_en.txt" >/dev/null \
+  || fail "POS probe: English document ingestion failed (first real tagging pass)"
+POS_JSON="$(curl -fsS --max-time 180 -X POST "${BASE}/api/v1/corpora/${PROBE_CORPUS}/pos-analysis" \
+  -H "Content-Type: application/json" \
+  -d '{"n":1,"min_freq":1,"tagset":"upos"}')" \
+  || fail "POS probe: UPOS pos-analysis call failed"
+echo "${POS_JSON}" | python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+freq = {row['pos']: row['freq'] for row in (d.get('distribution') or [])}
+total = d.get('total_tokens', 0)
+problems = []
+if total <= 0:
+    problems.append('no tokens stored')
+x_freq = freq.get('X', 0)
+if x_freq > max(2, total // 10):
+    problems.append(f\"degraded tagging: {x_freq}/{total} tokens carry 'X'\")
+for need in ('NOUN', 'DET', 'VERB'):
+    if need not in freq:
+        problems.append(f\"expected UPOS tag {need} missing from distribution: {sorted(freq)}\")
+if len(freq) < 6:
+    problems.append(f\"distribution too small ({len(freq)} distinct tags) — tokenizer-only pipeline?\")
+if problems:
+    for p in problems:
+        print('[smoke]   - ' + p)
+    sys.exit(1)
+" || fail "POS probe: the frozen bundle is NOT tagging English (degraded 'X' pipeline)"
+PTB_JSON="$(curl -fsS --max-time 60 -X POST "${BASE}/api/v1/corpora/${PROBE_CORPUS}/pos-analysis" \
+  -H "Content-Type: application/json" \
+  -d '{"n":1,"min_freq":1,"tagset":"ptb"}')" \
+  || fail "POS probe: PTB pos-analysis call failed"
+echo "${PTB_JSON}" | python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+tags = {row['pos'] for row in (d.get('distribution') or [])}
+assert 'NN' in tags and 'DT' in tags, f\"PTB tagset did not map from the stored fine layer: {sorted(tags)}\"
+" || fail "POS probe: the PTB tagset mapping is broken in the bundle"
+echo "[smoke] OK   English POS end-to-end: real UPOS distribution + PTB mapping from the frozen loader"
+# Best-effort cleanup of the probe data (hard-delete the corpus before the
+# project so no orphan remains on a build machine with a persistent HOME).
+curl -s -X DELETE "${BASE}/api/v1/corpora/${PROBE_CORPUS}" >/dev/null 2>&1 || true
+curl -s -X DELETE "${BASE}/api/v1/projects/${PROBE_PROJECT}" >/dev/null 2>&1 || true
+rm -rf "${PROBE_DIR}"
+
+# ---------------------------------------------------------------------------
 # v1.2.11 follow-up: CAMeL mode-specific Arabic behaviour.
 # ---------------------------------------------------------------------------
 if [ "${BUNDLE_CAMEL_DATA}" = "1" ]; then
@@ -299,7 +391,7 @@ assert calls[0].get('ok') is True, f'tool call recorded as failed: {calls}'
 " || fail "the AI-chat Arabic tool call did not produce a grounded answer"
   echo "[smoke] OK   POST /ai/chat arabic_morphology tool call executed in bundle"
 
-  echo "[smoke] PASS: full resource registry + persuasion + status endpoints + Arabic analysis + dialect ID + AI-chat Arabic tool call verified in the bundle"
+  echo "[smoke] PASS: full resource registry + persuasion + status endpoints + English POS tagging + Arabic analysis + dialect ID + AI-chat Arabic tool call verified in the bundle"
 else
   # Default (installer-only) build: with a scratch HOME the Arabic routes
   # must refuse fast with the actionable 503, and /health must stay live.
@@ -324,5 +416,5 @@ assert 'never downloads data at request time' in detail, '503 hint lost its cont
   fi
   echo "[smoke] OK   /health still live after the 503"
 
-  echo "[smoke] PASS: full resource registry + persuasion + status endpoints verified in the bundle (installer-only Arabic mode)"
+  echo "[smoke] PASS: full resource registry + persuasion + status endpoints + English POS tagging verified in the bundle (installer-only Arabic mode)"
 fi

@@ -1,4 +1,8 @@
 # Post-build smoke gate for the packaged engine sidecar (v1.2.8, review #6).
+# v2.0.12: adds the deep en_core_web_sm package content gate (meta.json +
+# __init__.py + versioned data dir with config.cfg/tagger) after the v2.0.11
+# field report where the bundle passed file-presence checks while every token
+# tagged 'X'; the live end-to-end tagging probe runs in ci_smoke_engine.sh.
 #
 # Asserts that the two features that regressed in the shipped v1.2.8 are
 # actually present in THIS bundle:
@@ -69,6 +73,30 @@ if (Test-Path $wfDir) {
 } else {
     Write-Host "[smoke] MISS wordfreq data dir" -ForegroundColor Red
     $Failures += "missing wordfreq data directory"
+}
+
+# v2.0.12 field-report gate: the spaCy model must be a COMPLETE, loadable
+# package — meta.json + __init__.py + the VERSIONED data dir holding
+# config.cfg and the tagger component. The v2.0.11 bundle shipped the model
+# directory, yet the frozen loader silently degraded to the blank
+# tokenizer-only pipeline and every token came out 'X'; the presence of the
+# parent directory alone (the old /health/resources probe) is not enough.
+# Windows cannot boot the sidecar on the runner, so this content check is
+# the hard gate here — the live end-to-end tagging probe runs in
+# ci_smoke_engine.sh (Linux/macOS).
+$esmDir = Join-Path $InternalDir "en_core_web_sm"
+if ((Test-Path (Join-Path $esmDir "meta.json")) -and (Test-Path (Join-Path $esmDir "__init__.py"))) {
+    Write-Host "[smoke] OK   en_core_web_sm package (meta.json + __init__.py)"
+} else {
+    Write-Host "[smoke] MISS en_core_web_sm package (meta.json/__init__.py)" -ForegroundColor Red
+    $Failures += "en_core_web_sm package incomplete in the bundle (missing meta.json/__init__.py)"
+}
+$esmVersioned = Get-ChildItem -Path $esmDir -Directory -Filter "en_core_web_sm-*" -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($esmVersioned -and (Test-Path (Join-Path $esmVersioned.FullName "config.cfg")) -and (Test-Path (Join-Path $esmVersioned.FullName "tagger"))) {
+    Write-Host "[smoke] OK   en_core_web_sm versioned data dir ($($esmVersioned.Name): config.cfg + tagger)"
+} else {
+    Write-Host "[smoke] MISS en_core_web_sm versioned data dir (config.cfg/tagger)" -ForegroundColor Red
+    $Failures += "en_core_web_sm versioned data dir missing config.cfg/tagger - the frozen loader would degrade to the blank 'X' pipeline"
 }
 
 # v1.2.11 (Arabic Tools hang fix) / follow-up (opt-in data pack): the CAMeL
