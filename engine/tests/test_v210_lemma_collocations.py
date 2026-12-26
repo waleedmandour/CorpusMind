@@ -24,6 +24,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 
+
 @pytest.fixture
 async def lemma_env() -> AsyncIterator[tuple[str, str]]:
     """Fresh app + two seeded corpora (en, ar) with controlled text/lemma.
@@ -46,9 +47,8 @@ async def lemma_env() -> AsyncIterator[tuple[str, str]]:
 
     get_settings.cache_clear()
     from app.main import app  # imported AFTER env is pinned
-    from storage.session import dispose_db
-
     from storage.models import AnnotationVersion, Corpus, Document, Project, Token
+    from storage.session import dispose_db
 
     async with app.router.lifespan_context(app):
         import storage.session as _ss
