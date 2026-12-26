@@ -8,7 +8,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.logging import get_logger
@@ -682,12 +682,15 @@ async def recompile_corpus(cid: str, session: AsyncSession = Depends(get_session
     # post-2.0.6: a document deleted while phase 1 parsed must not receive
     # orphan token rows — our document snapshot predates the delete, and the
     # delete endpoint removes a document's tokens alongside it.
+    # v2.0.13 (tagging performance): ORM executemany instead of add_all() —
+    # identical columns, ~9x faster on large corpora (see the matching note
+    # in ingestion/service.py); live_ids filtering stays per-row.
     live_ids = set(
         (await session.execute(select(Document.id).where(Document.corpus_id == cid))).scalars()
     )
     for rows in parsed_rows:
-        session.add_all(
-            Token(
+        row_dicts = [
+            dict(
                 version_id=av.id,
                 document_id=doc_id,
                 sentence_idx=sent_idx,
@@ -711,7 +714,9 @@ async def recompile_corpus(cid: str, session: AsyncSession = Depends(get_session
             for (doc_id, sent_idx, tok_idx, text, lemma, pos, pos_fine,
                  morph, dep_head, dep_rel, is_punct, is_stop) in rows
             if doc_id in live_ids
-        )
+        ]
+        if row_dicts:
+            await session.execute(insert(Token), row_dicts)
 
     av.token_count = total_tokens
     av.type_count = len(all_texts)

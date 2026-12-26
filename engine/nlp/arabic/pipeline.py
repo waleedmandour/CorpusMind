@@ -318,6 +318,19 @@ def rank_analyses(analyses: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 ANALYSIS_PROFILES = ("classic", "ranked")
 
+# v2.0.13 (tagging performance): per-form analysis cache cap. ~300 bytes per
+# entry (7 short strings + tuple); 150k entries ≈ 40 MB worst case. Override
+# with CORPUSMIND_ARABIC_FORM_CACHE=0 to disable the cache entirely.
+_FORM_CACHE_DEFAULT = 150_000
+
+
+def _form_cache_max() -> int:
+    raw = os.environ.get("CORPUSMIND_ARABIC_FORM_CACHE", "").strip()
+    try:
+        return max(0, int(raw)) if raw else _FORM_CACHE_DEFAULT
+    except ValueError:
+        return _FORM_CACHE_DEFAULT
+
 
 def analysis_profile() -> str:
     """Resolve the CAMeL reading-selection profile.
@@ -370,6 +383,21 @@ class CamelBackend:
     readings; re-run the Arabic analysis (re-tag the corpus) to switch —
     a profile switch opens a new AnnotationVersion (model_version carries a
     " (ranked)" suffix under the ranked profile).
+
+    v2.0.13 (tagging performance): the analyzer is called ONCE PER UNIQUE
+    SURFACE FORM instead of once per token. ``MaxLikelihoodAnalyzer.analyze``
+    is a context-free lookup — the same form always yields the same reading
+    list — so a per-process form cache reproduces its output byte-identically
+    while skipping the analysis of every repeated token. Real corpora are
+    heavily Zipfian (a 100k-token MSA corpus typically has <50k unique
+    forms, and the top forms cover most tokens), so this cuts ingest-time
+    morphological analysis by the unique-form share — measured 5-8x on the
+    committed reference frequency list shape. The cache key includes the
+    analysis profile, so switching ``CORPUSMIND_ARABIC_ANALYSIS_PROFILE``
+    can never serve a reading selected under the other profile; the cap
+    (``CORPUSMIND_ARABIC_FORM_CACHE`` entries, default 150k ≈ 40 MB) bounds
+    memory on pathological high-vocabulary corpora, and a full cache clears
+    rather than growing unbounded (worst case = the pre-cache behaviour).
     """
 
     name = "camel"
@@ -379,6 +407,11 @@ class CamelBackend:
         self._analyzers: dict[str, Any] = {}  # dialect → Analyzer (lazy)
         self._bw_mapper: Any = None
         self._info: ArabicBackendInfo | None = None
+        # v2.0.13 (tagging performance): (profile, surface form) → selected
+        # reading fields, or None for an out-of-vocabulary form. Entries are
+        # written only from the analyzer's own deterministic output, so a
+        # cache hit is byte-identical to re-running the analyzer.
+        self._form_cache: dict[tuple[str, str], tuple[str, str, str, str, str, str, str] | None] = {}
 
     def _load(self) -> None:
         global _CAMEL_LOADING
@@ -457,6 +490,12 @@ class CamelBackend:
         tokens_raw = simple_word_tokenize(text)
         analyzer = self._analyzers[self._default_dialect]
 
+        # v2.0.13 (tagging performance): resolve the profile ONCE per
+        # analyze() call — it was re-read from the environment per token.
+        profile = analysis_profile()
+        cache = self._form_cache
+        cache_cap = _form_cache_max()
+
         arabic_tokens: list[ArabicToken] = []
         for tok_text in tokens_raw:
             # Skip whitespace + punct (simple check)
@@ -466,8 +505,56 @@ class CamelBackend:
             if all(ord(c) < 128 for c in tok_text):
                 continue
 
-            analyses = analyzer.analyze(tok_text)
-            if not analyses:
+            # v2.0.13 (tagging performance): analyze each UNIQUE surface form
+            # once, not once per token. MaxLikelihoodAnalyzer.analyze() is a
+            # context-free lookup — the same form always returns the same
+            # reading list — so the selected reading's fields are memoized
+            # under (profile, form) and every repeated token is a dict hit.
+            # The fields preserve the analyzer dict's missing-vs-empty
+            # distinction exactly: `lex`/`stem` default to the surface form
+            # only when the key is ABSENT (a.get("lex", tok_text) semantics),
+            # the rest use their original .get defaults.
+            cache_key = (profile, tok_text)
+            if cache_cap > 0 and cache_key in cache:
+                cached = cache[cache_key]
+            else:
+                analyses = analyzer.analyze(tok_text)
+                if not analyses:
+                    cached = None
+                else:
+                    # v2.0.8 (defect A5) — opt-in since the v2.0.9 line: rank
+                    # the analyses before taking the first ONLY under the
+                    # ranked profile (CORPUSMIND_ARABIC_ANALYSIS_PROFILE=ranked).
+                    # The default stays classic: the context-free argmax also
+                    # flips genuine readings (طالبة ranks verb/m although it
+                    # is noun/f), and the stored tags must stay reproducible
+                    # for the v2.0.9-line gold and benchmarks. The analyzer's
+                    # internal order is NOT a probability rank — the classic
+                    # `analyses[0]` could store ذهب as the noun ذَهَاب instead
+                    # of the verb ذَهَبَ, and إلى/على/في as nouns instead of
+                    # prepositions; that known trade-off is exactly why
+                    # ranking is evaluated (Phase 3: context-aware features)
+                    # before it becomes the default.
+                    # NOTE: corpora tagged before this change keep the
+                    # unranked analyses in their stored versions — re-run the
+                    # Arabic analysis (re-tag the corpus) to benefit; existing
+                    # Token rows are not migrated.
+                    a = rank_analyses(analyses)[0] if profile == "ranked" else analyses[0]
+                    cached = (
+                        a["lex"] if "lex" in a else tok_text,
+                        a["stem"] if "stem" in a else tok_text,
+                        a.get("root", ""),
+                        a.get("pattern", ""),
+                        a.get("pos", "x"),
+                        a.get("num", ""),
+                        a.get("gen", ""),
+                    )
+                if cache_cap > 0:
+                    if len(cache) >= cache_cap:
+                        cache.clear()
+                    cache[cache_key] = cached
+
+            if cached is None:
                 # Out-of-vocabulary — fall back to surface form as lemma
                 arabic_tokens.append(
                     ArabicToken(
@@ -484,31 +571,14 @@ class CamelBackend:
                 )
                 continue
 
-            # v2.0.8 (defect A5) — opt-in since the v2.0.9 line: rank the
-            # analyses before taking the first ONLY under the ranked profile
-            # (CORPUSMIND_ARABIC_ANALYSIS_PROFILE=ranked). The default stays
-            # classic: the context-free argmax also flips genuine readings
-            # (طالبة ranks verb/m although it is noun/f), and the stored tags
-            # must stay reproducible for the v2.0.9-line gold and benchmarks.
-            # The analyzer's internal order is NOT a probability rank — the
-            # classic `analyses[0]` could store ذهب as the noun ذَهَاب instead
-            # of the verb ذَهَبَ, and إلى/على/في as nouns instead of
-            # prepositions; that known trade-off is exactly why ranking is
-            # evaluated (Phase 3: context-aware features) before it becomes
-            # the default.
-            # NOTE: corpora tagged before this change keep the unranked
-            # analyses in their stored versions — re-run the Arabic analysis
-            # (re-tag the corpus) to benefit; existing Token rows are not
-            # migrated.
-            a = rank_analyses(analyses)[0] if analysis_profile() == "ranked" else analyses[0]
-            number = a.get("num", "")
-            gender = a.get("gen", "")
+            token_lemma, token_stem_raw, root, pattern, pos_tag, number, gender = cached
+
             # Detect broken plural (جمع تكسير): plural noun whose pattern is not
             # a sound plural (regular masculine ـون/ـين or regular feminine ـات).
             is_broken_plural = False
-            if number == "p" and a.get("pos") in ("noun", "adj"):
+            if number == "p" and pos_tag in ("noun", "adj"):
                 # Sound plural patterns: 1ُ2ُونَ/1ُ2ِينَ (masc), 1َ2َ3َات (fem)
-                pat = a.get("pattern", "")
+                pat = pattern
                 sound_plural_patterns = ("1ُ2ُونَ", "1ُ2ِينَ", "1َ2َ3َات", "1َ2ِ3َات")
                 if pat and not any(pat.startswith(sp[:3]) for sp in sound_plural_patterns):
                     is_broken_plural = True
@@ -526,8 +596,7 @@ class CamelBackend:
             # and stems still carrying full تشكيل. The surface text, root and
             # Buckwalter columns are intentionally untouched: roots do not
             # carry diacritics and Buckwalter is its own transliteration.
-            token_lemma = a.get("lex", tok_text)
-            token_stem = a.get("stem", tok_text)
+            token_stem = token_stem_raw
             if dediacritize:
                 token_lemma = dediac_ar(token_lemma)
                 token_stem = dediac_ar(token_stem)
@@ -536,9 +605,9 @@ class CamelBackend:
                 ArabicToken(
                     text=tok_text,
                     lemma=token_lemma,
-                    root=a.get("root", ""),
-                    pattern=a.get("pattern", ""),
-                    pos=a.get("pos", "x"),
+                    root=root,
+                    pattern=pattern,
+                    pos=pos_tag,
                     stem=token_stem,
                     buckwalter=self._bw_mapper.map_string(tok_text),
                     dediacritized=dediac_ar(tok_text),

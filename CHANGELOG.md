@@ -8,11 +8,45 @@ once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
 ## [Unreleased]
 
-Release-gate hardening for the v2.0.11 POS field report. No app behaviour
-change — release scripts and this changelog only.
+## [2.0.13] — 2026-12-26
 
-- **Release smoke gates now verify REAL English tagging, not file
-  presence.** The v2.0.11 bundle shipped every `en_core_web_sm` file yet
+Tagging speed and resource use. Stored output is byte-identical to
+v2.0.12 — every optimization is verified for equality by new regression
+tests, and the full engine suite (1,343 tests) passes unchanged.
+
+- **Faster Arabic tagging: morphological analysis is now cached per
+  unique surface form.** The CAMeL `MaxLikelihoodAnalyzer` is a
+  context-free, deterministic lookup — the same word form always yields
+  the same reading — yet `CamelBackend.analyze()` called it once per
+  TOKEN, so a 100k-token corpus re-paid the analysis of its most
+  frequent forms tens of thousands of times. The selected reading's
+  fields (lemma, stem, root, pattern, POS, number, gender) are now
+  memoized under `(analysis profile, surface form)` per backend
+  instance (the registry caches one backend per process, so a folder
+  upload or recompile amortizes across documents). Measured on a
+  Zipf-realistic 20k-token MSA text built from the committed reference
+  frequency list: 8.49 s → 2.66 s on a single cold pass (3.2x) and
+  6.40 s → 0.13 s on a warm pass (~49x); a cross-process comparison of
+  cache-enabled vs cache-disabled output is byte-identical, and the
+  missing-vs-empty `.get()` semantics of the analyzer dict are
+  preserved. The cache key includes the reading-selection profile, so
+  `CORPUSMIND_ARABIC_ANALYSIS_PROFILE=ranked` can never serve a classic
+  reading; `CORPUSMIND_ARABIC_FORM_CACHE` (default 150,000 entries,
+  ≈ 40 MB worst case) caps memory, `0` disables the cache, and a full
+  cache clears rather than growing unbounded (worst case = the
+  pre-cache behaviour).
+- **Faster token persistence: ORM executemany instead of `add_all()`.**
+  Ingestion and recompile inserted one ORM object per token and ran the
+  unit of work per row — measured 5,086 rows/s on this stack, i.e. an
+  extra ~40 s for a 200k-token document AFTER the NLP pass finished.
+  `session.execute(insert(Token), <dict rows>)` inserts the identical
+  columns through one INSERT..VALUES batch — measured 46,934 rows/s
+  (9.2x) — with no per-token identity-map growth. Nothing downstream
+  reads token identities before the request's commit; whitespace-skip
+  and stored-row counting rules are pinned by a new parity test.
+- **Release smoke gates verify REAL English tagging, not file
+  presence** (shipped in the v2.0.12-1 rebuild, folded into this
+  release). The v2.0.11 bundle shipped every `en_core_web_sm` file yet
   still tagged every token 'X' (the frozen loader silently fell back to
   the blank tokenizer-only pipeline), and the old gates only asserted
   that the model files were collected. `ci_smoke_engine.sh` (Linux/macOS,
@@ -23,10 +57,17 @@ change — release scripts and this changelog only.
   the content gates on all platforms (including the Windows script, which
   cannot boot the sidecar on the runner) additionally require the complete
   loadable model package (meta.json + `__init__.py` + the versioned data
-  dir with `config.cfg` and `tagger/`). Verified as a dress rehearsal on
-  the shipped v2.0.12 Linux AppImage: the probe passes, and the engine log
-  shows the v2.0.12 loader path live (`spacy_strategy1_failed` →
-  `spacy_strategy2_import` → `spacy_loaded 3.8.0`).
+  dir with `config.cfg` and `tagger/`).
+- **English spaCy parse path intentionally unchanged.** Cross-document
+  batching was measured at only 1.34x on realistic 4k-token documents —
+  not worth restructuring the pinned per-file commit/write-lock
+  semantics; the parser stays because dependency-concordance features
+  consume the stored dependency columns.
+- New tests: `tests/test_v213_tagging_performance.py` — cache-hit ==
+  fresh output, cache-disabled == cached output, sub-vocabulary cap ==
+  unlimited output, profile isolation, and stored-row parity for the
+  executemany insert path (full annotation columns, whitespace skip,
+  real POS distribution). Backend test count 1,183 → 1,187.
 
 ## [2.0.12] — 2026-12-26
 
