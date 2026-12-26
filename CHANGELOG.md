@@ -9,6 +9,19 @@ once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 ## [Unreleased]
 
 ### Fixed — Engine (AI assistant)
+- **`compute_collocations` AI-tool default is back to `word` (v2.0.9
+  contract).** The B4 "lemma" default silently ran every assistant
+  collocation call at lemma level, and the grounding gold re-freeze
+  recorded those outputs (G-030–G-035, G-080). The panel passthrough
+  (window, span, min_freq, POS filter, stopwords, normalisation) is
+  unchanged; the panel still sends `level` explicitly.
+  **Warning: lemma-level collocation results produced through the
+  assistant between the B4 merge and this fix (and any stored export or
+  report built on them) should be re-run** — the lemma-level scan also
+  carries the surface/lemma mixing defect fixed in the Part 1 commit of
+  this series. The affected gold entries were rebuilt to the v2.0.9
+  values and re-frozen (only G-030–G-035 + G-080; the G-003/005/006/027
+  corrections are untouched).
 - **Collocation node resolution (B1):** the assistant resolves the node
   from a quoted term, a `collocations of X` phrase, or the on-screen
   node, and asks when none is present.

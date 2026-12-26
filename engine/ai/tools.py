@@ -126,16 +126,19 @@ async def _get_frequency(session: AsyncSession, *, corpus_id: str, unit: str = "
 async def _compute_collocations(session: AsyncSession, *, corpus_id: str, node: str,
                                  window: int = 5, min_freq: int = 3,
                                  measures: list[str] | None = None,
-                                 level: Literal["word", "lemma"] = "lemma",
+                                 level: Literal["word", "lemma"] = "word",
                                  span_left: int | None = None,
                                  span_right: int | None = None,
                                  pos_exclude: list[str] | None = None,
                                  stopword_list_id: str | None = None,
                                  normalize_arabic: bool = False) -> dict:
     """v2.0.8 (B4): accept the analysis panel's full parameter set so the
-    tool's numbers MATCH the panel (the panel computes at LEMMA level —
-    the old tool default was "word"). stopword_list_id resolves exactly
-    like the analysis endpoint resolves it."""
+    tool's numbers can MATCH the panel when the panel's settings are passed
+    (the panel sends level explicitly). v2.0.10 item 1.0: the DEFAULT is back
+    to "word" (the v2.0.9 contract) — the B4 "lemma" default silently ran
+    every assistant collocation call at lemma level and the gold re-freeze
+    recorded those outputs. stopword_list_id resolves exactly like the
+    analysis endpoint resolves it."""
     from api.wordlists import resolve_stopword_set
 
     stopword_set = await resolve_stopword_set(session, stopword_list_id)
@@ -741,8 +744,8 @@ TOOL_SCHEMAS: list[dict] = [
                 "properties": {
                     "corpus_id": {"type": "string"},
                     "node": {"type": "string", "description": "The node word"},
-                    "level": {"type": "string", "enum": ["word", "lemma"], "default": "lemma",
-                              "description": "Match the analysis panel (lemma default)"},
+                    "level": {"type": "string", "enum": ["word", "lemma"], "default": "word",
+                              "description": "word = surface forms (v2.0.9 default); lemma matches the analysis panel"},
                     "window": {"type": "integer", "default": 5},
                     "min_freq": {"type": "integer", "default": 3},
                     "span_left": {"type": "integer"},

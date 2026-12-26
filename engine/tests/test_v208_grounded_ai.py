@@ -327,13 +327,15 @@ def test_collocation_tool_schema_has_panel_params() -> None:
         assert key in props, f"compute_collocations schema must expose {key}"
 
 
-def test_collocation_tool_defaults_to_lemma_level() -> None:
-    """The panel computes collocations at LEMMA level; the tool used word —
-    the numbers could never match. The tool default is now lemma."""
+def test_collocation_tool_defaults_to_word_level() -> None:
+    """v2.0.10 item 1.0: the assistant tool default is back to "word" (the
+    v2.0.9 contract) — the B4 "lemma" default ran every assistant collocation
+    call at lemma level and the gold re-freeze recorded those outputs. The
+    panel still sends level explicitly, so panel numbers keep matching."""
     from ai.tools import TOOL_SCHEMAS
 
     spec = next(s for s in TOOL_SCHEMAS if s["function"]["name"] == "compute_collocations")
-    assert spec["function"]["parameters"]["properties"]["level"]["default"] == "lemma"
+    assert spec["function"]["parameters"]["properties"]["level"]["default"] == "word"
 
 
 @pytest.mark.asyncio
@@ -436,7 +438,7 @@ def test_tool_wrapper_resolves_stopword_list_id(monkeypatch: pytest.MonkeyPatch)
         stopword_list_id="builtin:en",
     ))
     assert r["window"] == 5
-    assert captured["level"] == "lemma", "tool default must be lemma (panel parity)"
+    assert captured["level"] == "word", "tool default must be word (v2.0.9 contract, item 1.0)"
     stopword_set = captured["stopword_set"]
     assert stopword_set and "the" in cast("set[str]", stopword_set)
 
