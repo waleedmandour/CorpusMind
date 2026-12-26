@@ -125,21 +125,34 @@ TOOL_CONTRACTS: dict[str, ToolContract] = {
         name="get_corpus_overview",
         intent_words=("overview", "describe the corpus", "what is in the corpus",
                       "summarize the corpus", "نظرة عامة", "ملخص", "ما في هذا المجموعة"),
+        # v2.0.11 hotfix: the default has_data scans _ROW_KEYS, which the
+        # overview's nested text_side/vision_side shape never satisfies at
+        # top level — an overview of a corpus WITH data reported "no data".
+        has_data=lambda r: (
+            isinstance(r, dict) and "error" not in r
+            and (int((r.get("text_side") or {}).get("token_count") or 0) > 0
+                 or int((r.get("vision_side") or {}).get("image_count") or 0) > 0)
+        ),
         summary="Documents, token/type/sentence totals and image coverage.",
     ),
     "get_frequency": ToolContract(
         name="get_frequency",
         intent_words=("frequency", "most common", "top words", "word list",
                       "frequent", "تكرار", "الأكثر شيوعا", "قائمة الكلمات"),
-        allowed={"unit": ("word", "lemma", "pos")},
-        has_data=_rows_has_data("rows"),
+        # v2.0.11 hotfix: compute_frequency supports root and pattern (the
+        # Arabic morph layer) — the contract blocked them. has_data read
+        # "rows", a key the tool never emits (real key: top_items), so a
+        # data-bearing result always reported "no data".
+        allowed={"unit": ("word", "lemma", "pos", "root", "pattern")},
+        has_data=_rows_has_data("top_items"),
         summary="Ranked list with raw counts and per-million rates.",
     ),
     "search_concordance": ToolContract(
         name="search_concordance",
         intent_words=("concordance", "kwic", "occurrences", "appearances",
                       "contexts of", "examples of", "instances of", "hits of",
-                      "where does", "سياق", "أمثلة", "مواضع", "حالات"),
+                      "where does", "where appears", "سياق", "أمثلة", "مواضع",
+                      "حالات", "أين تظهر", "أين ترد"),
         required=(("query", ("message", "panel", "ask")),),
         allowed={"level": ("word", "lemma", "pos")},
         has_data=_rows_has_data("lines"),
@@ -192,7 +205,10 @@ TOOL_CONTRACTS: dict[str, ToolContract] = {
     ),
     "get_ngrams": ToolContract(
         name="get_ngrams",
-        intent_words=("n-gram", "ngram", "bigram", "trigram", "lexical bundle",
+        # v2.0.11 hotfix: the word-boundary matcher never fired on the
+        # plurals ("bigrams of 'climate'" routed to overview+frequency).
+        intent_words=("n-gram", "ngram", "bigram", "bigrams", "trigram",
+                      "trigrams", "fourgrams", "ngrams", "lexical bundle",
                       "المقتطفات", "الثنائيات", "الثلاثيات"),
         # no unit allowed-set: compute_ngrams works on words only — declaring
         # a unit would let the model pass one and get a TypeError.
@@ -203,7 +219,9 @@ TOOL_CONTRACTS: dict[str, ToolContract] = {
         name="get_pos_analysis",
         intent_words=("part of speech", "pos tags", "grammatical categories",
                       "word classes", "أجزاء الكلام", "التصنيف النحوي"),
-        has_data=_rows_has_data("rows"),
+        # v2.0.11 hotfix: has_data read "rows" — the real key is
+        # distribution_top.
+        has_data=_rows_has_data("distribution_top"),
         summary="POS distribution and bigrams.",
     ),
     "grammar_query": ToolContract(
@@ -247,8 +265,12 @@ TOOL_CONTRACTS: dict[str, ToolContract] = {
     ),
     "sentiment": ToolContract(
         name="sentiment",
+        # v2.0.11 hotfix: Arabic matches by substring, so the
+        # article-prefixed forms never matched the bare words users write
+        # ("حلل مشاعر هذا النص" fell back to overview+frequency).
         intent_words=("sentiment", "tone", "emotional", "polarity",
-                      "المشاعر", "النبرة", "العاطفة"),
+                      "المشاعر", "النبرة", "العاطفة",
+                      "مشاعر", "نبرة", "عاطفة", "تحليل الاتجاه"),
         has_data=lambda r: isinstance(r, dict) and "error" not in r
         and int(r.get("total_sentences") or 0) > 0,
         summary="Positive/negative/neutral sentence shares + mean score.",
@@ -374,6 +396,10 @@ _PANEL_FEATURES = {
     "get_ngrams": ("ngrams", ("n", "min_freq", "min_range")),
     "compute_keyness": ("keyness", ("reference_corpus_id",)),
     "discourse_analysis": ("discourse", ("taxonomy",)),
+    # v2.0.11 hotfix: the remaining analysis panels publish too.
+    "get_pos_analysis": ("pos", ("n",)),
+    "grammar_query": ("grammar", ("patterns",)),
+    "dependency_query": ("dependency", ("relation",)),
 }
 for _pname, (_pfeat, _pparams) in _PANEL_FEATURES.items():
     TOOL_CONTRACTS[_pname] = replace(

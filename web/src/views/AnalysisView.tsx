@@ -940,10 +940,17 @@ const TAGSETS_NEW_LANGS = ["upos"];
 function POSPanel({ cid }: { cid: string }) {
   const [n, setN] = useState(1);
   const [tagsetOverride, setTagsetOverride] = useState<string | null>(null);
+  const setPanelContext = useApp((s) => s.setPanelContext);
   const corpusQ = useQuery({
     queryKey: ["corpus", cid],
     queryFn: () => api.getCorpus(cid),
   });
+  // v2.0.11 hotfix: publish the transient panel context for the
+  // assistant (feature + corpus + current settings).
+  useEffect(() => {
+    setPanelContext({ feature: "pos", corpusId: cid, params: { n } });
+  }, [cid, n, setPanelContext]);
+
   const language = corpusQ.data?.language || "en";
   // Default = the per-corpus choice saved in Your Corpus (pipeline_recipe)
   const effectiveTagset =
@@ -1058,10 +1065,17 @@ const GRAMMAR_PATTERNS = ["passive_voice", "modal", "negation", "relative_clause
 function GrammarPanel({ cid }: { cid: string }) {
   const lang = useUI((s) => s.lang);
   const [selected, setSelected] = useState<string[]>(GRAMMAR_PATTERNS as unknown as string[]);
+  const setPanelContext = useApp((s) => s.setPanelContext);
   const result = useQuery({
     queryKey: ["grammar", cid, selected],
     queryFn: () => api.grammar(cid, selected, 20),
   });
+  // v2.0.11 hotfix: publish the transient panel context for the
+  // assistant (feature + corpus + current settings).
+  useEffect(() => {
+    setPanelContext({ feature: "grammar", corpusId: cid, params: { patterns: selected } });
+  }, [cid, selected, setPanelContext]);
+
   const exportStatus = useExportStatus();
 
   const toggle = (p: string) => {
@@ -1242,12 +1256,19 @@ function DependencyTreeSVG({ tokens }: { tokens: SentenceTreeToken[] }) {
 function DependencyPanel({ cid }: { cid: string }) {
   const lang = useUI((s) => s.lang);
   const [relation, setRelation] = useState("nsubj");
+  const setPanelContext = useApp((s) => s.setPanelContext);
   const [valencyLemma, setValencyLemma] = useState("");
   const [valencyQuery, setValencyQuery] = useState("");
   const result = useQuery({
     queryKey: ["dep", cid, relation],
     queryFn: () => api.dependencies(cid, relation, 100),
   });
+  // v2.0.11 hotfix: publish the transient panel context for the
+  // assistant (feature + corpus + current settings).
+  useEffect(() => {
+    setPanelContext({ feature: "dependency", corpusId: cid, params: { relation } });
+  }, [cid, relation, setPanelContext]);
+
 
   // v1.2.7 (§2): relation profile grouped by grammatical function
   const profile = useQuery({

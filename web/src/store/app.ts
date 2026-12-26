@@ -79,21 +79,34 @@ export const useApp = create<AppState>()(
           },
         })),
       setPanelContext: (panelContext) => set({ panelContext }),
-      // v2.0.10 (Part 3): a corpus change invalidates every panel context —
-      // the numbers on screen belong to the previous corpus.
+      // v2.0.10 (Part 3) + v2.0.11 hotfix: a corpus change invalidates every
+      // panel context AND the node/settings — the numbers on screen belong
+      // to the previous corpus, and a stale node must never be sent as the
+      // new corpus's "on-screen word".
       setActiveProject: (activeProjectId) =>
-        set({ activeProjectId, activeCorpusId: null, panelContext: null }),
-      setActiveCorpus: (activeCorpusId) => set({ activeCorpusId, panelContext: null }),
+        set({
+          activeProjectId, activeCorpusId: null, panelContext: null,
+          analysisNode: null, analysisParams: null,
+        }),
+      setActiveCorpus: (activeCorpusId) =>
+        set({
+          activeCorpusId, panelContext: null,
+          analysisNode: null, analysisParams: null,
+        }),
       setReferenceCorpus: (referenceCorpusId) => set({ referenceCorpusId }),
       setSelectedReferenceName: (selectedReferenceName) => set({ selectedReferenceName }),
       setSelectedOllamaModel: (selectedOllamaModel) => set({ selectedOllamaModel }),
     }),
     {
       name: "corpusmind-app",
-      // v2.0.10 (Part 3): the panel context is transient by design — it
-      // must not survive a reload, let alone describe a stale corpus.
+      // v2.0.10 (Part 3) + v2.0.11 hotfix: the panel context AND the
+      // analysis node/settings are transient by design — none of them may
+      // survive a reload or describe a stale corpus.
       partialize: (state) => {
-        const { panelContext: _drop, ...rest } = state;
+        const {
+          panelContext: _pc, analysisNode: _an, analysisParams: _ap,
+          ...rest
+        } = state;
         return rest as AppState;
       },
     },

@@ -1356,11 +1356,18 @@ async def compute_collocations(
     # re-issues the exact query the flat collocation table just ran, and
     # same-params re-clicks re-pay it again — serve those from the LRU.
     # Rows are copied per call so callers can never alias the cached payload.
+    # v2.0.11 hotfix: the call used to pass 14 positional args against a
+    # 14-parameter signature — the diacritics bool landed on pos_include,
+    # pos_include→pos_exclude, pos_exclude→stopword_set and
+    # stopword_set→node_vocalized. A vocalised Arabic lemma query crashed
+    # ("'bool' object is not iterable"), pos/stopword filters were silently
+    # corrupted, and vocalised/unvocalised nodes SHARED one cache entry.
+    # node_vocalized is now a keyword argument, after stopword_set.
     cache_key = _colloc_cache_key(
         version_id, level, sl, sr, min_freq, measures,
         node_lower, node_folded, norm, document_ids,
-        _has_ar_diacritics(node) if level == "lemma" else False,
         pos_include, pos_exclude, stopword_set,
+        node_vocalized=_has_ar_diacritics(node) if level == "lemma" else False,
     )
     with _COLLOC_CACHE_LOCK:
         cached = _COLLOC_CACHE.get(cache_key)

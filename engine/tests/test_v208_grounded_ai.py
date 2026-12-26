@@ -84,11 +84,15 @@ def test_node_resolution_ar(message: str, expected: str) -> None:
     assert _resolve_collocation_node(message) == expected
 
 
-def test_ui_node_wins_over_everything() -> None:
-    """The node from the UI (the analysis panel) is rank 1."""
+def test_ui_node_fills_when_the_message_names_nothing() -> None:
+    """v2.0.11: a TYPED word beats the on-screen word — the panel's node
+    only fills the gap when the message names nothing (was: UI rank 1)."""
+    assert _resolve_collocation_node(
+        "collocates please", ui_node="policy"
+    ) == "policy"
     assert _resolve_collocation_node(
         "collocations of government", ui_node="policy"
-    ) == "policy"
+    ) == "government"
 
 
 def test_quoted_term_wins_over_pattern() -> None:

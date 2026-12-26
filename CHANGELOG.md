@@ -6,6 +6,50 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
+## [2.0.11] — 2026-12-26 (hotfix)
+
+Six verified inconsistencies from the release review, shipped as one hotfix:
+
+- **Fixed (URGENT): a vocalised Arabic lemma collocation query crashed and
+  the cache could serve the wrong corpus rows.** `compute_collocations`
+  passed 14 positional arguments against `_colloc_cache_key`'s
+  14-parameter signature: the diacritics bool landed on `pos_include`
+  ("'bool' object is not iterable"), `pos_include`→`pos_exclude`,
+  `pos_exclude`→`stopword_set`, `stopword_set`→`node_vocalized` — so
+  pos/stopword filters were silently corrupted and vocalised/unvocalised
+  nodes SHARED one cache entry. `node_vocalized` is now a keyword argument,
+  after `stopword_set`, exactly as specified.
+- **Fixed: three contracts' has_data read keys the tools never emit** —
+  get_frequency ("rows" → real "top_items"), get_pos_analysis ("rows" →
+  "distribution_top"), get_corpus_overview (_ROW_KEYS vs the nested
+  text_side/vision_side shape) — a data-bearing result always reported
+  "no data". A parametrised test now runs every tool against a seeded
+  corpus and pins has_data to the REAL output keys.
+- **Added: get_frequency accepts root and pattern units** (contract
+  allowed-set + LLM schema enum + description) — compute_frequency always
+  supported the Arabic morph layer; the AI surface blocked it.
+- **Fixed: the model-failure table fallback now also collects results
+  relayed as user messages** (providers without tool support) — previously
+  the fallback found no tool bodies and raised, discarding the computed
+  data.
+- **Fixed routing**: "bigrams"/"trigrams"/"ngrams" route to get_ngrams
+  (the word-boundary matcher never fired on plurals); Arabic sentiment
+  bare forms (مشاعر/نبرة/عاطفة) and "أين تظهر/أين ترد" route to
+  sentiment/search_concordance; Arabic request words (أعطني, أرني, ابحث,
+  استخرج, حلل, أين, كلمة …) are never extracted as search terms — the
+  planner literally searched query='أعطني' before.
+- **Changed: a typed word beats the on-screen word.** Node resolution order
+  is now quoted term → collocations-of pattern → panel node (was: panel
+  node rank 1, so "collocations of government" with policy on screen
+  computed POLICY). One v2.0.8 test that pinned the old order was updated
+  to the new contract (disclosed in the PR).
+- **Web**: the analysis node/settings are cleared on corpus/project change
+  and are no longer persisted to localStorage (a stale on-screen word must
+  never describe a new corpus); the POS, grammar and dependency panels
+  publish their transient context (n / patterns / relation) like the other
+  panels. Vitest tests pin replace-not-merge, corpus-change clearing and
+  persistence exclusion.
+
 ## [2.0.10] — 2026-12-26 (pre-release)
 
 ### Fixed — Engine (AI assistant leftovers)

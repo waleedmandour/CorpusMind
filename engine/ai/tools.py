@@ -853,13 +853,13 @@ TOOL_SCHEMAS: list[dict] = [
             "name": "get_frequency",
             "description": (
                 "Get frequency statistics (top items, total tokens/types, STTR) for a corpus. "
-                "Use unit='word' for word frequencies, 'lemma' for lemmas, 'pos' for POS tags."
+                "Use unit='word' for word frequencies, 'lemma' for lemmas, 'pos' for POS tags, 'root' or 'pattern' for the Arabic morph layer."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "corpus_id": {"type": "string"},
-                    "unit": {"type": "string", "enum": ["word", "lemma", "pos"], "default": "word"},
+                    "unit": {"type": "string", "enum": ["word", "lemma", "pos", "root", "pattern"], "default": "word"},
                     "limit": {"type": "integer", "default": 20},
                 },
                 "required": ["corpus_id"],

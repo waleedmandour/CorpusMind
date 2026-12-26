@@ -504,11 +504,7 @@ class Assistant:
                         )
                         content = final.content
                     except Exception as e:
-                        auto_bodies = [
-                            (m.name or "tool", m.content)
-                            for m in messages
-                            if m.role == "tool" and m.content and not m.content.startswith("ERROR:")
-                        ]
+                        auto_bodies = _collect_tool_result_messages(messages)
                         if not auto_bodies:
                             raise
                         log.warning(
@@ -608,11 +604,7 @@ class Assistant:
                 )
                 content = final.content
             except Exception as e:
-                tool_bodies = [
-                    (m.name or "tool", m.content)
-                    for m in messages
-                    if m.role == "tool" and m.content and not m.content.startswith("ERROR:")
-                ]
+                tool_bodies = _collect_tool_result_messages(messages)
                 if not tool_bodies:
                     raise
                 log.warning(
@@ -868,6 +860,7 @@ _TERM_STOPWORDS = frozenset(
     collocations statistic statistics number numbers count counts
     insights insight interpret interpretation run summarize summary
     explain explanation answer node nodes panel
+    أعطني أرني ابحث استخرج حلل أين ما ماذا هل كلمة كلمات لفظة عبارة
     """.split()
 )
 
@@ -882,28 +875,26 @@ _NODE_STOPWORDS = frozenset(
 def _resolve_collocation_node(user_text: str, ui_node: str | None = None) -> str | None:
     """Resolve the node word for a collocation request (v2.0.8, B1).
 
-    Resolution order (the task spec):
-      1. the node from the UI (the analysis panel's current node);
-      2. a quoted term in the message;
-      3. a "collocates/collocations of X" pattern — English AND Arabic forms
+    Resolution order (v2.0.11 hotfix: a TYPED word beats the on-screen
+    word — what the user wrote names the object of the request; the panel's
+    node only fills the gap when the message names nothing):
+      1. a quoted term in the message;
+      2. a "collocates/collocations of X" pattern — English AND Arabic forms
          (متلازمات / التلازمات / تلازمات … كلمة …);
+      3. the node from the UI (the analysis panel's current node);
       4. None — the caller must ASK the user which word to use. Never guess.
     """
-    # 1. node from the UI
-    if ui_node and ui_node.strip():
-        return ui_node.strip()
-
     import re
 
     text = user_text.strip()
-    # 2. quoted term — same quote set _salient_terms uses
+    # 1. quoted term — same quote set _salient_terms uses
     quoted: list[str] = re.findall(r"['\"“”'']([^\"“”'']{2,40})['\"“”'']", text)
     if quoted:
         cand = quoted[0].strip()
         if cand and cand.lower() not in _NODE_STOPWORDS:
             return cand
 
-    # 3a. English: "collocates/collocations of X" / "for X"
+    # 2a. English: "collocates/collocations of X" / "for X"
     m = re.search(r"collocat\w*\s+(?:of|for)\s+(.+)", text, re.IGNORECASE)
     if m:
         tail = m.group(1).strip().strip("\"'«»“”")
@@ -912,7 +903,7 @@ def _resolve_collocation_node(user_text: str, ui_node: str | None = None) -> str
         if words:
             return " ".join(words[:3])
 
-    # 3b. Arabic: متلازمات/التلازمات/تلازمات [الدلالية] [كلمة|لـ] X
+    # 2b. Arabic: متلازمات/التلازمات/تلازمات [الدلالية] [كلمة|لـ] X
     for kw in ("المتلازمات", "التلازمات", "متلازمات", "تلازمات"):
         idx = text.find(kw)
         if idx < 0:
@@ -925,6 +916,10 @@ def _resolve_collocation_node(user_text: str, ui_node: str | None = None) -> str
         words = [w for w in tail.split() if w and w not in _NODE_STOPWORDS]
         if words:
             return " ".join(words[:3])
+
+    # 3. the node from the UI — only when the message named nothing
+    if ui_node and ui_node.strip():
+        return ui_node.strip()
 
     # 4. nothing resolvable — ask the user, never guess
     return None
@@ -997,8 +992,22 @@ def _plan_auto_tools(
     term = terms[0] if terms else None
     plans: list[tuple[str, dict[str, Any]]] = []
 
-    # Collocation keeps its dedicated node resolution (B1: UI node → quoted
-    # term → collocations-of pattern; never guessed).
+    # v2.0.11 hotfix: "أين تظهر كلمة X" — the verb belongs to the
+    # interrogative frame, not the search word; the generic salient-term
+    # extraction picked "تظهر".
+    import re as _re
+
+    _m_ar_where = _re.search(
+        r"أين\s+ت(?:ظهر|رد)\s+(?:كلمة|كلمات|لفظة|عبارة|ل)?\s*(.+)", user_text)
+    if _m_ar_where:
+        _tail = _m_ar_where.group(1).split("؟")[0].split("?")[0]
+        _tail = _tail.strip().strip("،,.!؛\"'«»“”")
+        _words = [w for w in _tail.split() if w and w not in _NODE_STOPWORDS]
+        if _words:
+            term = _words[0]
+
+    # Collocation keeps its dedicated node resolution (v2.0.11: quoted term
+    # → collocations-of pattern → UI node; never guessed).
     routed = route_intent(user_text)
     if "compute_collocations" in routed:
         coll_node = _resolve_collocation_node(user_text, ui_node)
@@ -1403,6 +1412,29 @@ def _result_body_to_markdown(body: str) -> str:
         if table is not None:
             return table
     return f"```json\n{json.dumps(data, ensure_ascii=False)[:2000]}\n```"
+
+
+_USER_RELAYED_MARKER = "Corpus tool results (computed for you by the engine"
+
+
+def _collect_tool_result_messages(messages: list) -> list[tuple[str, str]]:
+    """Every tool-result message the synthesis call can draw on: role="tool"
+    payloads AND the user-relayed results of providers without tool support
+    (their single tool message is wrapped in a user sentence — v2.0.11
+    hotfix: the fallback used to miss those entirely and raise, discarding
+    the computed data)."""
+    bodies: list[tuple[str, str]] = []
+    for m in messages:
+        if not m.content or m.content.startswith("ERROR:"):
+            continue
+        if m.role == "tool":
+            bodies.append((m.name or "tool", m.content))
+        elif m.role == "user" and m.content.startswith(_USER_RELAYED_MARKER):
+            # strip the wrapper sentence; the payload follows after it
+            marker_end = m.content.find(":", len(_USER_RELAYED_MARKER))
+            body = m.content[marker_end + 1:].strip() if marker_end >= 0 else m.content
+            bodies.append(("tool results (relayed)", body))
+    return bodies
 
 
 def _tool_results_tables_fallback(tool_bodies: list[tuple[str, str]]) -> str:
