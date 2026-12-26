@@ -418,6 +418,49 @@ def _word_matches(keyword: str, text_lower: str) -> bool:
     return re.search(rf"(?<![a-z0-9]){re.escape(keyword)}(?![a-z0-9])", text_lower) is not None
 
 
+# --------------------------------------------------------------------- #
+# v2.0.10 (Part 4): concept questions. "What is keyness?" asks for the
+# CONCEPT, not for engine numbers — auto-running the tool would answer a
+# different question. A message counts as a concept question when it starts
+# with a definition prefix and carries NO data term (its salient content is
+# only feature words, or nothing at all). "What is the dispersion of
+# 'government'?" is NOT a concept question: it names a term.
+_CONCEPT_PREFIXES = (
+    "what is ", "what are ", "what does ", "what's ", "which is ",
+    "ما هو ", "ما هي ", "ما معنى ", "تعريف ",
+)
+
+
+def is_concept_question(user_text: str) -> bool:
+    lowered = user_text.strip().lower()
+    if not any(lowered.startswith(pref) for pref in _CONCEPT_PREFIXES):
+        return False
+    # A compute request disguised as a question ("what are the most frequent
+    # words?") is NOT a concept question — these markers ask for numbers.
+    _COMPUTE_MARKERS = ("most", "top ", "show ", "list ", "compute",
+                        "calculat", "rank", "'")
+    if any(marker in lowered for marker in _COMPUTE_MARKERS):
+        return False
+    # The question must be ABOUT a feature: some tool's intent word names
+    # the concept ("keyness", "dispersion", اللفظانية).
+    iw = intent_word_set()
+    if not any(word in lowered for word in iw):
+        return False
+    from ai.assistant import _salient_terms  # local import: no cycle at import time
+
+    # Term check on the REMAINDER after the prefix: Arabic question nouns
+    # ("معنى") are not in the salient-term stopword list, so testing the
+    # whole message would keep "what does X mean?" from ever matching.
+    remainder = lowered
+    for pref in _CONCEPT_PREFIXES:
+        if remainder.startswith(pref):
+            remainder = remainder[len(pref):]
+            break
+    terms = _salient_terms(remainder)
+    data_terms = [t for t in terms if t not in iw]
+    return not data_terms
+
+
 def route_intent(user_text: str) -> list[str]:
     """Ordered tool names whose intent words appear in the message (word-
     boundary matched). Order follows TOOL_CONTRACTS declaration order."""

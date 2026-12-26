@@ -494,11 +494,28 @@ class Assistant:
                     tool_calls.extend(auto_calls)
                     # B6: an auto-run counts only when it produced data.
                     grounded_any = grounded_any or any(c.get("data") for c in auto_calls)
-                    final = await self.provider.chat(
-                        messages, model=self.model, temperature=0.2,
-                        timeout=self._tool_round_timeout(),
-                    )
-                    content = final.content
+                    # v2.0.10 (Part 4): same honest fallback as pass 2 — a
+                    # model failure after successful auto-runs returns the
+                    # tool tables instead of an error.
+                    try:
+                        final = await self.provider.chat(
+                            messages, model=self.model, temperature=0.2,
+                            timeout=self._tool_round_timeout(),
+                        )
+                        content = final.content
+                    except Exception as e:
+                        auto_bodies = [
+                            (m.name or "tool", m.content)
+                            for m in messages
+                            if m.role == "tool" and m.content and not m.content.startswith("ERROR:")
+                        ]
+                        if not auto_bodies:
+                            raise
+                        log.warning(
+                            "auto_ground_model_failure_tool_results_returned",
+                            error=str(e), tools=[n for n, _ in auto_bodies],
+                        )
+                        content = _tool_results_tables_fallback(auto_bodies)
             else:
                 # Empirical-looking question but no corpus selected — guide
                 # the user instead of refusing.
@@ -580,11 +597,29 @@ class Assistant:
             # This is important: the second pass just needs the model to
             # synthesize the tool results into a natural-language answer,
             # not to call more tools.
-            final = await self.provider.chat(
-                messages, model=self.model, temperature=0.2,
-                timeout=self._tool_round_timeout(),
-            )
-            content = final.content
+            # v2.0.10 (Part 4): if the MODEL fails here but the tools already
+            # ran, the results are still returned — as markdown tables, with
+            # an honest header saying nothing below is model-written. An
+            # error message would throw away real computed data.
+            try:
+                final = await self.provider.chat(
+                    messages, model=self.model, temperature=0.2,
+                    timeout=self._tool_round_timeout(),
+                )
+                content = final.content
+            except Exception as e:
+                tool_bodies = [
+                    (m.name or "tool", m.content)
+                    for m in messages
+                    if m.role == "tool" and m.content and not m.content.startswith("ERROR:")
+                ]
+                if not tool_bodies:
+                    raise
+                log.warning(
+                    "final_answer_model_failure_tool_results_returned",
+                    error=str(e), tools=[n for n, _ in tool_bodies],
+                )
+                content = _tool_results_tables_fallback(tool_bodies)
 
         elapsed = int((time.perf_counter() - started) * 1000)
 
@@ -950,7 +985,13 @@ def _plan_auto_tools(
 
     Args match the TOOL_SCHEMAS parameter names exactly.
     """
-    from ai.tool_contracts import AUTO_EXECUTABLE, route_intent
+    from ai.tool_contracts import AUTO_EXECUTABLE, is_concept_question, route_intent
+
+    # v2.0.10 (Part 4): a concept question ("What is keyness?") must be
+    # ANSWERED, not executed — plan no tools so the model explains the
+    # concept itself instead of running an analysis nobody asked for.
+    if is_concept_question(user_text):
+        return []
 
     terms = _salient_terms(user_text)
     term = terms[0] if terms else None
@@ -1295,6 +1336,91 @@ def _user_message_needs_tools(user_text: str) -> bool:
 # Task 4: Summarize large tool results to fit within LLM token limits.
 # Without this, large frequency lists or concordance results get truncated
 # by the LLM's context window, causing hallucinated interpretations.
+# v2.0.10 (Part 4): row-list keys a tool result may carry, tried in order
+# when rendering the failure-fallback tables.
+_ROW_LIST_KEYS = (
+    "rows", "lines", "top_collocates", "top_ngrams", "positive_keywords",
+    "negative_keywords", "keywords", "bands", "rare_words", "academic_words",
+    "distribution", "pairs", "categories", "markers", "matches", "candidates",
+    "results", "sets", "counts_rows",
+)
+
+
+def _md_cell(value: object) -> str:
+    text = str(value) if value is not None else ""
+    return text.replace("|", "\\|").replace("\n", " ")[:120]
+
+
+def _rows_to_markdown(rows: list) -> str | None:
+    """A list of dicts -> a markdown table (union of the first rows' keys)."""
+    dict_rows = [r for r in rows if isinstance(r, dict)]
+    if not dict_rows:
+        return None
+    cols: list[str] = []
+    for r in dict_rows[:5]:
+        for k in r.keys():
+            if k not in cols:
+                cols.append(k)
+    if not cols:
+        return None
+    head = "| " + " | ".join(_md_cell(c) for c in cols) + " |"
+    sep = "|" + "|".join([" --- "] * len(cols)) + "|"
+    body_rows = []
+    for r in dict_rows[:20]:
+        body_rows.append("| " + " | ".join(_md_cell(r.get(c)) for c in cols) + " |")
+    return "\n".join([head, sep, *body_rows])
+
+
+def _result_body_to_markdown(body: str) -> str:
+    """One tool result (the summarized JSON text) -> markdown. Row-shaped
+    results become tables; anything else a bounded fenced JSON block."""
+    try:
+        data = json.loads(body)
+    except Exception:
+        return f"```json\n{body[:2000]}\n```"
+    rows: list | None = None
+    if isinstance(data, dict):
+        scalars = {k: v for k, v in data.items() if isinstance(v, (int, float, str, bool))}
+        for key in _ROW_LIST_KEYS:
+            candidate = data.get(key)
+            if isinstance(candidate, list) and candidate:
+                rows = candidate
+                break
+        if rows is None:
+            for v in data.values():
+                if isinstance(v, list) and v and isinstance(v[0], dict):
+                    rows = v
+                    break
+        if rows is not None:
+            table = _rows_to_markdown(rows)
+            if table is not None:
+                if scalars:
+                    scalar_line = " · ".join(f"{k}: {v}" for k, v in scalars.items())[:300]
+                    return f"{scalar_line}\n\n{table}"
+                return table
+    if isinstance(data, list) and data and isinstance(data[0], dict):
+        table = _rows_to_markdown(data)
+        if table is not None:
+            return table
+    return f"```json\n{json.dumps(data, ensure_ascii=False)[:2000]}\n```"
+
+
+def _tool_results_tables_fallback(tool_bodies: list[tuple[str, str]]) -> str:
+    """v2.0.10 (Part 4): the model failed AFTER the tools ran — return the
+    tool results verbatim as markdown sections (tables where possible) so
+    the computed data reaches the user instead of an error. Nothing in the
+    fallback is model-written."""
+    sections = []
+    for name, body in tool_bodies:
+        sections.append(f"**{name}**\n\n{_result_body_to_markdown(body)}")
+    intro = (
+        "The model failed to write the final answer, but the engine tools ran "
+        "successfully. Their results are returned verbatim — nothing below is "
+        "model-written:"
+    )
+    return intro + "\n\n---\n\n" + "\n\n---\n\n".join(sections)
+
+
 def _summarize_tool_result(tool_name: str, result: dict) -> str:
     """Format tool results as structured text for the LLM.
 
