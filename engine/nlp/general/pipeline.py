@@ -13,6 +13,7 @@ import functools
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from app.logging import get_logger
@@ -100,6 +101,37 @@ class Pipeline(Protocol):
 # --------------------------------------------------------------------------- #
 
 
+def _versioned_model_dir(model_dir: Path, model_name: str) -> Path | None:
+    """Resolve the loadable data directory inside a spaCy model package.
+
+    A pip-installed spaCy model package is laid out as::
+
+        en_core_web_sm/
+            __init__.py, meta.json           ← package root
+            en_core_web_sm-3.8.0/            ← versioned data dir
+                config.cfg, meta.json, tagger/, tok2vec/, ...
+
+    ``config.cfg`` lives in the VERSIONED subdir, not at the root — only the
+    package's own ``__init__.py`` knows how to descend into it (that is what
+    ``spacy.load("en_core_web_sm")`` does in a normal environment). Passing
+    the package ROOT to ``spacy.load()`` fails with E053 "Could not read
+    config file" — the exact bug that made every shipped bundle fall back to
+    the blank pipeline and tag every token 'X' (v2.0.11 POS field report).
+
+    Returns the versioned subdir when it holds a config.cfg, the package
+    root itself when that is directly loadable (a bare data dir with
+    config.cfg at the top), and None when neither looks loadable.
+    """
+    if not model_dir.is_dir():
+        return None
+    if (model_dir / "config.cfg").exists():
+        return model_dir
+    for child in sorted(model_dir.glob(f"{model_name}-*")):
+        if child.is_dir() and (child / "config.cfg").exists():
+            return child
+    return None
+
+
 class SpaCyPipeline:
     """Wraps a spaCy Language object.
 
@@ -135,33 +167,42 @@ class SpaCyPipeline:
         except OSError:
             log.info("spacy_strategy1_failed", model=self._model_name)
 
-        # Strategy 2: import the package + load from its directory
+        # Strategy 2: import the package and call ITS OWN loader.
+        # Freeze analysis (v2.0.12, POS-'all X' field report): spacy.load(name)
+        # (strategy 1) dies with E050 in PyInstaller-frozen apps because
+        # spacy.util.is_package() requires the model wheel's pip metadata
+        # (importlib.metadata.distribution) and PyInstaller does not collect
+        # .dist-info for hidden-imported model packages. Passing the package
+        # DIRECTORY to spacy.load() dies with E053 — config.cfg is not at the
+        # package root (see _versioned_model_dir). The module itself imports
+        # fine in the frozen app (collect_submodules puts it in the PYZ), so
+        # call its own load(): metadata-free, and the exact call
+        # spacy.util.load_model_from_package makes in a normal environment.
         if nlp is None:
             try:
                 import importlib
                 mod = importlib.import_module(self._model_name)
-                if hasattr(mod, "__path__"):
-                    model_path = next(iter(mod.__path__))
-                    log.info("spacy_strategy2_import", model_path=model_path)
-                    nlp = spacy.load(model_path)
-            except (ImportError, OSError, Exception) as e:
+                log.info("spacy_strategy2_import", model=self._model_name)
+                loader = getattr(mod, "load", None)
+                if callable(loader):
+                    nlp = loader()
+            except Exception as e:
                 log.info("spacy_strategy2_failed", error=str(e))
 
-        # Strategy 3: search for the model in common paths (PyInstaller _internal)
+        # Strategy 3: filesystem search (PyInstaller _internal dir + sys.path)
+        # loading the resolved VERSIONED data dir, never the package root.
         if nlp is None:
             try:
-                import os
                 import sys
-                # In PyInstaller, the _internal dir is where packages live
                 search_paths = [*sys.path, os.path.join(os.path.dirname(sys.executable), "_internal")]
                 for search_dir in search_paths:
-                    model_dir = os.path.join(search_dir, self._model_name)
-                    if os.path.isdir(model_dir):
-                        meta_path = os.path.join(model_dir, "meta.json")
-                        if os.path.exists(meta_path):
-                            log.info("spacy_strategy3_found", model_dir=model_dir)
-                            nlp = spacy.load(model_dir)
-                            break
+                    versioned = _versioned_model_dir(
+                        Path(search_dir) / self._model_name, self._model_name
+                    )
+                    if versioned is not None:
+                        log.info("spacy_strategy3_found", model_dir=str(versioned))
+                        nlp = spacy.load(str(versioned))
+                        break
             except Exception as e:
                 log.info("spacy_strategy3_failed", error=str(e))
 

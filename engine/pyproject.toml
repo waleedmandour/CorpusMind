@@ -215,6 +215,10 @@ module = [
   # installs only [dev], so there the module is missing entirely).
   "camel_tools",
   "camel_tools.*",
+  # en_core_web_sm is the optional model package (installed by the CI
+  # engine job and the release build jobs, absent in the mypy job); it
+  # ships no py.typed marker either way.
+  "en_core_web_sm",
 ]
 ignore_missing_imports = true
 
