@@ -69,7 +69,12 @@ def test_contract_allowed_values_match_schema(tool: str) -> None:
     props = _schema(tool)["parameters"].get("properties", {})
     for arg, allowed in TOOL_CONTRACTS[tool].allowed.items():
         assert arg in props, f"{tool}.{arg} allowed-set has no schema property"
-        enum = props[arg].get("enum")
+        # array-valued arguments (e.g. grammar_query.patterns) carry the enum
+        # on the ITEMS schema; scalars carry it on the property itself.
+        if props[arg].get("type") == "array":
+            enum = (props[arg].get("items") or {}).get("enum")
+        else:
+            enum = props[arg].get("enum")
         assert enum is not None, f"{tool}.{arg} needs an enum in the schema"
         assert set(allowed) == set(enum), \
             f"{tool}.{arg} allowed {sorted(allowed)} != schema enum {sorted(enum)}"
@@ -146,9 +151,9 @@ def test_missing_keyness_reference_is_a_readable_question() -> None:
 
 
 def test_invalid_enum_value_is_a_readable_error() -> None:
-    from ai.tools import execute_tool
-
     import asyncio
+
+    from ai.tools import execute_tool
 
     result = asyncio.run(execute_tool(
         "get_dispersion", {"corpus_id": "c", "term": "x", "level": "banana"}))
@@ -158,9 +163,9 @@ def test_invalid_enum_value_is_a_readable_error() -> None:
 
 
 def test_invalid_dependency_relation_is_readable() -> None:
-    from ai.tools import execute_tool
-
     import asyncio
+
+    from ai.tools import execute_tool
 
     result = asyncio.run(execute_tool(
         "dependency_query", {"corpus_id": "c", "relation": "banana"}))
@@ -168,22 +173,40 @@ def test_invalid_dependency_relation_is_readable() -> None:
     assert "nsubj" in result["allowed"]
 
 
-def test_grammar_patterns_string_not_split_into_letters() -> None:
-    """patterns="passive" (a bare string) must reach the detectors as ONE
-    name — pre-fix the counts came back keyed 'p','a','s','s','i','v','e'."""
+@pytest.mark.asyncio
+async def test_grammar_patterns_string_not_split_into_letters(ar_corpus_env: str) -> None:
+    """A bare-string pattern must reach the detectors as ONE name over a real
+    (seeded) corpus — pre-fix "passive" was iterated into letters and the
+    counts came back keyed 'p','a','s','s','i','v','e'. A valid string name
+    ("passive_voice") yields exactly one count key; the shorthand "passive"
+    is NOT a valid pattern name and is rejected with the valid list (per the
+    contract: reject anything outside the six names — a count of 0 would read
+    as a finding)."""
     from ai.tools import execute_tool
 
-    import asyncio
-
-    result = asyncio.run(execute_tool("grammar_query", {"corpus_id": "no-such", "patterns": "passive"}))
+    result = await execute_tool(
+        "grammar_query", {"corpus_id": ar_corpus_env, "patterns": "passive_voice"})
     assert "error" not in result, result
     assert set(result["counts"].keys()) == {"passive_voice"}, result["counts"]
 
+    # The LIST form must pass contract validation element-wise — the scalar
+    # membership test rejected a valid ["passive_voice"] list (caught by the
+    # gold-diff gate on G-072).
+    as_list = await execute_tool(
+        "grammar_query", {"corpus_id": ar_corpus_env, "patterns": ["passive_voice"]})
+    assert "error" not in as_list, as_list
+    assert set(as_list["counts"].keys()) == {"passive_voice"}, as_list["counts"]
+
+    rejected = await execute_tool(
+        "grammar_query", {"corpus_id": ar_corpus_env, "patterns": "passive"})
+    assert rejected.get("error") == "invalid_argument_value", rejected
+    assert "passive_voice" in rejected["allowed"]
+
 
 def test_grammar_unknown_pattern_rejected_with_valid_list() -> None:
-    from ai.tools import execute_tool
-
     import asyncio
+
+    from ai.tools import execute_tool
 
     result = asyncio.run(execute_tool(
         "grammar_query", {"corpus_id": "c", "patterns": ["banana"]}))
@@ -193,9 +216,9 @@ def test_grammar_unknown_pattern_rejected_with_valid_list() -> None:
 
 
 def test_invalid_discourse_taxonomy_is_readable() -> None:
-    from ai.tools import execute_tool
-
     import asyncio
+
+    from ai.tools import execute_tool
 
     result = asyncio.run(execute_tool(
         "discourse_analysis", {"corpus_id": "no-such", "taxonomy": "banana"}))
@@ -205,9 +228,9 @@ def test_invalid_discourse_taxonomy_is_readable() -> None:
 
 def test_persuasion_accepts_ocr_string() -> None:
     """A model that pastes raw OCR TEXT (a string) must not crash the tool."""
-    from ai.tools import execute_tool
-
     import asyncio
+
+    from ai.tools import execute_tool
 
     result = asyncio.run(execute_tool("persuasion", {"ocr": "BUY NOW while stocks last"}))
     assert "error" not in result or result["error"] != "missing_arguments", result
@@ -225,8 +248,15 @@ async def ar_corpus_env() -> AsyncIterator[str]:
     from app.settings import get_settings
 
     get_settings.cache_clear()
-    from app.main import app
+    # Order-independence: earlier tests in this file run execute_tool via
+    # asyncio.run() on short-lived event loops, which lazily initialises the
+    # storage engine on a loop that is then closed. Dispose it so the
+    # lifespan below builds a fresh engine bound to THIS test's loop —
+    # otherwise the seeded corpus is invisible to execute_tool's sessions.
+    from storage.session import dispose_db
 
+    await dispose_db()
+    from app.main import app
     from storage.models import AnnotationVersion, Corpus, Document, Project, Token
 
     async with app.router.lifespan_context(app):

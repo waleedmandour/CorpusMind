@@ -914,7 +914,6 @@ def _plan_auto_tools(
     """
     from ai.tool_contracts import AUTO_EXECUTABLE, route_intent
 
-    text = user_text.lower()
     terms = _salient_terms(user_text)
     term = terms[0] if terms else None
     plans: list[tuple[str, dict[str, Any]]] = []

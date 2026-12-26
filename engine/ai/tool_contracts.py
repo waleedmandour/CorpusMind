@@ -141,7 +141,11 @@ TOOL_CONTRACTS: dict[str, ToolContract] = {
     ),
     "compute_collocations": ToolContract(
         name="compute_collocations",
-        intent_words=("collocation", "collocations", "co-occurrence",
+        # word-boundary matching needs every inflected form spelled out —
+        # the old substring "collocat" also matched "collocates", which the
+        # exact words missed (caught by test_plan_auto_tools_intents).
+        intent_words=("collocation", "collocations", "collocate", "collocates",
+                      "collocating", "co-occurrence",
                       "متلازمات", "التلازمات", "تلازمات"),
         required=(("node", ("message", "panel", "ask")),),
         allowed={"level": ("word", "lemma")},
@@ -176,7 +180,8 @@ TOOL_CONTRACTS: dict[str, ToolContract] = {
         name="get_ngrams",
         intent_words=("n-gram", "ngram", "bigram", "trigram", "lexical bundle",
                       "المقتطفات", "الثنائيات", "الثلاثيات"),
-        allowed={"unit": ("word", "lemma", "pos")},
+        # no unit allowed-set: compute_ngrams works on words only — declaring
+        # a unit would let the model pass one and get a TypeError.
         has_data=_rows_has_data("top_ngrams"),
         summary="Ranked n-grams with frequencies.",
     ),

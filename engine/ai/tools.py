@@ -15,13 +15,13 @@ from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.arabic_concurrency import ArabicBusyError, gate
-from app.logging import get_logger
 from ai.tool_contracts import (
     TOOL_CONTRACTS,
     invalid_value_error,
     missing_args_question,
 )
+from app.arabic_concurrency import ArabicBusyError, gate
+from app.logging import get_logger
 from discourse.service import (
     compute_dependency_analysis,
     compute_discourse_analysis,
@@ -990,7 +990,10 @@ TOOL_SCHEMAS: list[dict] = [
                 "properties": {
                     "corpus_id": {"type": "string"},
                     "patterns": {
-                        "type": "array", "items": {"type": "string"},
+                        "type": "array",
+                        "items": {"type": "string",
+                                  "enum": ["passive_voice", "modal", "negation",
+                                           "relative_clause", "complex_np", "tense"]},
                         "description": "Subset of: passive_voice, modal, negation, relative_clause, complex_np, tense. Default: all.",
                     },
                     "limit": {"type": "integer", "default": 10},
@@ -1012,7 +1015,12 @@ TOOL_SCHEMAS: list[dict] = [
                 "type": "object",
                 "properties": {
                     "corpus_id": {"type": "string"},
-                    "relation": {"type": "string", "default": "nsubj"},
+                    "relation": {"type": "string", "default": "nsubj",
+                                 "enum": ["nsubj", "obj", "iobj", "obl", "amod", "nmod",
+                                          "advmod", "acl", "aux", "aux:pass", "cop", "mark",
+                                          "case", "cc", "conj", "xcomp", "ccomp",
+                                          "compound", "det", "expl", "parataxis"],
+                                 "description": "Universal Dependencies relation"},
                     "limit": {"type": "integer", "default": 20},
                 },
                 "required": ["corpus_id"],
@@ -1031,7 +1039,14 @@ TOOL_SCHEMAS: list[dict] = [
             ),
             "parameters": {
                 "type": "object",
-                "properties": {"corpus_id": {"type": "string"}},
+                "properties": {
+                    "corpus_id": {"type": "string"},
+                    "taxonomy": {"type": "string",
+                                 "enum": ["hyland2005", "hallidayhasan1976",
+                                          "martinwhite2005", "usas"],
+                                 "default": "hyland2005",
+                                 "description": "Marker taxonomy (default Hyland 2005)"},
+                },
                 "required": ["corpus_id"],
             },
         },
@@ -1426,8 +1441,19 @@ async def execute_tool(name: str, args: dict) -> Any:
     contract = TOOL_CONTRACTS.get(name)
     if contract is not None:
         for arg, allowed in contract.allowed.items():
-            if arg in args and args[arg] is not None and args[arg] not in allowed:
-                return invalid_value_error(name, arg, args[arg], allowed)
+            value = args.get(arg)
+            if value is None:
+                continue
+            # v2.0.10 (Part 2, gold-gate fix): array-valued arguments
+            # (grammar_query.patterns) are validated ELEMENT-WISE — the
+            # scalar membership test rejected a valid ["passive_voice"] list
+            # because a list is never a member of the allowed string tuple.
+            if isinstance(value, (list, tuple)):
+                bad = [v for v in value if v not in allowed]
+                if bad:
+                    return invalid_value_error(name, arg, bad, allowed)
+            elif value not in allowed:
+                return invalid_value_error(name, arg, value, allowed)
 
     # v1.2.14 (P2.4): per-tool deadline.
     _TOOL_TIMEOUT_S = float(os.environ.get("CORPUSMIND_AI_TOOL_TIMEOUT_S", "45"))
