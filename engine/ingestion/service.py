@@ -9,7 +9,7 @@ import asyncio
 import time
 from typing import Any
 
-from sqlalchemy import insert, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.logging import get_logger
@@ -179,12 +179,29 @@ async def ingest_document(
     if token_rows:
         await session.execute(insert(Token), token_rows)
 
+    # v2.0.13-2 (corpus-inflation audit): type_count is the EXACT corpus-wide
+    # distinct count under this version, read back from the stored rows —
+    # ix_tokens_version_text (version_id, text) turns the COUNT(DISTINCT)
+    # into an index scan. The old code ADDED each document's unique types,
+    # so types shared across documents were counted once per document: an
+    # upload-only two-document corpus reported 37 types where its true
+    # vocabulary was 28 (probe: scripts/probe_corpus_inflation.py). Recompile,
+    # clean and document delete already wrote exact counts; ingest now
+    # matches them. token_count stays additive — tokens are disjoint across
+    # documents, so the sum IS the corpus-wide count.
+    exact_type_count = (
+        await session.scalar(
+            select(func.count(func.distinct(Token.text))).where(Token.version_id == av.id)
+        )
+        or 0
+    )
+
     # Update corpus stats cache — v2.0.8: stored-row counts (see the
     # version-count note below; sentence_count stays pipeline-reported).
     corpus.stats = {
         **(corpus.stats or {}),
         "token_count": (corpus.stats or {}).get("token_count", 0) + len(token_rows),
-        "type_count": (corpus.stats or {}).get("type_count", 0) + len({r["text"] for r in token_rows}),
+        "type_count": exact_type_count,
         "sentence_count": (corpus.stats or {}).get("sentence_count", 0) + len(parsed.sentences),
         "document_count": ((corpus.stats or {}).get("document_count", 0) + 1),
     }
@@ -214,7 +231,7 @@ async def ingest_document(
     # query could ever return. Recompile has counted stored rows since its
     # two-phase fix; ingest now matches (corpus-cleaning audit).
     av.token_count += len(token_rows)
-    av.type_count += len({r["text"] for r in token_rows})
+    av.type_count = exact_type_count
     av.sentence_count += len(parsed.sentences)
     await session.flush()
 

@@ -483,6 +483,23 @@ async def delete_document(cid: str, did: str, session: AsyncSession = Depends(ge
         await session.scalar(select(func.count(Document.id)).where(Document.corpus_id == cid)) or 0
     )
 
+    # v2.0.13-2 (corpus-inflation audit): sentence_count is recomputed like
+    # token/type — as the distinct (document, sentence) pairs still STORED
+    # under the latest version. The old value was the ingest accumulation,
+    # which kept counting the deleted document's sentences forever
+    # (stale-high; probe: scripts/probe_corpus_inflation.py). The stored-pair
+    # count is exact for every version lineage: ingest/recompile sentences
+    # all carry at least one stored token (only whitespace-only tokens are
+    # filtered, never a whole sentence's non-blank tokens).
+    sentence_count = 0
+    if latest_version:
+        sent_pairs = (
+            select(Token.document_id, Token.sentence_idx)
+            .where(Token.version_id == latest_version.id)
+            .distinct()
+        )
+        sentence_count = len((await session.execute(sent_pairs)).all())
+
     # Fix: SQLAlchemy JSON columns don't detect in-place mutations. Must
     # reassign the dict to trigger the UPDATE.
     new_stats = dict(corpus.stats or {})
@@ -491,6 +508,7 @@ async def delete_document(cid: str, did: str, session: AsyncSession = Depends(ge
             "document_count": doc_count,
             "token_count": token_count,
             "type_count": type_count,
+            "sentence_count": sentence_count,
         }
     )
     corpus.stats = new_stats  # reassign triggers SQLAlchemy change detection
@@ -613,6 +631,11 @@ async def recompile_corpus(cid: str, session: AsyncSession = Depends(get_session
     recompiled = 0
     failed: list[dict] = []
     total_tokens = 0
+    # v2.0.13-2 (corpus-inflation audit): count sentences during phase 1 so
+    # the new version row and corpus.stats carry the same pipeline-reported
+    # sentence count ingest writes — recompiled versions previously left the
+    # column at its 0 default (probe: scripts/probe_corpus_inflation.py).
+    total_sentences = 0
     all_texts: set[str] = set()
     # Compact per-token row: (document_id, sentence_idx, token_idx, text,
     # lemma, pos, pos_fine, morph, dep_head, dep_rel, is_punct, is_stop) —
@@ -623,6 +646,7 @@ async def recompile_corpus(cid: str, session: AsyncSession = Depends(get_session
         try:
             # Re-parse from the stored cleaned text
             parsed = await asyncio.to_thread(pipeline.parse_document, doc.cleaned_text)
+            total_sentences += len(parsed.sentences)
             rows: list[_TokenRow] = []
             for sent_idx, sent in enumerate(parsed.sentences):
                 for tok_idx, tok in enumerate(sent.tokens):
@@ -675,6 +699,7 @@ async def recompile_corpus(cid: str, session: AsyncSession = Depends(get_session
         parser=info.backend,
         token_count=0,
         type_count=0,
+        sentence_count=total_sentences,
     )
     session.add(av)
     await session.flush()
@@ -761,6 +786,10 @@ async def recompile_corpus(cid: str, session: AsyncSession = Depends(get_session
             {
                 "token_count": latest.token_count,
                 "type_count": latest.type_count,
+                # v2.0.13-2: recomputed like token/type — the ingest-accumulated
+                # value went stale after document deletions (delete_document
+                # recomputes token/type counts but not sentence_count).
+                "sentence_count": latest.sentence_count,
                 "document_count": len(docs),
             }
         )
