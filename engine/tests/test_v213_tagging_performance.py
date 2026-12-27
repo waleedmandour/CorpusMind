@@ -187,7 +187,9 @@ async def test_ingest_stored_rows_match_pipeline_output(tmp_path: Path) -> None:
 
             # expected stored rows, in the SAME order the ingest loop builds
             # them: sentence/token enumeration, whitespace-only skipped.
-            expected: list[tuple] = []
+            # Field types mirror Token in nlp/general/pipeline.py exactly;
+            # strict mypy rejects bare `tuple` (disallow_any_generics).
+            expected: list[tuple[str, str, str, str, str, int, str, bool, bool, int, int]] = []
             for sent_idx, sent in enumerate(parsed.sentences):
                 for tok_idx, tok in enumerate(sent.tokens):
                     if not tok.text or not tok.text.strip():

@@ -121,7 +121,9 @@ jobs:
       - name: Download spaCy model (en_core_web_sm)
         working-directory: engine
         run: |
-          python -m spacy download en_core_web_sm
+          # v2.0.13-1: retry — a transient 503 on the model download must not
+          # kill a rebuild (same flake policy as camel_data).
+          ok=0; for i in 1 2 3; do python -m spacy download en_core_web_sm && ok=1 && break || { echo "spacy model download attempt $i failed; backing off"; sleep $((i*20)); }; done; [ $ok = 1 ] || { echo "spacy model download failed after 3 attempts"; exit 1; }
           python -c "import en_core_web_sm; print('spaCy model OK:', en_core_web_sm.__version__)"
 
       - name: Fetch Caddy binary (Student Mode sidecar)
@@ -318,7 +320,9 @@ jobs:
       - name: Download spaCy model (en_core_web_sm)
         working-directory: engine
         run: |
-          python -m spacy download en_core_web_sm
+          # v2.0.13-1: retry — a transient 503 on the model download must not
+          # kill a rebuild (same flake policy as camel_data).
+          ok=0; for i in 1 2 3; do python -m spacy download en_core_web_sm && ok=1 && break || { echo "spacy model download attempt $i failed; backing off"; sleep $((i*20)); }; done; [ $ok = 1 ] || { echo "spacy model download failed after 3 attempts"; exit 1; }
           python -c "import en_core_web_sm; print('spaCy model OK:', en_core_web_sm.__version__)"
 
       - name: Fetch Caddy binary (Student Mode sidecar)

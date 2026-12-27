@@ -45,7 +45,24 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # v1.2.10: bake the spaCy pipeline model so a freshly pulled image can
 # parse/tokenize with zero out-of-band downloads (the runtime stage has no
 # spacy CLI step, and /health/resources reports it). ~12 MB wheel.
-    python -m spacy download en_core_web_sm
+# v2.0.13-1: install the PINNED model wheel instead of `spacy download`.
+# `spacy download` first fetches a compatibility table over the network,
+# and one transient 503 on that lookup killed the CI image build
+# (run 51998827472, 2026-12-26). The pinned wheel needs no compat-table
+# lookup, is exactly the version spaCy 3.8.x maps to (en_core_web_sm 3.8.0),
+# and is reproducible across builds. Retries follow the same flake policy as
+# the camel_data gates: an idempotent pip install, 3 attempts with backoff.
+# The brace group keeps the whole block inside the && chain, so a base
+# install failure stops the RUN before the retry loop can misattribute it.
+    { model_ok=0; \
+      for attempt in 1 2 3; do \
+          pip install --no-cache-dir \
+            "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" \
+            && model_ok=1 && break \
+            || { echo "model wheel attempt $attempt failed; backing off"; sleep $((attempt * 15)); }; \
+      done; \
+      [ "$model_ok" = "1" ] || { echo "en_core_web_sm wheel install failed after 3 attempts"; exit 1; }; \
+      python -c "import en_core_web_sm; print('baked model OK:', en_core_web_sm.__version__)"; }
 
 
 FROM python:3.12-slim AS runtime
