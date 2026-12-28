@@ -37,9 +37,21 @@ _ENGINE_ROOT = Path(__file__).resolve().parents[1]
 _REPO_ROOT = _ENGINE_ROOT.parent
 
 
+def _pep440(version: str) -> str:
+    """Minimal PEP 440 prerelease normalization for lockstep comparison.
+
+    v2.0.13-rc1: engine/pyproject.toml must carry the PEP 440 normalized
+    form (pip rejects the dashed literal there), so ``2.0.13rc1`` — while
+    every other surface (and ``__version__``) keeps the human-facing
+    ``2.0.13-rc1``. The dash is the only difference; stripping it maps
+    ``X.Y.Z-rcN`` to ``X.Y.ZrcN`` exactly as PEP 440 normalization does.
+    """
+    return version.replace("-", "")
+
+
 def test_engine_version_matches_pyproject() -> None:
     pyproject = (_ENGINE_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert tomllib.loads(pyproject)["project"]["version"] == __version__
+    assert _pep440(tomllib.loads(pyproject)["project"]["version"]) == _pep440(__version__)
 
 
 def test_desktop_and_web_surfaces_match_engine_version() -> None:
@@ -134,7 +146,9 @@ def test_user_guide_pdf_scripts_target_engine_version() -> None:
 
 def test_readme_release_badge_matches_engine_version() -> None:
     readme = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")
-    m = re.search(r"release-v([0-9.]+)-blue", readme)
+    # v2.0.13-rc1: the badge may carry a prerelease suffix (v2.0.13-rc1);
+    # [0-9.]+ alone cannot capture it, so accept the rc form explicitly.
+    m = re.search(r"release-v([0-9.]+(?:-rc\d+)?)-blue", readme)
     assert m, "README release badge not found"
     assert m.group(1) == __version__
 

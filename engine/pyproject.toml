@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "corpusmind-engine"
-version = "2.0.13"
+version = "2.0.13rc1"
 description = "CorpusMind engine — local-first, AI-native research environment for corpus linguistics and multimodal discourse analysis."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -85,6 +85,19 @@ dependencies = [
     # Encoding / language detection
     "charset-normalizer>=3.4.0",
     "langdetect>=1.0.9",
+    # v2.0.13-rc1: storage/metadata.py validates ISO 639 language fields through
+    # babel (already pinned in requirements-frozen.txt and bundled via the
+    # spec hiddenimports — now declared so plain `pip install -e .` carries
+    # it too; BSD-3, recorded in THIRD_PARTY_LICENSES.md).
+    "babel>=2.18",
+    # v2.0.13-rc1: the metadata sidecar importer reads .xlsx/.csv through pandas
+    # (openpyxl is the xlsx engine). pandas was already frozen + bundled but
+    # undeclared here — same declaration fix.
+    "pandas>=2.2",
+    # v2.0.13-rc1: XML/TEI parsing uses defusedxml's safe-parser intent (guarded
+    # import in ingestion/parsing.py since Fix #12). Declared so the guard
+    # never silently degrades on a plain `pip install -e .`.
+    "defusedxml>=0.7",
     # Export
     "openpyxl>=3.1.5",
     "reportlab>=4.2.5",

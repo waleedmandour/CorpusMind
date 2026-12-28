@@ -8,6 +8,169 @@ once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
 ## [Unreleased]
 
+## [2.0.13-rc1] — 2026-12-28
+
+Pre-release — metadata handling & analysis; AI assistant coverage. The
+metadata lifecycle is complete end-to-end (define a schema → tag via UI,
+bulk edit or upload → import sidecars with a dry-run report → harvest TEI
+headers → validate → audit → export → analyze → AI-interpreted), and the
+grounded assistant now covers every corpus feature the app exposes. The
+statistics, tokenizer and stored token output are unchanged; the full
+engine suite passes with the new v2 metadata tests included.
+
+- **Project metadata profile (v2.0.13-rc1 §3/§4, Workstream A).** The
+  dormant `Project.metadata_schema` column is now the project's metadata
+  profile: a versioned JSON document of typed fields (enum / string /
+  text / integer / date / language) with EN + AR labels, controlled
+  vocabularies, min/max bounds and `personal_data` marks. A default
+  profile (genre, register, year, date, author, source, language,
+  license, discipline, l1, proficiency, task_type, notes) is auto-seeded
+  for new projects and lazily for legacy ones — never overwriting keys
+  documents already carry (custom fields display as-is and validate as
+  free strings). New module `engine/storage/metadata.py` owns
+  validation/normalization shared by the text and image sides: trimming,
+  case-insensitive enum matching to canonical casing, ISO 8601 dates,
+  ISO 639-1/-3 language codes via babel, year bounds, and the
+  `personal_data` exclusion rule (excluded from exports and AI tool
+  output). Legacy `Document.meta` dicts validate unchanged; only
+  type violations inside schema-defined keys are hard errors, and only
+  on write/import paths.
+- **Schema CRUD + coverage + audit APIs (A3).** `GET/PUT
+  /projects/{pid}/metadata/schema` (PUT is teacher-only; refuses with
+  409 to delete a key documents still carry), `GET
+  /corpora/{cid}/metadata/coverage` (allowlisted read — per-field
+  filled/missing/total/pct + top values + custom fields), and `GET
+  /corpora/{cid}/metadata/audit` (teacher-only provenance trail). A new
+  `metadata_audit` table records what/when/whence for every metadata
+  mutation (update | bulk_update | import | tei_harvest × ui | api |
+  import | assistant | ingest).
+- **Existing PATCH endpoints now validate (A2).** Document meta PATCH
+  and bulk "Tag All" PATCH, plus the image-side `PATCH /images/{id}` and
+  `images-bulk-meta`, run the shared validator and answer 422 with the
+  error list on hard violations; the reassign + `bump_data_epoch()`
+  discipline is preserved and audited.
+- **Subcorpus criteria extensions (A4/D6).** `resolve_subcorpus_document_ids`
+  supports `{"<key>_in": [v1, v2]}` (set membership) and
+  `{"<key>_exists": true|false}` (coverage filtering) alongside the
+  existing exact match and `year_min`/`year_max`; metadata and subcorpora
+  stay decoupled.
+- **Sidecar metadata import (B1).** New teacher-only `POST
+  /corpora/{cid}/documents/import-metadata` (CSV/TSV/XLSX/JSON,
+  multipart) with `dry_run` defaulting to TRUE — you always see the
+  per-row report first (rows_total/matched/updated/skipped/unmatched/
+  errors with row numbers). Matching ladder: exact stored filename →
+  basename → stem; ambiguous or unmatched rows are reported, never
+  guessed; duplicate match keys are error rows. Arabic/Excel realities
+  honored: utf-8-sig BOM, cp1256 fallback, utf-16 detection via pandas;
+  one bad row never aborts the batch. Commit performs validated merges
+  in one transaction, one audit row per document, and exactly ONE
+  `bump_data_epoch()` after commit; re-importing the same file is a
+  no-op update pass.
+- **TEI header harvesting (B2).** `parse_file()` output bytes do not
+  change — the `teiHeader` is still decomposed as non-corpus text — but
+  a new additive `extract_tei_metadata(raw)` (defusedxml/BeautifulSoup,
+  never raises) now harvests title, author, publication/creation dates,
+  source, keywords (+ scheme), language, and classCode into
+  `Document.meta` at ingest (`tei_harvest` audit action). Explicitly
+  supplied metadata wins over harvested values. A regression test
+  asserts both byte-identical `cleaned_text` and harvested metadata on
+  the same TEI sample; malformed TEI yields no metadata and no error.
+- **Optional batch metadata at upload (B3).** `POST /corpora/{cid}/documents`
+  accepts an optional `meta` JSON form field applied to all files in the
+  batch (per-file sidecars remain the import path), validated against
+  the project schema before any file is read; sidecar-named files
+  (.csv/.tsv/.xlsx/.json metadata bundles) are rejected up front with a
+  pointer to the import endpoint instead of being ingested as corpus text.
+- **Metadata exports (C1/C2/C4).** `POST /corpora/{cid}/export/metadata
+  .xlsx|csv|json` (schema order + custom fields, tokens and detected
+  language included, missing = empty cell, `personal_data` fields
+  excluded with an `X-Excluded-Personal-Fields` header),
+  `POST /corpora/{cid}/export/subcorpus-membership.xlsx` (one sheet per
+  subcorpus with criteria verbatim — the sampling-frame record), and
+  `GET /corpora/{cid}/metadata/datacite` (DataCite 4.x mandatory
+  properties: creators from author metadata, titles, publisher =
+  project name, publicationYear = min year in meta, resourceType
+  Dataset, subjects from genre/register, `:tbd` DOI placeholder for the
+  Zenodo flow). The TEI round-trip writer is deliberately NOT in rc1 —
+  `docs/METADATA_TEI_ROUNDTRIP_TODO.md` records the plan (a
+  half-correct TEI writer would be worse than none).
+- **Metadata manager UI (D-UI).** New `MetadataManager` component:
+  schema field table (key, type, values, required, live coverage %),
+  add-field form, EN/AR label editing, delete disabled with the 409
+  reason; an import wizard (file → dry-run report → "Apply N updates");
+  `<datalist>` suggestions of existing values on metadata inputs;
+  a per-field coverage bar above the document table with clickable
+  "(uncategorised)" counts; AssistantView renders the new
+  `metadata`/`coverage` evidence kinds; `api.ts` carries typed wrappers
+  for every new endpoint; vitest covers the schema form, import report
+  rendering and AssistantView evidence.
+- **Analysis integration (E1–E4).** `compute_group_frequency` gains
+  `date_part` ("year" | "year_month") bucketing for date fields, returns
+  `groups_meta` (field, type, coverage) with per-group document/token
+  sizes, orders enum groups by schema order and years ascending, and
+  keeps `"(uncategorised)"` exactly as before. Every scoped comparison
+  (keyness target/reference, learner CAF groups) now carries
+  `comparison_meta` with both sides' document/token counts and a warning
+  when either side has < 5 docs or < 2,000 tokens ("results unstable at
+  this sample size — treat as exploratory") — thresholds overridable for
+  tests via env. New convenience endpoint `POST
+  /corpora/{cid}/keyness/meta-groups` resolves two value-matched scopes
+  from `Document.meta` (group_b null → rest-of-corpus reference) and
+  delegates to the existing keyness computation. Subcorpus scoping also
+  became honest across the remaining analysis surface: n-grams, POS
+  bigrams, sentiment and the per-text rate comparison either filter by
+  the requested subcorpus or error — never silently answer whole-corpus.
+- **AI assistant: full feature coverage (F).** The registry grows from
+  28 to 40+ tools: `get_metadata_schema`, `get_metadata_distribution`,
+  `list_documents`, `group_frequency`, `get_readability`,
+  `learner_caf`, `ocr_search`, `ocr_frequency`, `ocr_keyness`,
+  `list_subcorpora`, plus learner error candidates, contrastive
+  interlanguage analysis, collocation networks, vector KWIC, document
+  stats, semantic distribution and the reference-corpus catalogue.
+  Existing analysis tools (`get_frequency`, `search_concordance`,
+  `search_cql`, `compute_collocations`, `get_dispersion`,
+  `compute_keyness`) gained `subcorpus_id`/`target_subcorpus_id`/
+  `reference_subcorpus_id` so the assistant can answer group-scoped
+  questions the HTTP surface already supported. `get_corpus_overview`
+  now reports a `metadata_side` (schema fields with coverage,
+  subcorpora with resolved sizes, learner facets) and the injected
+  corpus snapshot carries a ≤15-line metadata digest. SYSTEM_PROMPT
+  adds interpretation rules for metadata/coverage, grouped pivots,
+  subcorpus comparisons (confirm field and group sizes first; refuse or
+  qualify comparisons below 5 docs / 2,000 tokens; state group
+  definitions verbatim), readability (Flesch higher = easier, LIX/RIX
+  higher = harder), learner CAF (restate the formula citations) and OCR
+  (treat low-frequency OCR terms as hypotheses). The needs-tools
+  heuristic gained the metadata-flavored keyword set, evidence kinds
+  gained `metadata` and `coverage` (refs
+  `meta:<corpus>:field=<k>:value=<v>` / `coverage:<corpus>:<k>`), and a
+  query-aware "Live metadata context" block pre-fetches the
+  distribution of any metadata field the question names — so even
+  tool-less turns carry real metadata evidence.
+- **Grounding-verification and scoping hardening (rc-review).** Model
+  answers are verified against tool results: quoted KWIC segments and
+  large numbers are checked, with one corrective pass and a visible
+  "could not be verified" warning block when the check still fails (the
+  grounded-badge semantics are untouched). The tool-call executor was
+  refactored into rounds (chained tool use) with the B6 grounded flag
+  correctly rebound (`nonlocal`), so model-driven tool calls light the
+  badge exactly when a tool succeeded AND returned data. The corpus
+  snapshot cache is keyed on the global data epoch, so it can never
+  predate the last metadata edit.
+- **Dependencies (G).** Zero new runtime packages: pandas, openpyxl,
+  babel, defusedxml, bs4, lxml and PIL were already installed and
+  PyInstaller-wired; `babel` (+ `babel.core`) was added to the engine
+  spec hiddenimports because `storage/metadata.py` imports it lazily for
+  ISO 639 validation, and the THIRD_PARTY_LICENSES table gained the
+  matching babel/pandas entries (both BSD-3-Clause).
+- **Version bump & release plumbing (§12).** `scripts/v2_0_13_rc1_bump.py`
+  (assertion-guarded, idempotent JOBS table) moves every version surface
+  to the prerelease form; `engine/pyproject.toml` alone uses the PEP 440
+  normalized `2.0.13rc1` (pip rejects the dashed literal there), and the
+  version-lockstep test normalizes both sides plus accepts the `-rc1`
+  badge suffix. Both User Guide PDFs are regenerated for the rc1 tag so
+  the release preflight passes.
+
 ## [2.0.13] — 2026-12-26
 
 Tagging speed and resource use. Stored output is byte-identical to
