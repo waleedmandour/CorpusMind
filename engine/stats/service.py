@@ -579,7 +579,7 @@ async def search_concordance(
         # cap hit: page out of the verified prefix (already ordered by corpus)
         lines = lines[offset : offset + limit]
 
-    query_meta: dict = {
+    query_meta: dict[str, Any] = {
         "q": query, "level": level, "window": window,
         "case_sensitive": case_sensitive, "regex": regex,
     }
@@ -808,7 +808,7 @@ async def compute_frequency(
 
     # Lexical diversity battery (word level only — needs the token stream)
     sttr_value = 0.0
-    diversity: dict = {}
+    diversity: dict[str, Any] = {}
     if unit == "word":
         from sqlalchemy.orm import load_only
 
@@ -2085,7 +2085,7 @@ async def compute_document_stats(
         .order_by(Token.document_id, Token.sentence_idx, Token.token_idx)
     )
 
-    per_doc: dict[str, dict] = {}
+    per_doc: dict[str, dict[str, Any]] = {}
     for doc_id, sent_idx, text, is_punct, pos in (await session.execute(tok_stmt)).all():
         d = per_doc.setdefault(doc_id, {
             "tokens": 0, "types": set(), "sentences": set(),
@@ -2487,7 +2487,7 @@ async def compute_group_frequency(
     if document_ids is not None:
         docs_stmt = docs_stmt.where(Document.id.in_(document_ids))
     doc_group: dict[str, str] = {}
-    doc_metas: dict[str, dict] = {}
+    doc_metas: dict[str, dict[str, Any]] = {}
     for doc_id, meta in (await session.execute(docs_stmt)).all():
         meta = meta or {}
         doc_metas[doc_id] = meta
@@ -2507,7 +2507,7 @@ async def compute_group_frequency(
     # restricted scope — completeness is a corpus-design property).
     coverage_pct: float | None = None
     try:
-        all_meta_rows = (
+        all_meta_rows: Sequence[Any] = (
             (await session.execute(select(Document.meta).where(Document.corpus_id == corpus_id)))
             .scalars()
             .all()

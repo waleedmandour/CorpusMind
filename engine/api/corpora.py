@@ -9,7 +9,7 @@ import os
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
@@ -1099,7 +1099,7 @@ def _import_key_forms(key: str) -> tuple[str, str, str]:
     return norm, base, _strip_known_ext(base)
 
 
-def _build_import_lookups(docs: list) -> dict[str, dict[str, list]]:
+def _build_import_lookups(docs: list[Any]) -> dict[str, dict[str, list[Any]]]:
     """v2.0.14-rc2: the three ladder stages as dict lookups (key → list of
     documents), built ONCE per request.
 
@@ -1110,7 +1110,7 @@ def _build_import_lookups(docs: list) -> dict[str, dict[str, list]]:
     resolving to several documents is still reported as ambiguous, and two
     rows resolving to one document still collide on claimed_docs.
     """
-    lookups: dict[str, dict[str, list]] = {"filename": {}, "basename": {}, "stem": {}}
+    lookups: dict[str, dict[str, list[Any]]] = {"filename": {}, "basename": {}, "stem": {}}
     for d in docs:
         norm, base, stem = _import_key_forms(d.filename)
         lookups["filename"].setdefault(norm, []).append(d)
@@ -1230,7 +1230,7 @@ def _parse_sidecar_rows(raw: bytes, filename: str, explicit_encoding: str | None
 
 
 def _resolve_import_match(
-    key: str, lookups: dict[str, dict[str, list]], start_stage: str
+    key: str, lookups: dict[str, dict[str, list[Any]]], start_stage: str
 ) -> tuple[object | None, str | None]:
     """Matching ladder: exact filename → basename → stem (B1), over the
     prebuilt lookup dicts from ``_build_import_lookups``. The ``match_key``
@@ -1307,7 +1307,7 @@ async def import_metadata_sidecar(
     # ~96k warnings and a 14 MB response). First-seen row/filename kept for
     # the report shape; the schema_value_warnings below stay per-row (they
     # are value-level findings).
-    custom_field_columns: dict[str, dict] = {}
+    custom_field_columns: dict[str, dict[str, Any]] = {}
     matched = 0
     skipped = 0
     unmatched = 0

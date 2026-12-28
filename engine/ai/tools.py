@@ -1009,18 +1009,32 @@ async def _get_corpus_overview(session: AsyncSession, *, corpus_id: str) -> dict
 
 
 def _match_meta_documents(
-    criteria: dict, doc_rows: list[tuple[str, ...]]
+    criteria: dict, doc_rows: list[Any]
 ) -> list[str]:
     """Pure-Python mirror of the subcorpus criteria language (D6): exact
     key=value, year_min/year_max, <key>_in set membership and <key>_exists
-    coverage filtering. Returns matching document ids. Rows may be
-    ``(doc_id, meta)`` or ``(doc_id, filename, meta)`` — the meta dict is
-    always the LAST element."""
+    coverage filtering. Returns matching document ids.
+
+    Rows arrive in three shapes: ``(doc_id, meta)``, ``(doc_id, filename,
+    meta)``, or a bare meta dict (the corpus-overview caller only counts
+    matches, so ids are synthesized per position). Rows are unpacked by
+    SHAPE, never by tail position — the v1.2.7 USAS bug class that
+    scripts/ci_source_guards.sh (guard 1) exists for: the previous
+    tail-positional lookup read the meta dict positionally AND crashed
+    with ``KeyError(0)`` for the dict-row caller whenever a corpus had a
+    non-CQL subcorpus. A wrong-shape row now raises ``ValueError``
+    instead of silently reading the wrong element as the meta dict."""
     if not criteria or criteria.get("kind") == "cql":
         return []
     out: list[str] = []
-    for row in doc_rows:
-        doc_id, meta = row[0], (row[-1] or {})
+    for i, row in enumerate(doc_rows):
+        if isinstance(row, dict):
+            doc_id, meta = f"row-{i}", row
+        elif len(row) == 3:
+            doc_id, _filename, meta = row
+        else:
+            doc_id, meta = row  # (doc_id, meta); any other shape raises ValueError
+        meta = meta or {}
         ok = True
         for key, value in criteria.items():
             if key == "year_min":
