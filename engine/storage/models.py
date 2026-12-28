@@ -359,6 +359,28 @@ class Subcorpus(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
 
+class MetadataAudit(Base):
+    """v2.0.13-rc1 — provenance trail for every metadata mutation (D4).
+
+    One row per mutating action (single update, bulk tag, sidecar import,
+    TEI-header harvest), recording what/when/whence so corpus-construction
+    provenance is auditable. Created automatically via ``Base.metadata
+    create_all`` — no manual migration (the repo relies on create_all).
+    NB: 'metadata' is SQLAlchemy-reserved; the JSON payload column is named
+    ``changed`` and the JSON column discipline is reassign-not-mutate.
+    """
+
+    __tablename__ = "metadata_audit"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    entity_type: Mapped[str] = mapped_column(String(16))  # document | image | corpus
+    entity_id: Mapped[str] = mapped_column(String(16), index=True)
+    action: Mapped[str] = mapped_column(String(16))  # update | bulk_update | import | tei_harvest
+    changed: Mapped[dict] = mapped_column(JSON, default=dict)  # {key: {"old": …, "new": …}}
+    origin: Mapped[str] = mapped_column(String(16))  # ui | api | import | assistant | ingest
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+
+
 class StopwordList(Base):
     """A named stopword list (v1.0.1).
 

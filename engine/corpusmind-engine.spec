@@ -90,6 +90,12 @@ _hidden_imports = [
     # static analysis missed them (lazy imports, entry-point plugins).
     "langdetect",             # ingestion/service.py — auto-detect corpus language
     "charset_normalizer",     # ingestion/parsing.py — detect file encoding
+    # v2.0.13-rc1 (Workstream G): storage/metadata.py validates ISO 639-1/-3
+    # language fields through babel (lazy import inside _norm_language —
+    # PyInstaller's static analysis would miss it). Pure-Python wheel, no
+    # data files needed for Locale.parse of language-only codes.
+    "babel",
+    "babel.core",
     "PIL",                    # multimodal/alignment.py, vision/facial.py — image processing
     "PIL.Image",              # PIL sub-module used explicitly
     "PIL.ImageFilter",        # PIL sub-module used explicitly

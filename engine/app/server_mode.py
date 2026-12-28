@@ -238,6 +238,13 @@ _STUDENT_ROUTES: list[tuple[set[str], re.Pattern[str]]] = [
     ({"GET"}, re.compile(r"^/api/v1/corpora/[^/]+/documents$")),
     ({"GET"}, re.compile(r"^/api/v1/corpora/[^/]+/documents/stats$")),
     ({"GET"}, re.compile(r"^/api/v1/corpora/[^/]+/subcorpora$")),
+    # v2.0.13-rc1: metadata READS stay allowlisted (rule 10): the schema
+    # profile and the coverage report. Every
+    # metadata WRITE (PUT schema, import-metadata) and the audit trail stay
+    # teacher-only — they are deliberately NOT listed here, so the default
+    # deny keeps students out.
+    ({"GET"}, re.compile(r"^/api/v1/projects/[^/]+/metadata/schema$")),
+    ({"GET"}, re.compile(r"^/api/v1/corpora/[^/]+/metadata/coverage$")),
     # Core analysis tools.
     ({"POST"}, re.compile(r"^/api/v1/corpora/[^/]+/concordance$")),
     # v1.2.13-2 (deliberate ON-listing): CQL-lite concordance. Admitted ONLY

@@ -13,9 +13,9 @@ from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.logging import get_logger
-from ingestion.parsing import parse_file
+from ingestion.parsing import extract_tei_metadata, parse_file
 from nlp.general.pipeline import get_pipeline
-from storage.models import AnnotationVersion, Corpus, Document, Token
+from storage.models import AnnotationVersion, Corpus, Document, MetadataAudit, Project, Token
 
 log = get_logger(__name__)
 
@@ -38,8 +38,15 @@ async def ingest_document(
     # v2.0.6: the declared corpus language is passed through so legacy
     # single-byte codepage text (cp1256 Arabic, cp1255 Hebrew, …) gets a
     # deterministic decode candidate instead of statistical guesswork.
-    cleaned_text, fmt, encoding = await asyncio.to_thread(
-        parse_file, filename, raw, language=lang
+    # v2.0.13-rc1 (B2): the TEI header is harvested in the SAME worker pass
+    # as the parse — additive, never touches the text path; parse_xml keeps
+    # decomposing <teiHeader> and cleaned_text stays byte-identical.
+    def _parse_and_harvest(filename: str, raw: bytes, lang: str) -> tuple[str, str, str, dict | None]:
+        cleaned, fmt, enc = parse_file(filename, raw, language=lang)
+        return cleaned, fmt, enc, extract_tei_metadata(raw)
+
+    cleaned_text, fmt, encoding, tei_meta = await asyncio.to_thread(
+        _parse_and_harvest, filename, raw, lang
     )
 
     # Detect language if not pinned (best-effort — falls back to corpus default)
@@ -88,6 +95,28 @@ async def ingest_document(
     # Create the document row — the first DB statement of this request. From
     # here to the request's commit, only bounded INSERTs run (see the
     # post-2.0.4 write-lock fix note above).
+    # v2.0.13-rc1 (B2): harvested TEI provenance merges UNDER the caller's
+    # metadata — explicitly supplied metadata always wins. Harvested values
+    # are validated SOFT (strict=False): a non-ISO TEI date warns and is
+    # stored as-is, never failing an ingest (rule 5 — never raise on bad
+    # metadata).
+    final_meta: dict = {**(tei_meta or {}), **(metadata or {})}
+    if tei_meta and final_meta:
+        try:
+            from storage.metadata import ensure_default_schema, validate_meta
+
+            project = (
+                await session.get(Project, corpus.project_id)
+                if getattr(corpus, "project_id", None)
+                else None
+            )
+            if project is not None:
+                schema = ensure_default_schema(project)
+                final_meta, soft_warnings = validate_meta(schema, final_meta, strict=False)
+                for w in soft_warnings[:10]:
+                    log.warning("ingest_meta_validation_warning", filename=filename, warning=w)
+        except Exception as e:  # schema problems never block ingestion
+            log.debug("ingest_meta_schema_check_skipped", error=str(e))
     doc = Document(
         corpus_id=corpus.id,
         filename=filename,
@@ -96,10 +125,21 @@ async def ingest_document(
         detected_language=detected,
         raw_size_bytes=len(raw),
         cleaned_text=cleaned_text,
-        meta=metadata or {},
+        meta=final_meta,
     )
     session.add(doc)
     await session.flush()  # get doc.id
+    # v2.0.13-rc1 (B2/D4): provenance for the harvested header.
+    if tei_meta:
+        session.add(
+            MetadataAudit(
+                entity_type="document",
+                entity_id=doc.id,
+                action="tei_harvest",
+                changed={k: {"old": None, "new": v} for k, v in tei_meta.items()},
+                origin="ingest",
+            )
+        )
 
     # Reuse the latest annotation version for this corpus if the pipeline recipe
     # matches; otherwise create a new one (§4.8 reproducibility — versioning

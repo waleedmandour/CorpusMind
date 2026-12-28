@@ -81,6 +81,14 @@ Phase 0 release.
 | --- | --- | --- |
 | [numpy](https://numpy.org/) | BSD-3-Clause | Numerical computing |
 | [scipy](https://scipy.org/) | BSD-3-Clause | Scientific computing |
+| [pandas](https://pandas.pydata.org/) | BSD-3-Clause | v2.0.13-rc1: metadata sidecar import (.xlsx/.csv) |
+
+### Metadata profile (v2.0.13-rc1)
+
+| Package | License | Purpose |
+| --- | --- | --- |
+| [babel](https://babel.pocoo.org/) | BSD-3-Clause | ISO 639-1/-3 language validation + name resolution (storage/metadata.py) |
+| [defusedxml](https://github.com/tiran/defusedxml) | MIT | XXE-safe XML parsing (ingestion/parsing.py) |
 
 ### Storage
 

@@ -146,6 +146,15 @@ class Settings(BaseSettings):
     # and can never delay or discard the persisted answer.
     confidence_layer: Literal["auto", "on", "off"] = "auto"
 
+    # --- v2.0.13-rc1: configurable analysis guardrails -------------------------
+    # The balanced-comparison and coverage thresholds are HEURISTICS, not
+    # cited constants — they are configurable so a study can justify its own
+    # cut-offs (and the AI layer reads the same values, so warnings always
+    # match what the endpoints enforce).
+    comparison_min_docs: int = 5          # CORPUSMIND_COMPARISON_MIN_DOCS
+    comparison_min_tokens: int = 2000     # CORPUSMIND_COMPARISON_MIN_TOKENS
+    metadata_min_coverage_pct: float = 60.0  # CORPUSMIND_METADATA_MIN_COVERAGE_PCT
+
     # --- CORS (for the web app running in a browser pointed at a non-localhost engine) ---
     # NOTE: the Tauri desktop webview sends a real `Origin` header and this
     # CORSMiddleware enforces it like for any other client — Tauri does NOT

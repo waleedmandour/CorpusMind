@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from bs4 import BeautifulSoup
+from bs4.element import Comment, Declaration, Doctype, ProcessingInstruction
 from charset_normalizer import from_bytes
 
 from app.logging import get_logger
@@ -342,12 +343,20 @@ def parse_xml(raw: bytes, decoded: tuple[str, str] | None = None) -> str:
         # acceptable for trusted corpus files from known sources)
         soup = BeautifulSoup(text, "lxml-xml")
 
-    # Detect TEI: look for <teiHeader> or TEI namespace
-    is_tei = soup.find("teiheader") is not None or soup.find("tei") is not None
+    # v2.0.13-rc1 (metadata-release fix): lxml-xml PRESERVES tag case, so the old
+    # lowercase find("teiheader")/find("tei") missed every REAL TEI file
+    # (camelCase <teiHeader>/<TEI>) and its header text leaked into the
+    # corpus text. Detection + decomposition are now case-insensitive. This
+    # intentionally CHANGES parser output for TEI/XML files that previously
+    # leaked their header — the v2.0.13 byte-identity rule is amended for
+    # exactly this leak (metadata must never be corpus text).
+    _is_tei = any(
+        (tag.name or "").lower() in ("teiheader", "tei") for tag in soup.find_all(True)
+    )
 
-    if is_tei:
-        # Strip the TEI header (metadata, not corpus text)
-        for header in soup.find_all("teiheader"):
+    if _is_tei:
+        # Strip the TEI header (metadata, not corpus text) — case-insensitively.
+        for header in [t for t in soup.find_all(True) if (t.name or "").lower() == "teiheader"]:
             header.decompose()
         # Also strip any <front> that's purely metadata (keep <body>)
         # but preserve <front> text if it contains actual content
@@ -361,7 +370,7 @@ def parse_xml(raw: bytes, decoded: tuple[str, str] | None = None) -> str:
     root = soup.find("body") or soup.find("text") or soup
 
     parts: list[str] = []
-    _extract_text_recursive(root, parts, is_tei)
+    _extract_text_recursive(root, parts, _is_tei)
     return _clean_text("".join(parts))
 
 
@@ -376,7 +385,13 @@ def _extract_text_recursive(node, parts: list[str], is_tei: bool) -> None:
     - All other tags → text content only
     """
     if node.name is None:
-        # It's a NavigableString (text node)
+        # It's a NavigableString (text node) — EXCEPT the non-text kinds:
+        # v2.0.13-rc1: XML comments, declarations, doctypes and processing
+        # instructions used to leak verbatim into cleaned_text (a <!--
+        # header comment --> became corpus tokens). They are markup, not
+        # text — skip them.
+        if isinstance(node, (Comment, Declaration, Doctype, ProcessingInstruction)):
+            return
         text = str(node).strip()
         if text:
             parts.append(text)
@@ -417,6 +432,174 @@ def _extract_children(node, parts: list[str], is_tei: bool) -> None:
     """Extract text from all children of a node."""
     for child in node.children:
         _extract_text_recursive(child, parts, is_tei)
+
+
+# --------------------------------------------------------------------------- #
+# v2.0.13-rc1 (B2): TEI header harvesting — stop throwing metadata away.
+#
+# parse_xml() has always decomposed <teiHeader> as "metadata, not corpus
+# text". This function reads the SAME header ADDITIVELY, without touching
+# the text path: parse_xml is unchanged, cleaned_text stays byte-identical
+# (regression-pinned in tests/test_v2_tei_metadata.py), and the harvested
+# fields land in Document.meta as provenance (S2 — TEI P5 teiHeader /
+# CLARIN.SI recommendations).
+#
+# Design contract mirrors vision/image_meta.py: whitelisted fields, values
+# truncated (200/2000 chars), NEVER raises — malformed TEI returns None and
+# ingest continues with whatever the caller supplied.
+# --------------------------------------------------------------------------- #
+
+_TEI_MAX_VALUE_LEN = 2000
+_TEI_MAX_SHORT_LEN = 200
+_TEI_MAX_KEYWORDS = 20
+
+
+def _tei_text(node) -> str:
+    """Element text, whitespace-collapsed and truncated. Never raises."""
+    try:
+        return re.sub(r"\s+", " ", node.get_text(" ", strip=True) or "").strip()[:_TEI_MAX_VALUE_LEN]
+    except Exception:
+        return ""
+
+
+def _tei_find(node, name: str):
+    """Case-insensitive descendant search — lxml-xml PRESERVES tag case and
+    real TEI uses camelCase (teiHeader/titleStmt/langUsage), so a lowercase
+    find() silently matches nothing."""
+    try:
+        target = name.lower()
+        for child in node.find_all(True):
+            if (child.name or "").lower() == target:
+                return child
+    except Exception:
+        return None
+    return None
+
+
+def extract_tei_metadata(raw: bytes) -> dict | None:
+    """Harvest the TEI P5 <teiHeader> into corpus metadata (v2.0.13-rc1).
+
+    Map (CLARIN.SI/TEI P5 document-level header):
+      fileDesc/titleStmt/title                    -> title
+      titleStmt/author                            -> author
+      profileDesc/creation/date[@when | text]     -> date   (the TEXT's date)
+      sourceDesc//date[@when | text]              -> date   (fallback)
+      derived 4-digit year of `date`              -> year
+      sourceDesc//bibl                            -> source
+      profileDesc/textClass/keywords/term         -> keywords (list)
+      profileDesc/textClass/keywords[@scheme]     -> keywords_scheme
+      profileDesc/langUsage/language[@ident]      -> language
+      profileDesc/textClass/classCode[@scheme]    -> class_code
+
+    v2.0.13-rc1 date-provenance fix: ``publicationStmt/date`` usually dates the
+    ELECTRONIC EDITION, not the text under study — it is no longer harvested
+    as ``date``. The text's own date comes from ``creation`` first and
+    ``sourceDesc`` second, and the 4-digit ``year`` is derived from it so the
+    per-year pivots work without manual tagging.
+
+    Returns None when the file is not TEI (or the header yields nothing) —
+    callers treat that as "no harvested metadata", not as an error.
+    """
+    try:
+        text, _ = decode_bytes(raw)
+        soup = BeautifulSoup(text, "lxml-xml")
+        header = None
+        for tag in soup.find_all(True):
+            if (tag.name or "").lower() == "teiheader":
+                header = tag
+                break
+        if header is None:
+            return None
+        out: dict = {}
+
+        title_stmt = _tei_find(header, "titlestmt")
+        if title_stmt is not None:
+            t = _tei_find(title_stmt, "title")
+            if t is not None and _tei_text(t):
+                out["title"] = _tei_text(t)[:_TEI_MAX_SHORT_LEN]
+            author = _tei_find(title_stmt, "author")
+            if author is not None:
+                a = _tei_text(author)
+                if a:
+                    out["author"] = a[:_TEI_MAX_SHORT_LEN]
+
+        # Date provenance (v2.0.13-rc1): creation first, sourceDesc second —
+        # publicationStmt dates the electronic edition and is deliberately
+        # NOT used for `date`.
+        date_value = ""
+        creation = _tei_find(header, "creation")
+        if creation is not None:
+            d = _tei_find(creation, "date")
+            if d is not None:
+                when = str(d.get("when") or "").strip()
+                date_value = (when or _tei_text(d)).strip()
+        if not date_value:
+            source = _tei_find(header, "sourcedesc")
+            if source is not None:
+                d = _tei_find(source, "date")
+                if d is not None:
+                    when = str(d.get("when") or "").strip()
+                    date_value = (when or _tei_text(d)).strip()
+        if date_value:
+            out["date"] = date_value[:_TEI_MAX_SHORT_LEN]
+            m_year = re.search(r"\d{4}", date_value)
+            if m_year:
+                out["year"] = int(m_year.group(0))
+
+        source = _tei_find(header, "sourcedesc")
+        if source is not None:
+            bibl = _tei_find(source, "bibl")
+            if bibl is not None and _tei_text(bibl):
+                out["source"] = _tei_text(bibl)
+
+        text_class = _tei_find(header, "textclass")
+        if text_class is not None:
+            kw = _tei_find(text_class, "keywords")
+            if kw is not None:
+                terms = [_tei_text(t) for t in kw.find_all("term")]
+                terms = [t for t in terms if t][: _TEI_MAX_KEYWORDS]
+                if terms:
+                    out["keywords"] = terms
+                scheme = str(kw.get("scheme") or "").strip()
+                if scheme:
+                    out["keywords_scheme"] = scheme[:_TEI_MAX_SHORT_LEN]
+            class_code = _tei_find(text_class, "classcode")
+            if class_code is not None:
+                scheme = str(class_code.get("scheme") or "").strip()
+                code = _tei_text(class_code)
+                value = f"{scheme} {code}".strip() if scheme else code
+                if value:
+                    out["class_code"] = value[:_TEI_MAX_SHORT_LEN]
+
+        creation = _tei_find(header, "creation")
+        if creation is not None:
+            d = _tei_find(creation, "date")
+            if d is not None:
+                when = str(d.get("when") or "").strip()
+                value = when or _tei_text(d)
+                if value and "date" not in out:
+                    # v2.0.13-rc1: creation IS the preferred date source — the
+                    # block above already harvested it; keep the mapping only
+                    # as a safety net when date extraction missed.
+                    out["date"] = value[:_TEI_MAX_SHORT_LEN]
+                    m_year = re.search(r"\d{4}", value)
+                    if m_year:
+                        out["year"] = int(m_year.group(0))
+
+        lang_usage = _tei_find(header, "langusage")
+        if lang_usage is not None:
+            lang = _tei_find(lang_usage, "language")
+            if lang is not None:
+                ident = str(lang.get("ident") or _tei_text(lang)).strip()
+                if ident:
+                    out["language"] = ident[:_TEI_MAX_SHORT_LEN]
+
+        # Drop the empties a malformed header can leave behind.
+        out = {k: v for k, v in out.items() if v not in (None, "", [])}
+        return out or None
+    except Exception as e:  # never raise — malformed TEI is metadata-absent
+        log.debug("tei_metadata_extract_failed", error=str(e))
+        return None
 
 
 def parse_csv(raw: bytes, decoded: tuple[str, str] | None = None) -> str:

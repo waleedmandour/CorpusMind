@@ -44,7 +44,8 @@ from multimodal.alignment import (
 )
 from multimodal.alignment_llm import run_llm_alignment
 from multimodal.visual_grammar import analyse_visual_grammar
-from storage.models import Corpus, ImageSet
+from storage.metadata import ensure_default_schema, merge_meta, schema_value_warnings
+from storage.models import Corpus, ImageSet, MetadataAudit, Project
 from storage.models import Image as ImageModel
 from storage.session import get_session
 from vision.consent_gate import filter_describe_response
@@ -210,6 +211,21 @@ def _resolve_ocr_language(explicit: str | None, corpus: Corpus | None) -> str:
 
 # Researcher-editable metadata keys (IPTC-Core-aligned descriptive fields).
 _USER_META_KEYS = frozenset({"source", "date", "license", "genre", "language", "notes"})
+
+
+async def _image_project_schema(session: AsyncSession, iset: ImageSet) -> dict:
+    """v2.0.13-rc1: the image set's corpus → project metadata profile, seeded
+    lazily (D2). The image "user" block validates against the SAME profile
+    as the text side — one implementation, two surfaces."""
+    corpus = await session.get(Corpus, iset.corpus_id) if iset.corpus_id else None
+    project = (
+        await session.get(Project, corpus.project_id)
+        if corpus is not None and corpus.project_id
+        else None
+    )
+    if project is None:
+        project = Project(name="(orphan)")
+    return ensure_default_schema(project)
 
 
 def _image_storage_dir() -> Path:
@@ -411,25 +427,51 @@ async def update_image(img_id: str, body: ImageMetaUpdate,
     Metadata is merged non-destructively: only the whitelisted user keys
     (source, date, license, genre, language, notes) are written; the
     machine-extracted ``exif``/``xmp`` blocks are never overwritable.
-    """
+
+    v2.0.13-rc1 (A2): the user block is validated against the project's
+    metadata profile — hard type violations answer 422 and write nothing;
+    every applied write records a MetadataAudit row and bumps the data epoch
+    AFTER commit (rule 3)."""
     img = await session.get(ImageModel, img_id)
     if not img:
         raise HTTPException(404, "Image not found")
     if body.caption is not None:
         img.caption = body.caption
     if body.meta:
+        iset = await session.get(ImageSet, img.image_set_id)
+        schema = await _image_project_schema(session, iset)
         meta = dict(img.meta or {})
-        user = dict(meta.get("user") or {})
-        for k, v in body.meta.items():
-            if k in _USER_META_KEYS:
-                user[k] = str(v).strip()[:500]
-        meta["user"] = user
+        old_user = dict(meta.get("user") or {})
+        patch = {k: v for k, v in body.meta.items() if k in _USER_META_KEYS}
+        merged_user, errors = merge_meta(old_user, patch, schema)
+        if errors:
+            raise HTTPException(422, detail={"errors": errors})
+        # Filled values normalized by the shared validator; cleared (None)
+        # values removed by the merge. exif/xmp blocks are NEVER touched.
+        meta["user"] = merged_user
         img.meta = meta
         # Flag the JSON column as mutated (in-place dict edits are not
         # always detected by SQLAlchemy's change tracking).
         from sqlalchemy.orm.attributes import flag_modified
         flag_modified(img, "meta")
-    await session.flush()
+        session.add(
+            MetadataAudit(
+                entity_type="image",
+                entity_id=img.id,
+                action="update",
+                changed={
+                    k: {"old": old_user.get(k), "new": merged_user.get(k)}
+                    for k in set(old_user) | set(merged_user)
+                    if old_user.get(k) != merged_user.get(k)
+                },
+                origin="api",
+            )
+        )
+        schema_value_warnings(schema, merged_user)  # soft-warn path: display-only
+        await session.flush()
+        from stats.service import bump_data_epoch
+
+        bump_data_epoch()  # rule 3: every metadata write invalidates memos
     return ImageOut(
         id=img.id, image_set_id=img.image_set_id, filename=img.filename,
         format=img.format, width=img.width, height=img.height,
@@ -446,7 +488,11 @@ class BulkMetaBody(BaseModel):
 async def bulk_update_image_meta(iset_id: str, body: BulkMetaBody,
                                  session: AsyncSession = Depends(get_session)) -> dict:
     """v1.0.9 — apply the same metadata to every image in the set (the
-    image-side analogue of the text side's "Tag All Files")."""
+    image-side analogue of the text side's "Tag All Files").
+
+    v2.0.13-rc1 (A2): validated against the project profile (422 on hard
+    violations, nothing written), MetadataAudit rows per changed image, one
+    epoch bump after commit."""
     iset = await session.get(ImageSet, iset_id)
     if not iset:
         raise HTTPException(404, "Image set not found")
@@ -454,17 +500,45 @@ async def bulk_update_image_meta(iset_id: str, body: BulkMetaBody,
     if not allowed:
         raise HTTPException(400, "No valid metadata fields supplied (allowed: "
                                  + ", ".join(sorted(_USER_META_KEYS)) + ")")
+    schema = await _image_project_schema(session, iset)
+    _, errors = merge_meta({}, allowed, schema)
+    if errors:
+        raise HTTPException(422, detail={"errors": errors})
     stmt = select(ImageModel).where(ImageModel.image_set_id == iset_id)
     images = (await session.execute(stmt)).scalars().all()
     from sqlalchemy.orm.attributes import flag_modified
+
+    from stats.service import bump_data_epoch
+
+    changed = 0
     for img in images:
         meta = dict(img.meta or {})
-        user = dict(meta.get("user") or {})
-        user.update(allowed)
-        meta["user"] = user
+        old_user = dict(meta.get("user") or {})
+        merged_user, merge_errors = merge_meta(old_user, allowed, schema)
+        if merge_errors:
+            raise HTTPException(422, detail={"errors": merge_errors})
+        if merged_user == old_user:
+            continue
+        meta["user"] = merged_user
         img.meta = meta
         flag_modified(img, "meta")
+        session.add(
+            MetadataAudit(
+                entity_type="image",
+                entity_id=img.id,
+                action="bulk_update",
+                changed={
+                    k: {"old": old_user.get(k), "new": merged_user.get(k)}
+                    for k in set(old_user) | set(merged_user)
+                    if old_user.get(k) != merged_user.get(k)
+                },
+                origin="api",
+            )
+        )
+        changed += 1
     await session.flush()
+    bump_data_epoch()  # rule 3 — after the (flushed) writes
+    # Response shape kept byte-compatible with v1.0.9 (test_lens_v109 pins it).
     return {"updated": len(images), "applied": sorted(allowed.keys())}
 
 

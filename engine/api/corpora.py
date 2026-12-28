@@ -3,17 +3,30 @@
 from __future__ import annotations
 
 import asyncio
+import io
+import json
+import os
+import re
 from datetime import datetime
+from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.logging import get_logger
 from ingestion.service import ingest_document
-from storage.models import Corpus, Document, ImageSet, Project, Subcorpus
+from storage.metadata import (
+    describe_coverage,
+    ensure_default_schema,
+    merge_meta,
+    normalize_project_schema,
+    schema_value_warnings,
+    validate_meta,
+)
+from storage.models import Corpus, Document, Image, ImageSet, MetadataAudit, Project, Subcorpus
 from storage.session import get_session
 
 log = get_logger(__name__)
@@ -56,6 +69,10 @@ async def create_project(
         language=body.language,
         visibility=body.visibility,
     )
+    # v2.0.13-rc1 (D2): every new project gets the default metadata profile
+    # seeded immediately — the schema drives validation, coverage and the AI
+    # snapshot from the first document on.
+    ensure_default_schema(p)
     session.add(p)
     await session.flush()
     return ProjectOut(
@@ -302,11 +319,21 @@ class DocumentOut(BaseModel):
     created_at: datetime
 
 
+# v2.0.13-rc1: metadata SIDECARS must never become corpus text. A researcher
+# dropping "metadata.csv" (or metadata.tsv/xlsx/txt/json) together with the
+# study texts used to ingest the SPREADSHEET as a document — its rows became
+# tokens and every cached analysis counted them. Files with sidecar names are
+# rejected up front with a pointer to the import-metadata endpoint. Rename
+# the file if it genuinely IS corpus text.
+_SIDECAR_NAME_RE = re.compile(r"(?:^|_)metadata\.(?:csv|tsv|txt|xlsx|xls|json)$", re.IGNORECASE)
+
+
 @router.post("/corpora/{cid}/documents", response_model=list[DocumentOut])
 async def upload_documents(
     cid: str,
     files: list[UploadFile] = File(...),
     language: str | None = Form(None),
+    meta: str | None = Form(None),
     session: AsyncSession = Depends(get_session),
 ) -> list[DocumentOut]:
     """Upload one or more files into the corpus. Each is parsed, cleaned,
@@ -321,10 +348,56 @@ async def upload_documents(
     never held across a parse. Honest trade-off: a file that fails mid-batch
     no longer rolls back its predecessors — the files committed so far stay
     (folder-friendly), the request still answers 400 naming the failed file.
+
+    v2.0.13-rc1 (B3): optional ``meta`` form field — a JSON object applied to
+    ALL files in the batch (e.g. ``{"genre":"news"}``). Validated against
+    the project profile up front: hard violations answer 422 and NOTHING is
+    ingested. Per-file sidecar metadata remains the import-metadata path.
     """
     c = await session.get(Corpus, cid)
     if not c:
         raise HTTPException(404, "Corpus not found")
+
+    # v2.0.13-rc1: sidecar-named files are rejected BEFORE anything is ingested —
+    # a metadata.csv uploaded alongside the texts must not become a document.
+    sidecar_hits = [
+        f.filename or ""
+        for f in files
+        if _SIDECAR_NAME_RE.search(os.path.basename(f.filename or ""))
+    ]
+    if sidecar_hits:
+        raise HTTPException(
+            400,
+            detail={
+                "message": (
+                    "These files look like metadata sidecars, not corpus text — "
+                    "uploading them as documents would ingest the spreadsheet "
+                    "as tokens. Import them through POST "
+                    "/corpora/{cid}/documents/import-metadata instead (the "
+                    "Metadata panel's Import wizard). If a file really IS "
+                    "corpus text, rename it."
+                ),
+                "rejected_files": sidecar_hits,
+            },
+        )
+    # v2.0.13-rc1 (B3): validate the batch metadata BEFORE any file is read
+    # — a bad enum value must not leave half a batch behind.
+    batch_meta: dict | None = None
+    if meta:
+        try:
+            parsed_meta = json.loads(meta)
+        except json.JSONDecodeError as e:
+            raise HTTPException(400, f"meta must be a JSON object: {e}") from e
+        if not isinstance(parsed_meta, dict):
+            raise HTTPException(400, "meta must be a JSON object")
+        schema = await _project_schema_for_corpus(session, c)
+        _, errors = merge_meta({}, parsed_meta, schema)
+        if errors:
+            raise HTTPException(422, detail={"errors": errors})
+        # Normalized copy (canonical enum casing, trimmed strings).
+        from storage.metadata import validate_meta
+
+        batch_meta, _ = validate_meta(schema, parsed_meta, strict=True)
 
     out: list[DocumentOut] = []
     for f in files:
@@ -341,8 +414,8 @@ async def upload_documents(
                 f"Maximum upload size is {MAX_UPLOAD_SIZE // 1024 // 1024} MB.",
             )
         # Fix #7: Sanitize filename to prevent path traversal and log injection
-        import os
-
+        # (v2.0.13-rc1: os is imported at module level — the function-local import
+        # shadowed the module global and broke the sidecar-name check above).
         safe_filename = os.path.basename(f.filename or "untitled.txt")
         try:
             # post-2.0.6: per-file commits mean concurrent writers (PATCH
@@ -352,7 +425,9 @@ async def upload_documents(
             # never needed this because its single request-long transaction
             # blocked every concurrent writer instead.
             await session.refresh(c)
-            doc = await ingest_document(session, c, safe_filename, raw, language=language)
+            doc = await ingest_document(
+                session, c, safe_filename, raw, language=language, metadata=batch_meta
+            )
             # Snapshot the response row BEFORE the commit (expire_on_commit is
             # disabled, but reading live ORM state pre-commit is the order the
             # write-lock tests pin, and it keeps the response independent of
@@ -845,6 +920,54 @@ class DocumentMetadataUpdate(BaseModel):
     """Update a document's metadata (genre, register, year, etc.)."""
 
     meta: dict = Field(default_factory=dict)
+    # v2.0.13-rc1 (A2/D4): provenance origin of this write. "ui" from the
+    # web/desktop app, "api" from scripts. Recorded in MetadataAudit.
+    origin: Literal["ui", "api"] = "api"
+
+
+async def _project_schema_for_corpus(session: AsyncSession, corpus: Corpus) -> dict:
+    """v2.0.13-rc1: the corpus's project metadata profile, seeded on first
+    read (D2). Lazily creates the default profile for legacy projects."""
+    project = None
+    if corpus.project_id:
+        project = await session.get(Project, corpus.project_id)
+    if project is None:
+        project = Project(name="(orphan)")
+    return ensure_default_schema(project)
+
+
+async def _write_metadata(
+    session: AsyncSession,
+    *,
+    doc: Document,
+    patch: dict,
+    schema: dict,
+    origin: str,
+    action: str,
+) -> tuple[dict, list[str], list[str]]:
+    """Shared metadata write path (A2): validate → merge → reassign JSON →
+    audit row. Returns (merged_meta, hard_errors, warnings); the caller
+    422s on errors and must bump_data_epoch() AFTER its commit (rule 3).
+    Warnings are controlled-vocabulary misses — reported, never rejected."""
+    old = dict(doc.meta or {})
+    merged, errors = merge_meta(old, patch, schema)
+    if errors:
+        return old, errors, []
+    doc.meta = merged  # reassign (never in-place) — SQLAlchemy change detection
+    session.add(
+        MetadataAudit(
+            entity_type="document",
+            entity_id=doc.id,
+            action=action,
+            changed={
+                k: {"old": old.get(k), "new": merged.get(k)}
+                for k in set(old) | set(merged)
+                if old.get(k) != merged.get(k)
+            },
+            origin=origin,
+        )
+    )
+    return merged, [], schema_value_warnings(schema, merged)
 
 
 @router.patch("/corpora/{cid}/documents/{did}/meta")
@@ -855,19 +978,29 @@ async def update_document_metadata(
 
     v0.1.19: This metadata is used for subcorpus filtering — e.g., creating
     a subcorpus that only includes documents where genre="news".
+
+    v2.0.13-rc1 (A2): values are validated/normalized against the project's
+    metadata profile; hard violations answer 422 with the error list and
+    write NOTHING. Every applied write records a MetadataAudit row (D4) and
+    bumps the data epoch AFTER commit (rule 3) so no memoized analysis can
+    serve pre-edit results.
     """
     doc = await session.get(Document, did)
     if not doc or doc.corpus_id != cid:
         raise HTTPException(404, "Document not found in this corpus")
-    # Reassign (not in-place mutation) for SQLAlchemy change detection
-    new_meta = dict(doc.meta or {})
-    new_meta.update(body.meta)
-    doc.meta = new_meta
+    corpus = await session.get(Corpus, cid)
+    schema = await _project_schema_for_corpus(session, corpus)
+    merged, errors, warnings = await _write_metadata(
+        session, doc=doc, patch=body.meta, schema=schema,
+        origin=body.origin, action="update",
+    )
+    if errors:
+        raise HTTPException(422, detail={"errors": errors})
     await session.commit()
     from stats.service import bump_data_epoch
 
     bump_data_epoch()  # r8 P0-1: subcorpus filters resolve over metadata
-    return {"ok": True, "document_id": did, "meta": new_meta}
+    return {"ok": True, "document_id": did, "meta": merged, "warnings": warnings}
 
 
 @router.patch("/corpora/{cid}/documents/meta")
@@ -881,7 +1014,15 @@ async def update_all_document_metadata(
     with the same genre/register labels first, then recompiles so the new
     classification is reflected consistently across the analysis pipeline
     and subcorpus filters. Returns the number of documents updated.
+
+    v2.0.13-rc1 (A2): validated against the project profile (422 + error
+    list on hard violations, nothing written), per-document MetadataAudit
+    rows for documents whose values actually changed, ONE epoch bump after
+    commit.
     """
+    corpus = await session.get(Corpus, cid)
+    if not corpus:
+        raise HTTPException(404, "Corpus not found")
     docs = (
         (await session.execute(select(Document).where(Document.corpus_id == cid)))
         .scalars()
@@ -889,17 +1030,294 @@ async def update_all_document_metadata(
     )
     if not docs:
         raise HTTPException(404, "Corpus has no documents to tag")
+    schema = await _project_schema_for_corpus(session, corpus)
+    changed = 0
+    warnings: list[str] = []
     for doc in docs:
-        # Reassign (not in-place mutation) for SQLAlchemy change detection
-        new_meta = dict(doc.meta or {})
-        new_meta.update(body.meta)
-        doc.meta = new_meta
+        old_meta = dict(doc.meta or {})
+        merged, errors, doc_warnings = await _write_metadata(
+            session, doc=doc, patch=body.meta, schema=schema,
+            origin=body.origin, action="bulk_update",
+        )
+        if errors:
+            raise HTTPException(422, detail={"errors": errors})
+        warnings = doc_warnings or warnings
+        if merged != old_meta:
+            changed += 1
     await session.commit()
     log.info("bulk_meta_updated", cid=cid, documents=len(docs), keys=sorted(body.meta.keys()))
     from stats.service import bump_data_epoch
 
     bump_data_epoch()  # r8 P0-1: subcorpus filters resolve over metadata
-    return {"ok": True, "updated": len(docs), "meta": body.meta}
+    return {"ok": True, "updated": changed, "meta": body.meta, "warnings": warnings}
+
+
+# --------------------------------------------------------------------------- #
+# v2.0.13-rc1 (B1): sidecar metadata import — Sketch-Engine-style, per-row
+# validation report, dry-run by default, one row never aborts the batch.
+# --------------------------------------------------------------------------- #
+
+_IMPORT_MATCH_STAGES = ("filename", "basename", "stem")
+
+
+def _filename_stem(name: str) -> str:
+    return Path(name).stem
+
+
+def _decode_import_bytes(raw: bytes, explicit: str | None) -> str:
+    """Encoding ladder (B1): explicit wins; else BOM-detected utf-16; else
+    utf-8-sig; else cp1256 (Excel-Arabic reality)."""
+    if explicit:
+        return explicit
+    if raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff"):
+        return "utf-16"
+    try:
+        raw.decode("utf-8-sig")
+        return "utf-8-sig"
+    except UnicodeDecodeError:
+        return "cp1256"
+
+
+def _parse_sidecar_rows(raw: bytes, filename: str, explicit_encoding: str | None) -> list[dict]:
+    """Read a .csv | .tsv | .xlsx | .json sidecar into row dicts.
+
+    The match column is a column literally named ``filename`` (any case) or
+    the FIRST column; every other column is a metadata field. XLSX: first
+    sheet only, leading empty rows/columns skipped. JSON: ``[{"filename":
+    …, …}, …]`` or ``{"a.txt": {…}}``. Raises ValueError with a readable
+    message for structurally unreadable files (never a traceback).
+    """
+    suffix = Path(filename).suffix.lower()
+    if suffix == ".json":
+        try:
+            data = json.loads(raw.decode("utf-8-sig"))
+        except Exception as e:
+            raise ValueError(f"JSON sidecar is not valid UTF-8 JSON: {e}") from e
+        items: list[dict] = []
+        if isinstance(data, list):
+            for item in data:
+                if isinstance(item, dict):
+                    items.append(item)
+        elif isinstance(data, dict):
+            for key, fields in data.items():
+                if isinstance(fields, dict):
+                    items.append({"filename": key, **fields})
+        if not items:
+            raise ValueError(
+                "JSON sidecar must be a list of objects or a {filename: fields} object"
+            )
+        # Normalize to the same {key, fields} shape the delimited readers emit.
+        out: list[dict] = []
+        for item in items:
+            key = str(item.get("filename") or item.get("file") or "").strip()
+            fields = {k: v for k, v in item.items() if k not in ("filename", "file") and v is not None}
+            out.append({"key": key, "fields": fields})
+        return out
+
+    try:
+        import pandas as pd
+    except ImportError as e:  # pragma: no cover — pandas is frozen-in
+        raise ValueError(f"pandas unavailable: {e}") from e
+
+    if suffix == ".xlsx":
+        buf = io.BytesIO(raw)
+        df = pd.read_excel(buf, engine="openpyxl", sheet_name=0, header=0)
+        # Leading empty rows/columns skipped; sheet names ignored (first sheet).
+        df = df.dropna(axis=0, how="all").dropna(axis=1, how="all")
+        df = df.fillna("")
+    else:
+        enc = _decode_import_bytes(raw, explicit_encoding)
+        sep = "\t" if suffix == ".tsv" else None  # None = pandas sniffs , ; \t
+        if enc == "utf-16":
+            # Excel "Unicode Text" exports are tab-separated UTF-16.
+            sep = "\t"
+        try:
+            df = pd.read_csv(
+                io.BytesIO(raw), sep=sep, encoding=enc, engine="python", dtype=str
+            )
+        except Exception as e:
+            raise ValueError(f"Cannot read sidecar as delimited text ({enc}): {e}") from e
+        df = df.fillna("")
+
+    cols = [str(c).strip() for c in df.columns]
+    df.columns = cols
+    key_col = next((c for c in cols if c.lower() == "filename"), cols[0] if cols else None)
+    if not key_col:
+        raise ValueError("Sidecar has no columns to import")
+    out: list[dict] = []
+    for rec in df.to_dict(orient="records"):
+        rec = {str(k).strip(): v for k, v in rec.items()}
+        key = str(rec.get(key_col, "") or "").strip()
+        fields = {k: v for k, v in rec.items() if k != key_col and str(v).strip() != ""}
+        out.append({"key": key, "fields": fields})
+    return out
+
+
+def _resolve_import_match(
+    key: str, docs: list, start_stage: str
+) -> tuple[object | None, str | None]:
+    """Matching ladder: exact filename → basename → stem (B1). The
+    ``match_key`` parameter sets where the ladder STARTS (default filename =
+    full ladder). Returns (document, None) or (None, reason)."""
+    stages = _IMPORT_MATCH_STAGES[_IMPORT_MATCH_STAGES.index(start_stage):]
+    for stage in stages:
+        if stage == "filename":
+            matches = [d for d in docs if d.filename == key]
+        elif stage == "basename":
+            matches = [d for d in docs if os.path.basename(d.filename) == key]
+        else:
+            matches = [d for d in docs if _filename_stem(d.filename) == key]
+        if len(matches) == 1:
+            return matches[0], None
+        if len(matches) > 1:
+            return None, f"ambiguous at stage '{stage}' ({len(matches)} documents match)"
+    return None, "no document matched the filename ladder"
+
+
+@router.post("/corpora/{cid}/documents/import-metadata")
+async def import_metadata_sidecar(
+    cid: str,
+    file: UploadFile = File(...),
+    match_key: Literal["filename", "basename", "stem"] = Form("filename"),
+    dry_run: bool = Form(True),
+    encoding: str | None = Form(None),
+    origin: Literal["ui", "api"] = Form("ui"),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Import per-document metadata from a sidecar spreadsheet (teacher-only,
+    off the student allowlist like every metadata write — rule 10).
+
+    .csv | .tsv | .xlsx | .json; the match column is ``filename`` (any case)
+    or the first column; every other column is a metadata field validated
+    against the project profile. ``dry_run`` defaults to TRUE: you see the
+    per-row report before anything is committed. Arabic reality is honored:
+    BOM-prefixed utf-8-sig, Excel utf-16 "Unicode Text" and cp1256 fallbacks
+    are auto-detected, and one bad row never aborts the batch (rule 5).
+
+    Commit: merge per document in ONE transaction, one MetadataAudit row per
+    changed document (action="import"), exactly ONE epoch bump after commit.
+    Re-importing the same file is a no-op (values equal → no update rows)."""
+    corpus = await session.get(Corpus, cid)
+    if not corpus:
+        raise HTTPException(404, "Corpus not found")
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(400, "Empty sidecar file")
+    if len(raw) > 20 * 1024 * 1024:
+        raise HTTPException(413, "Sidecar file exceeds the 20 MB limit")
+
+    schema = await _project_schema_for_corpus(session, corpus)
+    docs = (
+        (await session.execute(select(Document).where(Document.corpus_id == cid)))
+        .scalars()
+        .all()
+    )
+
+    try:
+        rows = _parse_sidecar_rows(raw, file.filename or "", encoding)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+    errors: list[dict] = []
+    schema_warnings: list[dict] = []
+    schema_keys = {f["key"] for f in schema.get("fields", [])}
+    matched = 0
+    skipped = 0
+    unmatched = 0
+    plans: dict[str, dict] = {}
+    seen_keys: set[str] = set()
+    claimed_docs: set[str] = set()
+
+    for row_no, row in enumerate(rows, start=1):
+        key = row["key"]
+        fields = row["fields"]
+        if not key:
+            skipped += 1
+            errors.append({"row": row_no, "filename": "", "field": "match", "message": "empty match key"})
+            continue
+        if key in seen_keys:
+            skipped += 1
+            errors.append({"row": row_no, "filename": key, "field": "match",
+                           "message": "duplicate match key within the file (first occurrence wins)"})
+            continue
+        seen_keys.add(key)
+        for f_key in fields:
+            if f_key not in schema_keys:
+                schema_warnings.append({
+                    "row": row_no, "filename": key, "field": f_key,
+                    "message": "not in project schema — stored as custom field",
+                })
+        doc, reason = _resolve_import_match(key, docs, match_key)
+        if doc is None:
+            if reason and reason.startswith("ambiguous"):
+                skipped += 1
+                errors.append({"row": row_no, "filename": key, "field": "match", "message": reason})
+            else:
+                unmatched += 1
+                errors.append({"row": row_no, "filename": key, "field": "match", "message": reason})
+            continue
+        if doc.id in claimed_docs:
+            skipped += 1
+            errors.append({"row": row_no, "filename": key, "field": "match",
+                           "message": "another row already targets this document"})
+            continue
+        norm_fields, row_errors = validate_meta(schema, fields, strict=True)
+        if row_errors:
+            skipped += 1
+            for err in row_errors:
+                field_name = err.split(":", 1)[0] if ":" in err else ""
+                errors.append({"row": row_no, "filename": key, "field": field_name, "message": err})
+            continue
+        claimed_docs.add(doc.id)
+        matched += 1
+        merged, merge_errors = merge_meta(doc.meta or {}, norm_fields, schema)
+        if merge_errors:
+            skipped += 1
+            for err in merge_errors:
+                field_name = err.split(":", 1)[0] if ":" in err else ""
+                errors.append({"row": row_no, "filename": key, "field": field_name, "message": err})
+            continue
+        for warn in schema_value_warnings(schema, {**(doc.meta or {}), **norm_fields}):
+            schema_warnings.append({"row": row_no, "filename": key, "field": warn.split(":", 1)[0], "message": warn})
+        plans[doc.id] = {"doc": doc, "merged": merged, "old": dict(doc.meta or {})}
+
+    updated = 0
+    if not dry_run and plans:
+        for plan in plans.values():
+            doc = plan["doc"]
+            merged = plan["merged"]
+            if merged == plan["old"]:
+                continue  # idempotent re-import — nothing changed
+            doc.meta = merged  # reassign — SQLAlchemy change detection
+            session.add(
+                MetadataAudit(
+                    entity_type="document",
+                    entity_id=doc.id,
+                    action="import",
+                    changed={
+                        k: {"old": plan["old"].get(k), "new": merged.get(k)}
+                        for k in set(plan["old"]) | set(merged)
+                        if plan["old"].get(k) != merged.get(k)
+                    },
+                    origin=origin,
+                )
+            )
+            updated += 1
+        await session.commit()
+        from stats.service import bump_data_epoch
+
+        bump_data_epoch()  # exactly ONE bump per commit (rule 3)
+
+    return {
+        "rows_total": len(rows),
+        "matched": matched,
+        "updated": updated,
+        "skipped": skipped,
+        "unmatched": unmatched,
+        "errors": errors,
+        "schema_warnings": schema_warnings,
+        "dry_run": bool(dry_run),
+    }
 
 
 class SubcorpusCreate(BaseModel):
@@ -1100,12 +1518,200 @@ async def resolve_subcorpus_document_ids(session: AsyncSession, subcorpus_id: st
     # Apply each filter criterion as a JSON match
     # For simple key-value pairs: meta->>'key' = 'value'
     # For year_min/year_max: meta->>'year' >= year_min
+    # v2.0.13-rc1 (D6): two new criteria shapes — ``<key>_in`` (set
+    # membership) and ``<key>_exists`` (coverage filtering). Exact-value and
+    # numeric-range criteria are unchanged.
     for key, value in sc.filter_criteria.items():
         if key == "year_min":
             doc_stmt = doc_stmt.where(Document.meta["year"].as_string() >= str(value))
         elif key == "year_max":
             doc_stmt = doc_stmt.where(Document.meta["year"].as_string() <= str(value))
+        elif key.endswith("_in"):
+            base = key[: -len("_in")]
+            values = value if isinstance(value, list) else [value]
+            doc_stmt = doc_stmt.where(
+                Document.meta[base].as_string().in_([str(v) for v in values])
+            )
+        elif key.endswith("_exists"):
+            base = key[: -len("_exists")]
+            if value:
+                doc_stmt = doc_stmt.where(Document.meta[base].as_string().isnot(None))
+            else:
+                doc_stmt = doc_stmt.where(Document.meta[base].as_string().is_(None))
         else:
             doc_stmt = doc_stmt.where(Document.meta[key].as_string() == str(value))
     rows = (await session.execute(doc_stmt)).scalars().all()
     return list(rows)
+
+
+# --------------------------------------------------------------------------- #
+# v2.0.13-rc1: metadata schema + coverage + audit (Workstream A)
+# --------------------------------------------------------------------------- #
+
+
+class MetadataFieldIn(BaseModel):
+    key: str = Field(..., min_length=1, max_length=64)
+    label_en: str | None = None
+    label_ar: str | None = None
+    type: Literal["string", "text", "integer", "date", "language", "enum"]
+    values: list[str] | None = None
+    required: bool = False
+    min: int | None = None
+    max: int | None = None
+    max_length: int | None = None
+    personal_data: bool = False
+
+
+class MetadataSchemaIn(BaseModel):
+    version: int = 1
+    fields: list[MetadataFieldIn]
+
+
+async def _schema_counts_for_keys(
+    session: AsyncSession, project: Project, keys: list[str]
+) -> dict[str, int]:
+    """Documents-per-key usage counts (PUT deletion guard, D2)."""
+    corpus_ids = (
+        (await session.execute(select(Corpus.id).where(Corpus.project_id == project.id)))
+        .scalars()
+        .all()
+    )
+    if not corpus_ids:
+        return {}
+    counts: dict[str, int] = {}
+    for key in keys:
+        stmt = select(func.count(Document.id)).where(
+            Document.corpus_id.in_(corpus_ids), Document.meta[key].as_string().isnot(None)
+        )
+        counts[key] = (await session.execute(stmt)).scalar() or 0
+    return counts
+
+
+@router.get("/projects/{pid}/metadata/schema")
+async def get_metadata_schema(pid: str, session: AsyncSession = Depends(get_session)) -> dict:
+    """The project's metadata profile (v2.0.13-rc1 A3).
+
+    Lazily seeds the default profile for legacy projects (D2). READ is on
+    the student allowlist; only PUT is teacher-only (rule 10)."""
+    project = await session.get(Project, pid)
+    if not project:
+        raise HTTPException(404, "Project not found")
+    schema = ensure_default_schema(project)
+    await session.commit()  # persist a lazy seed
+    return {"project_id": pid, **schema}
+
+
+@router.put("/projects/{pid}/metadata/schema")
+async def put_metadata_schema(
+    pid: str, body: MetadataSchemaIn, session: AsyncSession = Depends(get_session)
+) -> dict:
+    """Replace the project's metadata profile (teacher-only; off the student
+    allowlist like every metadata write, rule 10).
+
+    Allowed (D2): adding fields, editing labels/values/required. Refused
+    with 409: deleting a key that any document still carries (keys are
+    immutable once data exists — renames need a migration endpoint, out of
+    scope for rc1, so the UI must not offer rename)."""
+    project = await session.get(Project, pid)
+    if not project:
+        raise HTTPException(404, "Project not found")
+    try:
+        new_schema = normalize_project_schema(body.model_dump(exclude_none=False))
+    except ValueError as e:
+        raise HTTPException(422, detail=str(e)) from e
+
+    current = ensure_default_schema(project)
+    old_keys = {f["key"] for f in current.get("fields", [])}
+    new_keys = {f["key"] for f in new_schema.get("fields", [])}
+    removed = sorted(old_keys - new_keys)
+    if removed:
+        usage = await _schema_counts_for_keys(session, project, removed)
+        carried = {k: n for k, n in usage.items() if n > 0}
+        if carried:
+            raise HTTPException(
+                409,
+                detail={
+                    "message": (
+                        "Cannot remove schema fields that documents still carry — "
+                        "keys are immutable once data exists. Clear the values "
+                        "first or keep the field."
+                    ),
+                    "counts": carried,
+                },
+            )
+    project.metadata_schema = new_schema  # reassign — change detection
+    await session.commit()
+    log.info("metadata_schema_updated", project_id=pid, fields=len(new_schema["fields"]))
+    return {"ok": True, "project_id": pid, "schema": new_schema}
+
+
+@router.get("/corpora/{cid}/metadata/coverage")
+async def get_metadata_coverage(cid: str, session: AsyncSession = Depends(get_session)) -> dict:
+    """Per-field completeness for the corpus (allowlisted read — S1).
+
+    Powers the coverage panel (D-UI4) and the AI snapshot (E4): researchers
+    cannot claim representativeness without seeing what is tagged."""
+    corpus = await session.get(Corpus, cid)
+    if not corpus:
+        raise HTTPException(404, "Corpus not found")
+    schema = await _project_schema_for_corpus(session, corpus)
+    docs = (
+        (await session.execute(select(Document.meta).where(Document.corpus_id == cid)))
+        .scalars()
+        .all()
+    )
+    coverage = describe_coverage(list(docs), schema)
+    return {"corpus_id": cid, "schema_version": schema.get("version"), **coverage}
+
+
+@router.get("/corpora/{cid}/metadata/audit")
+async def get_metadata_audit(
+    cid: str, limit: int = Query(100, ge=1, le=500), session: AsyncSession = Depends(get_session)
+) -> dict:
+    """Provenance trail for the corpus's metadata (teacher-only, D4)."""
+    if not await session.get(Corpus, cid):
+        raise HTTPException(404, "Corpus not found")
+    doc_ids = (
+        (await session.execute(select(Document.id).where(Document.corpus_id == cid)))
+        .scalars()
+        .all()
+    )
+    image_ids = (
+        (
+            await session.execute(
+                select(Image.id)
+                .join(ImageSet, Image.image_set_id == ImageSet.id)
+                .where(ImageSet.corpus_id == cid)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    entity_ids = list(doc_ids) + list(image_ids) + [cid]
+    stmt = (
+        select(MetadataAudit)
+        .where(
+            MetadataAudit.entity_type.in_(["document", "image", "corpus"]),
+            MetadataAudit.entity_id.in_(entity_ids),
+        )
+        .order_by(MetadataAudit.created_at.desc(), MetadataAudit.id.desc())
+        .limit(limit)
+    )
+    rows = (await session.execute(stmt)).scalars().all()
+    return {
+        "corpus_id": cid,
+        "items": [
+            {
+                "id": r.id,
+                "entity_type": r.entity_type,
+                "entity_id": r.entity_id,
+                "action": r.action,
+                "changed": r.changed or {},
+                "origin": r.origin,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in rows
+        ],
+    }
+
+
