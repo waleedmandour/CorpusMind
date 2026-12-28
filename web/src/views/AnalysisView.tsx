@@ -9,6 +9,7 @@
  */
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import SubcorpusSelector from "@/components/SubcorpusSelector";
 import clsx from "clsx";
 
 import { api, exportWithFeedback, type ExportFormat, type ReferenceCorpusEntry, type POSAnalysisResult, type SemanticAnalysisResult, type DiscourseCategory, type SentenceTreeToken, type DepConcordanceRow } from "@/lib/api";
@@ -127,6 +128,9 @@ export function AnalysisView() {
 
   return (
     <div className="analysis">
+      {/* v2.0.13-rc1: one scope selector drives every analysis panel — the api
+          layer injects subcorpus_id into all scoped analysis requests. */}
+      <SubcorpusSelector lang={lang} corpusId={cid} />
       <div className="tool-cards" role="tablist" aria-label={lang === "ar" ? "أدوات التحليل" : "Analysis tools"}>
         {TOOL_CARDS.map((c) => {
           const active = c.id !== null && tab === c.id;

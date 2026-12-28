@@ -532,6 +532,12 @@ export function AssistantView() {
                                 title="Open concordancer"
                               >→ open</button>
                             )}
+                            {/* v2.0.13-rc1 (D-UI5): metadata/coverage evidence
+                                renders a small table from its JSON snippet;
+                                the grounded-badge semantics are untouched. */}
+                            {(ev.kind === "metadata" || ev.kind === "coverage") && (
+                              <EvidenceMiniTable snippet={ev.snippet} />
+                            )}
                           </li>
                         ))}
                       </ul>
@@ -637,6 +643,58 @@ export function AssistantView() {
         )}
       </section>
     </div>
+  );
+}
+
+
+/**
+ * v2.0.13-rc1 (D-UI5): a small table renderer for metadata/coverage evidence
+ * snippets. Parses the (bounded) JSON snippet and renders up to 8 rows of the
+ * first list-valued entry; non-JSON snippets render as plain text. Purely
+ * presentational — it never affects the grounded badge.
+ */
+export function EvidenceMiniTable({ snippet }: { snippet: string }) {
+  const parsed = (() => {
+    try {
+      return JSON.parse(snippet) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  })();
+  if (!parsed || typeof parsed !== "object") {
+    return null;
+  }
+  const listKey = ["values", "groups", "documents", "fields", "subcorpora"].find(
+    (k) => Array.isArray(parsed[k]) && (parsed[k] as unknown[]).length > 0,
+  );
+  const rows = listKey ? (parsed[listKey] as Array<Record<string, unknown>>).slice(0, 8) : [];
+  if (rows.length === 0 || typeof rows[0] !== "object") return null;
+  const cols = Array.from(new Set(rows.flatMap((r) => Object.keys(r)))).slice(0, 5);
+  return (
+    <table
+      className="evidence-mini-table"
+      data-testid="evidence-mini-table"
+      style={{ fontSize: "12px", borderCollapse: "collapse", marginTop: "4px", width: "100%" }}
+    >
+      <thead>
+        <tr>
+          {cols.map((c) => (
+            <th key={c} style={{ textAlign: "left", padding: "2px 6px", borderBottom: "1px solid var(--border)" }}>{c}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => (
+          <tr key={i}>
+            {cols.map((c) => (
+              <td key={c} dir="auto" style={{ padding: "2px 6px", borderBottom: "1px solid var(--border)" }}>
+                {String(r[c] ?? "")}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

@@ -29,6 +29,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import MetadataManager from "@/components/MetadataManager";
 import { TagsetSelector } from "@/components/TagsetSelector";
 import { useDownloadProgress } from "@/store/downloadProgress";
 import {
@@ -1504,6 +1505,11 @@ function DocumentUploader({ cid }: { cid: string }) {
 
 function DocumentList({ cid }: { cid: string }) {
   const qc = useQueryClient();
+  // v2.0.13-rc1 (D-UI): the manager needs the project (schema) and stays
+  // teacher-facing — students keep the read-only list (rule 10).
+  const activeProjectId = useApp((s) => s.activeProjectId);
+  const studentClient = useUI((s) => s.studentClient);
+  const lang = useUI((s) => s.lang);
   const docs = useQuery({
     queryKey: ["documents", cid],
     queryFn: () => api.listDocuments(cid),
@@ -1532,6 +1538,10 @@ function DocumentList({ cid }: { cid: string }) {
   const [showBulkTag, setShowBulkTag] = useState(false);
   const [bulkForm, setBulkForm] = useState({ genre: "", register: "", year: "" });
   const [bulkTagging, setBulkTagging] = useState(false);
+  // v2.0.13-rc1 (D-UI4): metadata manager toggle + the "(uncategorised)"
+  // missing-field filter coming from the coverage panel (D-UI4).
+  const [showMetaManager, setShowMetaManager] = useState(false);
+  const [metaMissingFilter, setMetaMissingFilter] = useState<string | null>(null);
   const [needsRecompile, setNeedsRecompile] = useState(false);
   const [lastCompile, setLastCompile] = useState<{ ok: boolean; msg: string } | null>(null);
   const subcorpora = useQuery({
@@ -1726,6 +1736,18 @@ function DocumentList({ cid }: { cid: string }) {
               + Subcorpus
             </button>
           )}
+          {/* v2.0.13-rc1 (D-UI1/2/4): the metadata manager — schema, coverage,
+              import wizard, exports. Teacher-facing (reads are student-safe,
+              writes are not offered here at all). */}
+          {docCount > 0 && (
+            <button
+              className={clsx("btn-small", showMetaManager ? "btn-primary" : "")}
+              onClick={() => setShowMetaManager(!showMetaManager)}
+              title="Schema, coverage, sidecar import and metadata exports"
+            >
+              # Metadata
+            </button>
+          )}
           {docCount > 0 && (
             <button
               className={clsx("btn-small", notCompiled || needsRecompile ? "btn-primary" : "")}
@@ -1780,6 +1802,17 @@ function DocumentList({ cid }: { cid: string }) {
         </div>
       )}
 
+      {/* v2.0.13-rc1 (D-UI1/D-UI2/D-UI4): the metadata manager — schema
+          table + add field, coverage bars, sidecar import wizard, exports. */}
+      {!studentClient && showMetaManager && docCount > 0 && (
+        <MetadataManager
+          lang={lang}
+          projectId={activeProjectId}
+          corpusId={cid}
+          onFilterMissing={(field) => setMetaMissingFilter(field)}
+        />
+      )}
+
       {/* v1.0.7: bulk (all-files) tagging form */}
       {showBulkTag && docCount > 0 && (
         <div style={{
@@ -1792,9 +1825,22 @@ function DocumentList({ cid }: { cid: string }) {
             Apply the same metadata to every file in the corpus, then recompile.
             Leave a field empty to keep each file's existing value.
           </p>
+          {/* v2.0.13-rc1 (D-UI3, Sketch-Engine-style consistency): previously
+              used genre/register values are suggested on input so tagging
+              stays consistent — case-sensitive keys, suggested values. */}
+          <datalist id="cm-bulk-genre-suggestions">
+            {Array.from(new Set(docs.data?.map((d) => String((d.meta || {}).genre ?? "")).filter((v) => v && v !== "undefined"))).map((v) => (
+              <option key={v} value={v} />
+            ))}
+          </datalist>
+          <datalist id="cm-bulk-register-suggestions">
+            {Array.from(new Set(docs.data?.map((d) => String((d.meta || {}).register ?? "")).filter((v) => v && v !== "undefined"))).map((v) => (
+              <option key={v} value={v} />
+            ))}
+          </datalist>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr auto", gap: "var(--space-2)", marginBottom: "var(--space-2)" }}>
-            <input placeholder="Genre (e.g. news)" value={bulkForm.genre} onChange={(e) => setBulkForm({ ...bulkForm, genre: e.target.value })} style={{ fontSize: "13px" }} />
-            <input placeholder="Register (e.g. academic)" value={bulkForm.register} onChange={(e) => setBulkForm({ ...bulkForm, register: e.target.value })} style={{ fontSize: "13px" }} />
+            <input placeholder="Genre (e.g. news)" list="cm-bulk-genre-suggestions" value={bulkForm.genre} onChange={(e) => setBulkForm({ ...bulkForm, genre: e.target.value })} style={{ fontSize: "13px" }} />
+            <input placeholder="Register (e.g. academic)" list="cm-bulk-register-suggestions" value={bulkForm.register} onChange={(e) => setBulkForm({ ...bulkForm, register: e.target.value })} style={{ fontSize: "13px" }} />
             <input placeholder="Year (e.g. 2024)" value={bulkForm.year} onChange={(e) => setBulkForm({ ...bulkForm, year: e.target.value })} style={{ fontSize: "13px" }} />
             <button className="btn-small btn-primary" onClick={handleBulkTag} disabled={bulkTagging}>
               {bulkTagging ? "Applying…" : `Apply to all ${docCount}`}
@@ -1862,7 +1908,16 @@ function DocumentList({ cid }: { cid: string }) {
             </tr>
           </thead>
           <tbody>
-            {docs.data.map((d) => (
+            {docs.data
+              // v2.0.13-rc1 (D-UI4): clicking an "(uncategorised)" count in the
+              // coverage panel filters the table to the documents MISSING that
+              // field — the missing-value discipline made navigable.
+              .filter((d) => {
+                if (!metaMissingFilter) return true;
+                const v = (d.meta || {})[metaMissingFilter];
+                return v === undefined || v === null || v === "";
+              })
+              .map((d) => (
               <tr key={d.id} style={{ borderBottom: "1px solid var(--border)" }}>
                 <td style={{ padding: "var(--space-2)", fontWeight: 500 }}>{d.filename}</td>
                 <td style={{ padding: "var(--space-2)", color: "var(--text-muted)" }}>{d.format}</td>

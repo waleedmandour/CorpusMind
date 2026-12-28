@@ -725,7 +725,10 @@ export interface ChatRequest {
 }
 
 export interface EvidenceItem {
-  kind: "concordance_line" | "stat" | "image_region" | "tool_result";
+  // v2.0.13-rc1: "metadata" and "coverage" join the evidence kinds (the
+  // engine's Evidence Literal widened; refs meta:<corpus>:field=<k> /
+  // coverage:<corpus>). ConversationTurn.evidence is JSON — additive only.
+  kind: "concordance_line" | "stat" | "image_region" | "tool_result" | "metadata" | "coverage";
   ref: string;
   snippet: string;
 }
@@ -803,6 +806,81 @@ export interface Document {
   meta: Record<string, unknown>;
   created_at: string;
 }
+
+// --------------------------------------------------------------------------- //
+// v2.0.13-rc1: metadata schema / coverage / audit / import report types.
+
+// v2.0.13-rc1: the global per-corpus subcorpus scope (AnalysisView selector).
+import { getSubcorpusScope } from "@/store/subcorpusScope";
+
+// --------------------------------------------------------------------------- //
+
+export interface MetadataSchemaField {
+  key: string;
+  label_en?: string;
+  label_ar?: string;
+  type: "string" | "text" | "integer" | "date" | "language" | "enum";
+  values?: string[];
+  required?: boolean;
+  min?: number | null;
+  max?: number | null;
+  max_length?: number | null;
+  personal_data?: boolean;
+}
+
+export interface MetadataSchema {
+  project_id?: string;
+  version: number;
+  fields: MetadataSchemaField[];
+}
+
+export interface MetadataCoverageField {
+  filled: number;
+  missing: number;
+  total: number;
+  pct: number;
+  label_en?: string;
+  label_ar?: string;
+  type?: string;
+  value_counts_top?: Array<{ value: string; count: number }>;
+  values_hidden?: boolean;
+}
+
+export interface MetadataCoverage {
+  corpus_id: string;
+  schema_version?: number;
+  total_documents: number;
+  fields: Record<string, MetadataCoverageField>;
+  custom_fields: Array<{ key: string; documents: number }>;
+}
+
+export interface MetadataAuditItem {
+  id: number;
+  entity_type: "document" | "image" | "corpus";
+  entity_id: string;
+  action: "update" | "bulk_update" | "import" | "tei_harvest";
+  changed: Record<string, { old: unknown; new: unknown }>;
+  origin: string;
+  created_at: string;
+}
+
+export interface MetadataAudit {
+  corpus_id: string;
+  items: MetadataAuditItem[];
+}
+
+export interface MetadataImportReport {
+  rows_total: number;
+  matched: number;
+  updated: number;
+  skipped: number;
+  unmatched: number;
+  errors: Array<{ row: number; filename: string; field: string; message: string }>;
+  schema_warnings: Array<{ row: number; filename: string; field: string; message: string }>;
+  dry_run: boolean;
+}
+
+// --------------------------------------------------------------------------- //
 
 export interface ConcordanceLine {
   line_id: string;
@@ -2235,6 +2313,43 @@ export const api = {
     jsonFetch<{ ok: boolean; updated: number; meta: Record<string, unknown> }>(
       `/api/v1/corpora/${cid}/documents/meta`, { method: "PATCH", body: JSON.stringify({ meta }) }
     ),
+
+  // ------------------------------------------------------------------ //
+  // v2.0.13-rc1: metadata schema / coverage / audit / import / export.
+  // Reads are student-allowlisted; every WRITE stays teacher-only.
+  // ------------------------------------------------------------------ //
+  getMetadataSchema: (pid: string) =>
+    jsonFetch<MetadataSchema>(`/api/v1/projects/${pid}/metadata/schema`),
+  updateMetadataSchema: (pid: string, schema: { version: number; fields: MetadataSchemaField[] }) =>
+    jsonFetch<{ ok: boolean; project_id: string; schema: MetadataSchema }>(
+      `/api/v1/projects/${pid}/metadata/schema`,
+      { method: "PUT", body: JSON.stringify(schema) }
+    ),
+  getMetadataCoverage: (cid: string) =>
+    jsonFetch<MetadataCoverage>(`/api/v1/corpora/${cid}/metadata/coverage`),
+  getMetadataAudit: (cid: string, limit = 100) =>
+    jsonFetch<MetadataAudit>(`/api/v1/corpora/${cid}/metadata/audit?limit=${limit}`),
+  // Import wizard: dry_run defaults to true engine-side; the UI always
+  // previews first and applies explicitly with dry_run=false.
+  importMetadata: (
+    cid: string,
+    file: File,
+    opts?: { matchKey?: "filename" | "basename" | "stem"; dryRun?: boolean; encoding?: string }
+  ) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    if (opts?.matchKey) fd.append("match_key", opts.matchKey);
+    fd.append("dry_run", String(opts?.dryRun ?? true));
+    if (opts?.encoding) fd.append("encoding", opts.encoding);
+    return jsonFetch<MetadataImportReport>(`/api/v1/corpora/${cid}/documents/import-metadata`, {
+      method: "POST",
+      body: fd,
+    });
+  },
+  exportMetadataUrl: (cid: string, fmt: "xlsx" | "csv" | "json" = "xlsx") =>
+    `/api/v1/corpora/${cid}/export/metadata.${fmt}`,
+  exportSubcorpusMembershipUrl: (cid: string) =>
+    `/api/v1/corpora/${cid}/export/subcorpus-membership.xlsx`,
   // v0.1.19: subcorpus management
   listSubcorpora: (cid: string) =>
     jsonFetch<Subcorpus[]>(`/api/v1/corpora/${cid}/subcorpora`),
@@ -2273,6 +2388,9 @@ export const api = {
         ...(sort && sort.length ? { sort } : {}),
         ...(random_sample ? { random_sample, sample_seed } : {}),
         ...(normalize_arabic ? { normalize_arabic: true } : {}),
+        // v2.0.13-rc1: the global subcorpus scope selector (AnalysisView) applies
+        // to every analysis unless a panel explicitly scoped the request.
+        ...(getSubcorpusScope(cid) ? { subcorpus_id: getSubcorpusScope(cid) } : {}),
       }),
     }),
 
@@ -2385,7 +2503,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ unit, min_freq, limit, include_punct,
         ...(stopword_list_id ? { stopword_list_id } : {}),
-        ...(normalize_arabic ? { normalize_arabic: true } : {}) }),
+        ...(normalize_arabic ? { normalize_arabic: true } : {}),
+        ...(getSubcorpusScope(cid) ? { subcorpus_id: getSubcorpusScope(cid) } : {}) }),
     }),
 
   collocations: (cid: string, node: string, level: "word" | "lemma" = "word",
@@ -2403,6 +2522,7 @@ export const api = {
         ...(opts?.pos_exclude?.length ? { pos_exclude: opts.pos_exclude } : {}),
         ...(opts?.stopword_list_id ? { stopword_list_id: opts.stopword_list_id } : {}),
         ...(opts?.normalize_arabic ? { normalize_arabic: true } : {}),
+        ...(getSubcorpusScope(cid) ? { subcorpus_id: getSubcorpusScope(cid) } : {}),
       }),
     }),
 
@@ -2427,13 +2547,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ reference_corpus_id, min_freq, limit,
         ...(stopword_list_id ? { stopword_list_id } : {}),
-        ...(normalize_arabic ? { normalize_arabic: true } : {}) }),
+        ...(normalize_arabic ? { normalize_arabic: true } : {}),
+        ...(getSubcorpusScope(cid) ? { subcorpus_id: getSubcorpusScope(cid) } : {}) }),
     }),
 
   dispersion: (cid: string, term: string, level: "word" | "lemma" = "word") =>
     jsonFetch<DispersionResult>(`/api/v1/corpora/${cid}/dispersion`, {
       method: "POST",
-      body: JSON.stringify({ term, level }),
+      body: JSON.stringify({ term, level,
+        ...(getSubcorpusScope(cid) ? { subcorpus_id: getSubcorpusScope(cid) } : {}) }),
     }),
 
   // --- v1.0.1: word lists, document stats, readability, group pivot ---
