@@ -37,6 +37,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 import urllib.parse
 from datetime import UTC, datetime
 from typing import Literal
@@ -44,6 +45,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.corpora import resolve_subcorpus_document_ids
@@ -855,3 +857,362 @@ def _media_for_fmt(fmt: str) -> str:
         "txt": "text/plain; charset=utf-8",
         "json": "application/json; charset=utf-8",
     }.get(fmt, "application/octet-stream")
+
+
+# --------------------------------------------------------------------------- #
+# v2.0.13-rc1 (Workstream C): metadata OUT — sheet export + subcorpus
+# membership export. TEI round-trip is deliberately NOT implemented in rc1
+# (see docs/METADATA_TEI_ROUNDTRIP_TODO.md) — a half-correct TEI writer would
+# be worse than none.
+# --------------------------------------------------------------------------- #
+
+
+async def _metadata_rows(
+    session: AsyncSession, cid: str
+) -> tuple[list[str], list[list], list[str]]:
+    """Build the metadata sheet: document_id, filename, format, encoding,
+    tokens, detected_language + every schema field in schema order + custom
+    fields sorted. Missing = empty cell (never the string "None").
+    ``personal_data`` fields are excluded (D5) unless include_personal."""
+    from sqlalchemy import select as _select
+
+    from stats.service import _latest_version_id
+    from storage.metadata import ensure_default_schema, personal_data_keys
+    from storage.models import Document, Project, Token
+
+    corpus = await session.get(Corpus, cid)
+    if corpus is None:
+        raise HTTPException(404, "Corpus not found")
+    project = (
+        await session.get(Project, corpus.project_id)
+        if corpus.project_id
+        else None
+    )
+    schema = ensure_default_schema(project) if project is not None else {"version": 1, "fields": []}
+    personal = personal_data_keys(schema)
+
+    docs = (
+        (await session.execute(_select(Document).where(Document.corpus_id == cid)))
+        .scalars()
+        .all()
+    )
+    vid = await _latest_version_id(session, cid)
+    tokens_by_doc: dict[str, int] = {}
+    if vid:
+        rows = (
+            await session.execute(
+                _select(Token.document_id, func.count(Token.id))
+                .where(Token.version_id == vid)
+                .group_by(Token.document_id)
+            )
+        ).all()
+        tokens_by_doc = {doc_id: n for doc_id, n in rows}
+
+    schema_fields = [f["key"] for f in schema.get("fields", []) if f["key"] not in personal]
+    schema_keys = {f["key"] for f in schema.get("fields", [])}
+    custom_keys: set[str] = set()
+    for d in docs:
+        for k in (d.meta or {}).keys():
+            if k not in schema_keys:
+                custom_keys.add(k)
+    custom_sorted = sorted(custom_keys - set(personal))
+
+    headers = ["document_id", "filename", "format", "encoding", "tokens",
+               "detected_language", *schema_fields, *custom_sorted]
+    out: list[list] = []
+    for d in docs:
+        meta = dict(d.meta or {})
+        row: list = [
+            d.id,
+            d.filename,
+            d.format,
+            d.encoding,
+            tokens_by_doc.get(d.id, 0),
+            d.detected_language or "",
+        ]
+        for key in (*schema_fields, *custom_sorted):
+            value = meta.get(key)
+            row.append("" if value in (None, "") else value)
+        out.append(row)
+    return headers, out, [f["key"] for f in schema.get("fields", []) if f["key"] in personal]
+
+
+@router.post("/corpora/{cid}/export/metadata.xlsx")
+async def export_metadata_sheet_xlsx(
+    cid: str, session: AsyncSession = Depends(get_session)
+) -> StreamingResponse:
+    """Document metadata sheet, Excel format (v2.0.13-rc1 C1)."""
+    return await _metadata_response(cid, "xlsx", session)
+
+
+@router.post("/corpora/{cid}/export/metadata.csv")
+async def export_metadata_sheet_csv(
+    cid: str, session: AsyncSession = Depends(get_session)
+) -> StreamingResponse:
+    """Document metadata sheet, CSV format (v2.0.13-rc1 C1)."""
+    return await _metadata_response(cid, "csv", session)
+
+
+@router.post("/corpora/{cid}/export/metadata.json")
+async def export_metadata_sheet_json(
+    cid: str, session: AsyncSession = Depends(get_session)
+) -> StreamingResponse:
+    """Document metadata sheet, JSON format (v2.0.13-rc1 C1)."""
+    return await _metadata_response(cid, "json", session)
+
+
+async def _metadata_response(cid: str, fmt: str, session: AsyncSession) -> StreamingResponse:
+    """Shared builder for the metadata sheet routes (C1)."""
+    headers, rows, excluded = await _metadata_rows(session, cid)
+    data, media_type, ext = _serialize(fmt, "metadata", headers, rows)
+    response = _make_response(
+        data, media_type, f"metadata-{datetime.now(UTC):%Y%m%d}.{ext}"
+    )
+    if excluded:
+        response.headers["X-Excluded-Personal-Fields"] = ",".join(excluded)
+    return response
+
+
+@router.post("/corpora/{cid}/export/metadata")
+async def export_metadata_sheet_fmt(
+    cid: str, fmt: Literal["xlsx", "csv", "json"] = Query("xlsx"),
+    session: AsyncSession = Depends(get_session),
+) -> StreamingResponse:
+    """Document metadata sheet with an explicit ``?fmt=`` parameter — the
+    same rows as the dotted routes, following the repo's ?fmt= convention."""
+    headers, rows, excluded = await _metadata_rows(session, cid)
+    data, media_type, ext = _serialize(fmt, "metadata", headers, rows)
+    response = _make_response(
+        data, media_type, f"metadata-{datetime.now(UTC):%Y%m%d}.{ext}"
+    )
+    if excluded:
+        response.headers["X-Excluded-Personal-Fields"] = ",".join(excluded)
+    return response
+
+
+@router.get("/corpora/{cid}/metadata/datacite")
+async def get_metadata_datacite(
+    cid: str, session: AsyncSession = Depends(get_session)
+) -> dict:
+    """DataCite 4.x metadata for the corpus (v2.0.13-rc1 C4).
+
+    Emits the DataCite mandatory properties (creators, titles, publisher,
+    publicationYear, resourceType, subjects) derived from live document
+    metadata so the existing Zenodo DOI flow (docs/ZENODO_DOI_GUIDE.md) can
+    consume the payload. The DOI identifier uses the standard ``:tbd``
+    placeholder until Zenodo mints the real one. ``personal_data`` schema
+    fields never feed the payload (D5) — authors only become creators when
+    the project schema does not mark the ``author`` field as personal.
+
+    Allowlisted read (metadata READ stays on the student allowlist, rule 10).
+    """
+    from sqlalchemy import select as _select
+
+    from storage.metadata import ensure_default_schema, personal_data_keys
+    from storage.models import Document, Project
+
+    corpus = await session.get(Corpus, cid)
+    if corpus is None:
+        raise HTTPException(404, "Corpus not found")
+    project = (
+        await session.get(Project, corpus.project_id) if corpus.project_id else None
+    )
+    schema = (
+        ensure_default_schema(project) if project is not None else {"version": 1, "fields": []}
+    )
+    personal = personal_data_keys(schema)
+
+    metas = (
+        (await session.execute(
+            _select(Document.meta).where(Document.corpus_id == cid)
+        ))
+        .scalars()
+        .all()
+    )
+
+    def _clean(value: object) -> str:
+        return str(value).strip() if value is not None else ""
+
+    # creators — distinct author values in document order (skipped when the
+    # project schema marks author as personal data, D5).
+    authors: list[str] = []
+    if "author" not in personal:
+        for meta in metas:
+            name = _clean((meta or {}).get("author"))
+            if name and name not in authors:
+                authors.append(name)
+    creators = [{"name": a} for a in authors]
+
+    # publicationYear — minimum year found in meta: the integer ``year``
+    # field or the leading year of an ISO ``date`` value.
+    years: list[int] = []
+    for meta in metas:
+        meta = meta or {}
+        raw_year = meta.get("year")
+        if isinstance(raw_year, int) and 1400 <= raw_year <= 2100:
+            years.append(raw_year)
+        elif isinstance(raw_year, str) and raw_year.strip().isdigit():
+            y = int(raw_year.strip())
+            if 1400 <= y <= 2100:
+                years.append(y)
+        date_val = _clean(meta.get("date"))
+        m = re.match(r"^(\d{4})", date_val)
+        if m and 1400 <= int(m.group(1)) <= 2100:
+            years.append(int(m.group(1)))
+    publication_year = min(years) if years else None
+
+    # subjects — distinct genre/register values (corpus-level columns plus
+    # per-document metadata, excluding personal-data fields).
+    subject_values: list[str] = []
+    for value in (corpus.genre, _clean(getattr(corpus, "register", None) or "")):
+        v = _clean(value)
+        if v and v not in subject_values:
+            subject_values.append(v)
+    for meta in metas:
+        for key in ("genre", "register"):
+            if key in personal:
+                continue
+            v = _clean((meta or {}).get(key))
+            if v and v not in subject_values:
+                subject_values.append(v)
+    subjects = [{"subject": v} for v in subject_values]
+
+    datacite: dict = {
+        "identifier": {"identifier": ":tbd", "identifierType": "DOI"},
+        "creators": creators,
+        "titles": [{"title": corpus.name}],
+        "publisher": project.name if project is not None else "CorpusMind",
+        "publicationYear": publication_year,
+        "resourceType": {"resourceTypeGeneral": "Dataset", "resourceType": "Corpus"},
+        "subjects": subjects,
+    }
+    if corpus.language:
+        datacite["language"] = corpus.language
+    log.info(
+        "metadata_datacite_export",
+        corpus_id=cid,
+        creators=len(creators),
+        subjects=len(subjects),
+        publication_year=publication_year,
+    )
+    return {"corpus_id": cid, "datacite": datacite}
+
+
+@router.post("/corpora/{cid}/export/subcorpus-membership.xlsx")
+async def export_subcorpus_membership(
+    cid: str, session: AsyncSession = Depends(get_session)
+) -> StreamingResponse:
+    """One sheet per saved subcorpus listing its documents (C2) — researchers
+    need this to document their sampling frames (S1). Sheets carry the
+    filter criteria verbatim so membership is reproducible."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from sqlalchemy import select as _select
+
+    from storage.models import Document, Subcorpus
+
+    corpus = await session.get(Corpus, cid)
+    if corpus is None:
+        raise HTTPException(404, "Corpus not found")
+    subs = (
+        (await session.execute(
+            _select(Subcorpus).where(Subcorpus.corpus_id == cid).order_by(Subcorpus.created_at)
+        ))
+        .scalars()
+        .all()
+    )
+    docs = (
+        (await session.execute(
+            _select(Document).where(Document.corpus_id == cid).order_by(Document.filename)
+        ))
+        .scalars()
+        .all()
+    )
+
+    wb = Workbook()
+    header_font = Font(bold=True, color="FFFFFF")
+    header_fill = PatternFill(start_color="0B6E4F", end_color="0B6E4F", fill_type="solid")
+
+    def _fill_sheet(ws, headers: list[str], rows: list[list]) -> None:
+        ws.append(headers)
+        for cell in ws[1]:
+            cell.font = header_font
+            cell.fill = header_fill
+            cell.alignment = Alignment(horizontal="left", vertical="center")
+        for r in rows:
+            ws.append(r)
+
+    if not subs:
+        ws = wb.active
+        ws.title = "subcorpora"
+        _fill_sheet(ws, ["message"], [["This corpus has no saved subcorpora."]])
+    else:
+        used_names: set[str] = set()
+        for sc in subs:
+            base = re.sub(r"[^\w-]+", "-", sc.name)[:28].strip("-") or "subcorpus"
+            name = base
+            i = 2
+            while name in used_names:
+                name = f"{base[:26]}-{i}"
+                i += 1
+            used_names.add(name)
+            ws = wb.create_sheet(title=name)
+            criteria = json.dumps(sc.filter_criteria or {}, ensure_ascii=False)
+            _fill_sheet(
+                ws,
+                ["subcorpus_id", "name", "filter_criteria", "document_id", "filename"],
+                [
+                    [sc.id, sc.name, criteria, d.id, d.filename]
+                    for d in _matching_documents(sc, docs)
+                ],
+            )
+        # Summary sheet first.
+        ws0 = wb.create_sheet(title="summary", index=0)
+        _fill_sheet(
+            ws0,
+            ["subcorpus", "criteria", "documents"],
+            [
+                [sc.name, json.dumps(sc.filter_criteria or {}, ensure_ascii=False),
+                 sum(1 for _ in _matching_documents(sc, docs))]
+                for sc in subs
+            ],
+        )
+    buf = io.BytesIO()
+    wb.save(buf)
+    return _make_response(
+        buf.getvalue(),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "subcorpus-membership.xlsx",
+    )
+
+
+def _matching_documents(sc, docs) -> list:
+    """Resolve one subcorpus's criteria against the pre-fetched documents
+    (pure-Python mirror of resolve_subcorpus_document_ids' meta matching)."""
+    criteria = sc.filter_criteria or {}
+    if criteria.get("kind") == "cql":
+        return []  # CQL membership is token-level; re-resolve via the API.
+    out = []
+    for d in docs:
+        meta = d.meta or {}
+        ok = True
+        for key, value in criteria.items():
+            if key == "year_min":
+                ok = ok and str(meta.get("year", "")) >= str(value)
+            elif key == "year_max":
+                ok = ok and str(meta.get("year", "")) <= str(value)
+            elif key.endswith("_in"):
+                base = key[: -len("_in")]
+                values = value if isinstance(value, list) else [value]
+                ok = ok and str(meta.get(base)) in [str(v) for v in values]
+            elif key.endswith("_exists"):
+                base = key[: -len("_exists")]
+                present = base in meta and meta.get(base) is not None
+                ok = ok and (present if value else not present)
+            else:
+                ok = ok and str(meta.get(key)) == str(value)
+            if not ok:
+                break
+        if ok:
+            out.append(d)
+    return out

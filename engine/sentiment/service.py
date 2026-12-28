@@ -95,11 +95,15 @@ class SentimentResult:
     top_emotional: list[dict] = field(default_factory=list)
 
 
-async def _load_parses(session: AsyncSession, version_id: str) -> list[list[dict]]:
+async def _load_parses(
+    session: AsyncSession, version_id: str,
+    document_ids: list[str] | None = None,
+) -> list[list[dict]]:
     """Load tokens with their dep head/rel, grouped by sentence.
 
     Mirrors discourse.service._load_parses (same ordering, same keys) so
     the sentiment lens and the discourse lenses always see identical data.
+    v2.0.13-rc1: optional document scoping for subcorpus filtering.
     """
     stmt = (
         select(
@@ -115,6 +119,8 @@ async def _load_parses(session: AsyncSession, version_id: str) -> list[list[dict
         .where(Token.version_id == version_id)
         .order_by(Token.document_id, Token.sentence_idx, Token.token_idx)
     )
+    if document_ids is not None:
+        stmt = stmt.where(Token.document_id.in_(document_ids))
     rows = (await session.execute(stmt)).all()
     sentences: dict[tuple[str, int], list[dict]] = defaultdict(list)
     for doc_id, sent_idx, tok_idx, text, lemma, pos, dep_head, dep_rel in rows:
@@ -277,6 +283,8 @@ async def compute_sentiment(
     corpus_id: str,
     *,
     language: str | None = None,
+    # v2.0.13-rc1: subcorpus scoping — every analysis either filters or errors.
+    document_ids: list[str] | None = None,
 ) -> SentimentResult:
     """Layered sentiment per sentence (§8.18, v1.2.8 review #8).
 
@@ -320,7 +328,7 @@ async def compute_sentiment(
             emotion_mentions={e: 0 for e in EMOTIONS},
         )
 
-    sentences = await _load_parses(session, version_id)
+    sentences = await _load_parses(session, version_id, document_ids=document_ids)
 
     pos_count = neg_count = neu_count = 0
     total_score = 0.0

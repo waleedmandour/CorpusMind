@@ -39,7 +39,8 @@ from stats.measures import (
     split_keywords_by_direction,
     t_score,
 )
-from storage.models import AnnotationVersion, Corpus, Document, Token
+from storage.metadata import UNCATEGORISED
+from storage.models import AnnotationVersion, Corpus, Document, Project, Token
 
 log = get_logger(__name__)
 
@@ -1784,6 +1785,11 @@ async def compute_keyness(
     measures: list[str] | None = None,
     limit: int = 100,
     target_document_ids: list[str] | None = None,
+    # v2.0.13-rc1 (E3/F-impl-2): the reference side can now also be scoped to
+    # a document set (a subcorpus or a metadata-matched group) — e.g.
+    # "news vs academic WITHIN the same corpus". None keeps the whole
+    # reference corpus (previous behavior, unchanged).
+    reference_document_ids: list[str] | None = None,
     stopword_set: set[str] | None = None,
     normalize_arabic: bool = False,
     normalize: bool | None = None,
@@ -1873,7 +1879,7 @@ async def compute_keyness(
         return counter
 
     target_freqs = await _freqs(target_vid, target_document_ids)
-    ref_freqs = await _freqs(ref_vid)
+    ref_freqs = await _freqs(ref_vid, reference_document_ids)
     # True corpus sizes over the (stoplist-adjusted) vocabulary — independent
     # of min_freq, so size-dependent measures (log-likelihood, χ², Log Ratio,
     # %DIFF, odds ratio) are not biased against rare words and stopwords.
@@ -1974,6 +1980,9 @@ async def compute_dispersion(
     term: str,
     *,
     level: Literal["word", "lemma"] = "word",
+    # v2.0.13-rc1 (F-impl-2): dispersion across a SUBCORPUS's documents —
+    # parts are the restricted document set; formulas unchanged.
+    document_ids: list[str] | None = None,
 ) -> DispersionResult:
     """Dispersion across documents (corpus parts).
 
@@ -2010,18 +2019,24 @@ async def compute_dispersion(
         .where(Token.version_id == version_id, term_cond)
         .group_by(Token.document_id)
     )
+    if document_ids is not None:
+        stmt = stmt.where(Token.document_id.in_(document_ids))
     per_doc_counter: Counter = Counter()
     for doc_id, cnt in (await session.execute(stmt)).all():
         per_doc_counter[doc_id] = cnt
 
     # All documents as parts, with per-document token counts as part sizes
     docs_stmt = select(Document.id).where(Document.corpus_id == corpus_id)
+    if document_ids is not None:
+        docs_stmt = docs_stmt.where(Document.id.in_(document_ids))
     all_doc_ids = [r[0] for r in (await session.execute(docs_stmt)).all()]
     size_stmt = (
         select(Token.document_id, func.count(Token.id))
         .where(Token.version_id == version_id, _is_real_token())
         .group_by(Token.document_id)
     )
+    if document_ids is not None:
+        size_stmt = size_stmt.where(Token.document_id.in_(document_ids))
     doc_sizes = {doc_id: cnt for doc_id, cnt in (await session.execute(size_stmt)).all()}
     per_part = [per_doc_counter.get(did, 0) for did in all_doc_ids]
     sizes = [doc_sizes.get(did, 0) for did in all_doc_ids]
@@ -2170,6 +2185,239 @@ async def compute_corpus_readability(
     return panel
 
 
+# --------------------------------------------------------------------------- #
+# v2.0.13-rc1 (E2): balanced-comparison guard (S1 accuracy).
+#
+# Statistics are UNCHANGED: this helper only attaches size metadata to
+# responses so an answer built on a 3-document "group" carries its own
+# instability warning instead of passing as a finding. The thresholds are
+# HEURISTICS, not cited constants — they read from settings
+# (CORPUSMIND_COMPARISON_MIN_DOCS / _MIN_TOKENS, defaults 5 / 2,000) so a
+# study can justify its own cut-offs.
+# --------------------------------------------------------------------------- #
+
+
+def _comparison_thresholds() -> tuple[int, int]:
+    """(min_docs, min_tokens) from settings — lazy import (settings → storage
+    is a leaf; stats imports it lazily to keep the import graph simple)."""
+    try:
+        from app.settings import get_settings
+
+        s = get_settings()
+        return int(s.comparison_min_docs), int(s.comparison_min_tokens)
+    except Exception:
+        return 5, 2_000
+
+
+def comparison_thresholds() -> dict:
+    """The active thresholds, echoed in responses so every consumer sees the
+    cut-offs that produced a warning."""
+    docs, tokens = _comparison_thresholds()
+    return {"min_docs": docs, "min_tokens": tokens}
+
+
+def build_comparison_meta(
+    *,
+    target_docs: int,
+    target_tokens: int,
+    reference_docs: int,
+    reference_tokens: int,
+) -> dict:
+    """Size metadata + instability warning for any target-vs-reference
+    comparison. ``warning`` is present when either side falls below the
+    configured thresholds — the caller reports it verbatim, never drops it."""
+    min_docs, min_tokens = _comparison_thresholds()
+    meta: dict = {
+        "target": {"docs": int(target_docs), "tokens": int(target_tokens)},
+        "reference": {"docs": int(reference_docs), "tokens": int(reference_tokens)},
+        "thresholds": {"min_docs": min_docs, "min_tokens": min_tokens},
+    }
+    small_sides = []
+    if target_docs < min_docs or target_tokens < min_tokens:
+        small_sides.append("target")
+    if reference_docs < min_docs or reference_tokens < min_tokens:
+        small_sides.append("reference")
+    if small_sides:
+        meta["warning"] = (
+            "results unstable at this sample size — treat as exploratory "
+            f"({' and '.join(small_sides)} below the {min_docs}-document / "
+            f"{min_tokens:,}-token threshold)"
+        )
+    return meta
+
+
+# --------------------------------------------------------------------------- #
+# v2.0.13-rc1: PER-TEXT group comparison (Brezina & Meyerhoff 2014).
+#
+# Pooled-token frequencies hide between-text variation: a corpus-internal
+# comparison built on aggregate counts treats every token as independent and
+# overstates significance (Brezina & Meyerhoff 2014, "Significance or
+# importance?"). The comparison below uses PER-TEXT rates (per million) as
+# the observations: Mann–Whitney U for two groups, Kruskal–Wallis H for
+# three or more, each with an effect size. scipy is an existing engine
+# dependency (pyproject `scipy>=1.13`, spec hiddenimports) — no new package.
+# --------------------------------------------------------------------------- #
+
+
+def per_text_effect_size_mw(u: float, n1: int, n2: int) -> dict:
+    """Rank-biserial r for Mann–Whitney: r = 2*U1/(n1*n2) − 1 (negative when
+    the second group tends to larger values). Bounded [−1, 1]."""
+    if n1 <= 0 or n2 <= 0:
+        return {"name": "rank_biserial", "value": 0.0}
+    r = 2.0 * float(u) / (n1 * n2) - 1.0
+    return {"name": "rank_biserial", "value": round(max(-1.0, min(1.0, r)), 4)}
+
+
+def per_text_effect_size_kw(h: float, n: int, k: int) -> dict:
+    """Epsilon-squared for Kruskal–Wallis: ε² = H / (n − 1) (Tomczak &
+    Tomczak 2014). Bounded [0, 1]."""
+    if n <= 1:
+        return {"name": "epsilon_squared", "value": 0.0}
+    value = max(0.0, min(1.0, float(h) / (n - 1)))
+    return {"name": "epsilon_squared", "value": round(value, 4)}
+
+
+async def compute_per_text_comparison(
+    session: AsyncSession,
+    corpus_id: str,
+    meta_field: str,
+    term: str,
+    *,
+    unit: str = "word",
+    document_ids: list[str] | None = None,
+    doc_groups: dict[str, str] | None = None,
+) -> dict:
+    """Per-text rate comparison of ONE term across the metadata groups.
+
+    Observations are per-DOCUMENT rates (term freq ÷ document tokens × 1e6),
+    NOT pooled counts. Two groups → Mann–Whitney U (exact when n ≤ 8 per
+    group, normal approximation otherwise) + rank-biserial r; three or more
+    → Kruskal–Wallis H + ε². Documents missing the field or holding no
+    tokens are excluded (reported honestly)."""
+    from statistics import median as _median
+
+    from scipy import stats as _sp_stats
+
+    version_id = await _latest_version_id(session, corpus_id)
+    if not version_id:
+        return {"term": term, "unit": unit, "groups": [], "note": "no annotation version"}
+
+    if doc_groups is None:
+        docs_stmt = select(Document.id, Document.meta).where(Document.corpus_id == corpus_id)
+        if document_ids is not None:
+            docs_stmt = docs_stmt.where(Document.id.in_(document_ids))
+        doc_groups = {}
+        for doc_id, meta in (await session.execute(docs_stmt)).all():
+            value = (meta or {}).get(meta_field)
+            doc_groups[doc_id] = str(value) if value not in (None, "") else UNCATEGORISED
+
+    col = {"word": Token.text, "lemma": Token.lemma, "pos": Token.pos}.get(unit, Token.text)
+    term_cond = func.lower(col) == term.lower()
+    tok_stmt = (
+        select(Token.document_id, func.count(Token.id))
+        .where(Token.version_id == version_id, term_cond)
+        .group_by(Token.document_id)
+    )
+    if document_ids is not None:
+        tok_stmt = tok_stmt.where(Token.document_id.in_(document_ids))
+    term_counts = {doc_id: cnt for doc_id, cnt in (await session.execute(tok_stmt)).all()}
+
+    size_stmt = (
+        select(Token.document_id, func.count(Token.id))
+        .where(Token.version_id == version_id, _is_real_token())
+        .group_by(Token.document_id)
+    )
+    if document_ids is not None:
+        size_stmt = size_stmt.where(Token.document_id.in_(document_ids))
+    doc_sizes = {doc_id: cnt for doc_id, cnt in (await session.execute(size_stmt)).all()}
+
+    rates: dict[str, list[float]] = {}
+    for doc_id, group in doc_groups.items():
+        n = doc_sizes.get(doc_id, 0)
+        if n <= 0:
+            continue
+        rate = term_counts.get(doc_id, 0) / n * 1_000_000
+        rates.setdefault(group, []).append(rate)
+
+    group_names = sorted(rates.keys())
+    groups_out = [
+        {
+            "group": g,
+            "docs": len(rates[g]),
+            "mean_rate_per_million": round(sum(rates[g]) / len(rates[g]), 2) if rates[g] else 0.0,
+            "median_rate_per_million": round(float(_median(rates[g])), 2) if rates[g] else 0.0,
+        }
+        for g in group_names
+    ]
+
+    usable = [(g, rs) for g, rs in rates.items() if len(rs) >= 1]
+    if len(usable) < 2:
+        return {
+            "term": term,
+            "unit": unit,
+            "groups": groups_out,
+            "test": None,
+            "note": "Not enough documents with tokens for a per-text test.",
+        }
+
+    try:
+        if len(usable) == 2:
+            g1, rs1 = usable[0]
+            g2, rs2 = usable[1]
+            res = _sp_stats.mannwhitneyu(rs1, rs2, alternative="two-sided", method="auto")
+            u_stat, p_value = float(res.statistic), float(res.pvalue)
+            # scipy's U corresponds to the FIRST sample — rank-biserial from U1.
+            effect = per_text_effect_size_mw(u_stat, len(rs1), len(rs2))
+            test_out = {
+                "name": "mannwhitney",
+                "groups": [g1, g2],
+                "statistic": {"name": "U", "value": round(u_stat, 2)},
+                "p": round(p_value, 6),
+                "effect_size": effect,
+                "note": (
+                    "Per-text rates (per million), Mann–Whitney U two-sided — "
+                    "between-text variation is respected (Brezina & Meyerhoff "
+                    "2014). Effect size: rank-biserial r."
+                ),
+            }
+        else:
+            samples = [rs for _, rs in usable]
+            h_stat, p_value = _sp_stats.kruskal(*samples)
+            n_total = sum(len(rs) for rs in samples)
+            effect = per_text_effect_size_kw(float(h_stat), n_total, len(samples))
+            test_out = {
+                "name": "kruskal_wallis",
+                "groups": [g for g, _ in usable],
+                "statistic": {"name": "H", "value": round(float(h_stat), 4)},
+                "p": round(float(p_value), 6),
+                "effect_size": effect,
+                "note": (
+                    "Per-text rates (per million), Kruskal–Wallis H — "
+                    "between-text variation is respected (Brezina & Meyerhoff "
+                    "2014). Effect size: ε² = H/(n−1)."
+                ),
+            }
+    except ValueError as e:
+        # Degenerate samples (all identical rates, n too small for the exact
+        # permutation set) — honest note instead of a fake test result.
+        return {
+            "term": term,
+            "unit": unit,
+            "groups": groups_out,
+            "test": None,
+            "note": f"Per-text test not computable for this sample: {e}",
+        }
+
+    min_docs, _ = _comparison_thresholds()
+    small = [g for g, rs in usable if len(rs) < min_docs]
+    if small:
+        test_out["warning"] = (
+            f"groups below the {min_docs}-document threshold: {', '.join(small)} — "
+            "treat as exploratory"
+        )
+    return {"term": term, "unit": unit, "groups": groups_out, "test": test_out}
+
+
 async def compute_group_frequency(
     session: AsyncSession,
     corpus_id: str,
@@ -2180,6 +2428,7 @@ async def compute_group_frequency(
     limit: int = 200,
     document_ids: list[str] | None = None,
     stopword_set: set[str] | None = None,
+    date_part: str | None = None,
 ) -> dict:
     """Frequency pivot by a metadata variable (genre, year, register, …).
 
@@ -2187,20 +2436,87 @@ async def compute_group_frequency(
     ``Document.meta[meta_field]`` (missing values become '(uncategorised)'),
     and per-group raw + per-million frequencies are returned side by side
     so categories can be compared directly.
+
+    v2.0.13-rc1 (E1):
+      * ``date_part="year"|"year_month"`` buckets a DATE field's ISO values;
+      * ``groups_meta`` echoes the field's schema type + coverage percentage
+        so every consumer can read group sizes against data completeness;
+      * group ORDER follows the profile: enum values in schema order,
+        integer years ascending, date buckets ascending, free fields by
+        token frequency. "(uncategorised)" keeps its exact spelling and is
+        ordered FIRST so it never masquerades as a category.
     """
     if unit not in ("word", "lemma", "pos"):
         unit = "word"
+    if date_part not in (None, "year", "year_month"):
+        date_part = None
+
+    # v2.0.13-rc1: the project profile decides the field's type/order.
+    field_type: str | None = None
+    schema_order: list[str] | None = None
+    try:
+        corpus = await session.get(Corpus, corpus_id)
+        project = (
+            await session.get(Project, corpus.project_id)
+            if corpus is not None and corpus.project_id
+            else None
+        )
+        if project is not None:
+            from storage.metadata import ensure_default_schema
+
+            schema = ensure_default_schema(project)
+            for f in schema.get("fields", []):
+                if f.get("key") == meta_field:
+                    field_type = f.get("type")
+                    schema_order = [str(v) for v in f.get("values", [])]
+                    break
+    except Exception:
+        field_type = None
+
     version_id = await _latest_version_id(session, corpus_id)
     if not version_id:
-        return {"meta_field": meta_field, "unit": unit, "groups": [], "rows": []}
+        return {
+            "meta_field": meta_field,
+            "unit": unit,
+            "groups": [],
+            "rows": [],
+            "groups_meta": {"field": meta_field, "type": field_type, "coverage": None},
+        }
 
     docs_stmt = select(Document.id, Document.meta).where(Document.corpus_id == corpus_id)
     if document_ids is not None:
         docs_stmt = docs_stmt.where(Document.id.in_(document_ids))
     doc_group: dict[str, str] = {}
+    doc_metas: dict[str, dict] = {}
     for doc_id, meta in (await session.execute(docs_stmt)).all():
-        value = (meta or {}).get(meta_field)
-        doc_group[doc_id] = str(value) if value not in (None, "") else "(uncategorised)"
+        meta = meta or {}
+        doc_metas[doc_id] = meta
+        value = meta.get(meta_field)
+        if value in (None, ""):
+            doc_group[doc_id] = UNCATEGORISED
+        elif field_type == "date" and date_part:
+            s = str(value)
+            if date_part == "year":
+                doc_group[doc_id] = s[:4] if len(s) >= 4 and s[:4].isdigit() else UNCATEGORISED
+            else:
+                doc_group[doc_id] = s[:7] if len(s) >= 7 and s[:4].isdigit() else UNCATEGORISED
+        else:
+            doc_group[doc_id] = str(value)
+
+    # E1: coverage for the pivot field (over the WHOLE corpus, not just the
+    # restricted scope — completeness is a corpus-design property).
+    coverage_pct: float | None = None
+    try:
+        all_meta_rows = (
+            (await session.execute(select(Document.meta).where(Document.corpus_id == corpus_id)))
+            .scalars()
+            .all()
+        )
+        all_metas = [m or {} for m in all_meta_rows]
+        filled = sum(1 for m in all_metas if m.get(meta_field) not in (None, ""))
+        coverage_pct = round(filled / len(all_metas) * 100, 1) if all_metas else 0.0
+    except Exception:
+        coverage_pct = None
 
     col = {"word": Token.text, "lemma": Token.lemma, "pos": Token.pos}[unit]
     tok_stmt = (
@@ -2214,14 +2530,34 @@ async def compute_group_frequency(
     freqs: dict[str, Counter] = defaultdict(Counter)
     group_tokens: Counter = Counter()
     for doc_id, text in (await session.execute(tok_stmt)).all():
-        group = doc_group.get(doc_id, "(uncategorised)")
+        group = doc_group.get(doc_id, UNCATEGORISED)
         key = text if unit == "pos" else text.lower()
         if stop_lower and unit != "pos" and key in stop_lower:
             continue
         freqs[group][key] += 1
         group_tokens[group] += 1
 
-    groups = sorted(freqs.keys())
+    def _group_sort_key(g: str) -> tuple:
+        if g == UNCATEGORISED:
+            return (0, 0, "")  # always first, never mistaken for a category
+        if schema_order is not None:
+            try:
+                return (1, schema_order.index(g), "")
+            except ValueError:
+                return (2, 0, g)  # values outside the vocabulary, alphabetical
+        if field_type == "integer" or (field_type == "date" and date_part):
+            try:
+                return (1, float(g), "")
+            except ValueError:
+                return (2, 0, g)
+        if field_type == "date":
+            try:
+                return (1, float(g[:4]), g)
+            except ValueError:
+                return (2, 0, g)
+        return (1, -group_tokens[g], g)  # free fields: frequency desc
+
+    groups = sorted(freqs.keys(), key=_group_sort_key)
     totals: Counter = Counter()
     for g in groups:
         totals.update(freqs[g])
@@ -2255,4 +2591,10 @@ async def compute_group_frequency(
             for g in groups
         ],
         "rows": rows,
+        "groups_meta": {
+            "field": meta_field,
+            "type": field_type or "string",
+            "coverage": coverage_pct,
+            "date_part": date_part,
+        },
     }

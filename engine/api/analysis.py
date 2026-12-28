@@ -491,10 +491,31 @@ class KeynessRequest(BaseModel):
     measures: list[str] | None = None
     limit: int = Field(100, ge=1, le=1000)
     subcorpus_id: str | None = None  # Issue 2: optional subcorpus restriction on the TARGET corpus
+    # v2.0.13-rc1 (E2/E3): optional subcorpus restriction on the REFERENCE
+    # side too — register-matched comparisons within/across corpora.
+    reference_subcorpus_id: str | None = None
     stopword_list_id: str | None = None  # v1.0.1: optional stopword filter
     normalize_arabic: bool = False  # v1.2.0 item 6
     normalize: bool | None = None   # v1.2.11: language-appropriate normalization
     zwnj: Literal["keep", "space", "strip"] = "keep"  # v1.2.11: fa/ur ZWNJ mode
+
+
+async def _comparison_size(
+    session: AsyncSession, corpus_id: str, document_ids: list[str] | None
+) -> int:
+    """Document count for one comparison side (restricted or whole corpus)."""
+    if document_ids is not None:
+        return len(set(document_ids))
+    return (await session.execute(_select_doc_count(corpus_id))).scalar() or 0
+
+
+def _select_doc_count(corpus_id: str):
+    from sqlalchemy import func as _func
+    from sqlalchemy import select as _select
+
+    from storage.models import Document as _Document
+
+    return _select(_func.count(_Document.id)).where(_Document.corpus_id == corpus_id)
 
 
 @router.post("/corpora/{cid}/keyness")
@@ -510,11 +531,17 @@ async def keyness(cid: str, body: KeynessRequest, session: AsyncSession = Depend
             if body.subcorpus_id
             else None
         )
+        reference_document_ids = (
+            await resolve_subcorpus_document_ids(session, body.reference_subcorpus_id)
+            if body.reference_subcorpus_id
+            else None
+        )
         try:
             r = await compute_keyness(
                 session, cid, body.reference_corpus_id,
                 min_freq=body.min_freq, measures=body.measures, limit=body.limit,
                 target_document_ids=target_document_ids,
+                reference_document_ids=reference_document_ids,
                 stopword_set=await resolve_stopword_set(session, body.stopword_list_id),
                 normalize_arabic=body.normalize_arabic,
                 normalize=body.normalize,
@@ -522,7 +549,20 @@ async def keyness(cid: str, body: KeynessRequest, session: AsyncSession = Depend
             )
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e)) from e
-        return asdict(r)
+        result = asdict(r)
+        # v2.0.13-rc1 (E2): balanced-comparison guard — sizes + instability
+        # warning attached to every keyness response (statistics unchanged).
+        from stats.service import build_comparison_meta
+
+        result["comparison_meta"] = build_comparison_meta(
+            target_docs=await _comparison_size(session, cid, target_document_ids),
+            target_tokens=result.get("N1") or 0,
+            reference_docs=await _comparison_size(
+                session, body.reference_corpus_id, reference_document_ids
+            ),
+            reference_tokens=result.get("N2") or 0,
+        )
+        return result
 
 
 # --------------------------------------------------------------------------- #
@@ -537,12 +577,21 @@ class DispersionRequest(BaseModel):
     # when set, dispersion counts the CQL match spans per document and
     # `term`/`level` are ignored (term echoes the query for the UI).
     cql_query: str | None = None
+    # v2.0.13-rc1: subcorpus scoping — parts are the subcorpus's documents.
+    # Filters for real (compute_dispersion supports document_ids); an unknown
+    # id answers 404 from the resolver, never a silent whole-corpus result.
+    subcorpus_id: str | None = None
 
 
 @router.post("/corpora/{cid}/dispersion")
 async def dispersion(cid: str, body: DispersionRequest, session: AsyncSession = Depends(get_session)) -> dict:
     if not await session.get(Corpus, cid):
         raise HTTPException(404, "Corpus not found")
+    document_ids = (
+        await resolve_subcorpus_document_ids(session, body.subcorpus_id)
+        if body.subcorpus_id
+        else None
+    )
     if body.cql_query:
         from stats.cql_stats import compute_cql_dispersion
 
@@ -550,13 +599,15 @@ async def dispersion(cid: str, body: DispersionRequest, session: AsyncSession = 
             r = await compute_cql_dispersion(
                 session, cid, body.cql_query,
                 normalize_arabic=False,
+                document_ids=document_ids,
             )
         except (CqlSyntaxError, CqlTooExpensiveError) as exc:
             raise HTTPException(422, detail=str(exc)) from exc
         except CqlDeadlineExceededError as exc:
             raise HTTPException(504, detail=str(exc)) from exc
         return asdict(r)
-    r = await compute_dispersion(session, cid, body.term, level=body.level)
+    r = await compute_dispersion(session, cid, body.term, level=body.level,
+                                 document_ids=document_ids)
     return asdict(r)
 
 
@@ -589,6 +640,11 @@ class GroupFrequencyRequest(BaseModel):
     limit: int = Field(200, ge=1, le=2000)
     subcorpus_id: str | None = None
     stopword_list_id: str | None = None
+    # v2.0.13-rc1 (E1): optional date bucketing for DATE-typed fields.
+    date_part: Literal["year", "year_month"] | None = None
+    # v2.0.13-rc1: per-text rate comparison (Brezina & Meyerhoff 2014) for ONE
+    # term across the groups — Mann–Whitney U / Kruskal–Wallis + effect size.
+    compare_term: str | None = Field(None, min_length=1, max_length=128)
 
 
 @router.post("/corpora/{cid}/groups/frequency")
@@ -602,8 +658,124 @@ async def group_frequency(cid: str, body: GroupFrequencyRequest, session: AsyncS
         else None
     )
     stopword_set = await resolve_stopword_set(session, body.stopword_list_id)
-    return await compute_group_frequency(
+    result = await compute_group_frequency(
         session, cid, body.meta_field,
         unit=body.unit, min_freq=body.min_freq, limit=body.limit,
         document_ids=document_ids, stopword_set=stopword_set,
+        date_part=body.date_part,
     )
+    # v2.0.13-rc1: the pooled pivot stays, but a per-text comparison of ONE term
+    # rides alongside so group claims never rest on pooled counts alone.
+    if body.compare_term:
+        from stats.service import compute_per_text_comparison
+
+        result["per_text_comparison"] = await compute_per_text_comparison(
+            session, cid, body.meta_field, body.compare_term,
+            unit=body.unit, document_ids=document_ids,
+        )
+    return result
+
+
+# --------------------------------------------------------------------------- #
+# v2.0.13-rc1 (E3): keyness over metadata groups — the register-aware
+# comparison the metadata layer exists for (storage/models.py's stated
+# purpose for genre/register).
+# --------------------------------------------------------------------------- #
+
+
+class KeynessMetaGroupsRequest(BaseModel):
+    field: str = Field(..., min_length=1, max_length=64)
+    group_a: str = Field(..., min_length=1, max_length=128)
+    group_b: str | None = None  # null → the REST OF THE CORPUS is the reference
+    min_freq: int = Field(5, ge=1)
+    limit: int = Field(100, ge=1, le=1000)
+    stopword_list_id: str | None = None
+    # v2.0.13-rc1: per-text confirmation for one term. Default: the strongest
+    # positive keyword (so a pooled keyness claim can be checked against
+    # between-text variation without a second request).
+    compare_term: str | None = Field(None, min_length=1, max_length=128)
+    compare_auto: bool = True
+
+
+@router.post("/corpora/{cid}/keyness/meta-groups")
+async def keyness_meta_groups(
+    cid: str, body: KeynessMetaGroupsRequest, session: AsyncSession = Depends(get_session)
+) -> dict:
+    """Keyness between two metadata-matched groups of ONE corpus (v2.0.13-rc1
+    E3): ``group_a`` vs ``group_b`` over ``field`` — ``group_b=null`` compares
+    against the rest of the corpus. Both scopes are resolved from
+    ``Document.meta`` with the same exact-value matching subcorpora use, then
+    delegated to the standard keyness computation (statistics unchanged),
+    with ``comparison_meta`` attached (E2 guard)."""
+    async with _analysis_semaphore:
+        if not await session.get(Corpus, cid):
+            raise HTTPException(404, "Corpus not found")
+        if body.group_b is not None and body.group_a == body.group_b:
+            raise HTTPException(422, "group_a and group_b must differ")
+
+        from sqlalchemy import select as _select
+
+        from storage.models import Document as _Document
+
+        doc_rows = (
+            await session.execute(
+                _select(_Document.id, _Document.meta).where(_Document.corpus_id == cid)
+            )
+        ).all()
+        a_ids = [d_id for d_id, m in doc_rows if (m or {}).get(body.field) is not None and str((m or {}).get(body.field)) == body.group_a]
+        if body.group_b is not None:
+            b_ids = [d_id for d_id, m in doc_rows if (m or {}).get(body.field) is not None and str((m or {}).get(body.field)) == body.group_b]
+        else:
+            b_ids = [d_id for d_id, _m in doc_rows if d_id not in set(a_ids)]
+        if not a_ids:
+            raise HTTPException(422, f"No documents carry {body.field}={body.group_a!r}")
+        if not b_ids:
+            raise HTTPException(422, "The reference group resolved to zero documents")
+
+        stopword_set = await resolve_stopword_set(session, body.stopword_list_id)
+        try:
+            r = await compute_keyness(
+                session, cid, cid,
+                min_freq=body.min_freq, limit=body.limit,
+                target_document_ids=a_ids,
+                reference_document_ids=b_ids,
+                stopword_set=stopword_set,
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        result = asdict(r)
+        from stats.service import build_comparison_meta
+
+        result["comparison_meta"] = build_comparison_meta(
+            target_docs=len(set(a_ids)),
+            target_tokens=result.get("N1") or 0,
+            reference_docs=len(set(b_ids)),
+            reference_tokens=result.get("N2") or 0,
+        )
+        result["field"] = body.field
+        result["group_a"] = {"value": body.group_a, "document_ids": a_ids}
+        result["group_b"] = {
+            "value": body.group_b,
+            "document_ids": b_ids,
+            "rest_of_corpus": body.group_b is None,
+        }
+        # v2.0.13-rc1: per-text rate comparison (Brezina & Meyerhoff 2014) —
+        # the pooled keyness stays, but the strongest keyword (or the caller's
+        # term) is cross-checked with per-text Mann–Whitney + effect size.
+        compare_term = body.compare_term
+        if compare_term is None and body.compare_auto:
+            positives = result.get("positive_keywords") or []
+            if positives and isinstance(positives[0], dict):
+                compare_term = str(positives[0].get("term") or "") or None
+        if compare_term:
+            from stats.service import compute_per_text_comparison
+
+            doc_group_map = {}
+            for d_id, m in doc_rows:
+                value = (m or {}).get(body.field)
+                doc_group_map[d_id] = str(value) if value not in (None, "") else "(uncategorised)"
+            result["per_text_comparison"] = await compute_per_text_comparison(
+                session, cid, body.field, compare_term,
+                document_ids=None, doc_groups=doc_group_map,
+            )
+        return result

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from api.corpora import resolve_subcorpus_document_ids
 from discourse.service import (
     compute_dependency_analysis,
     compute_discourse_analysis,
@@ -42,6 +43,8 @@ class NGramRequest(BaseModel):
     # v1.2.13-2 (CQL consumer, deliberate on the already-allowlisted route):
     # when set, n-grams are node-initial bundles anchored at CQL matches.
     cql_query: str | None = None
+    # v2.0.13-rc1: subcorpus scoping — the request FILTERS (never silently ignored).
+    subcorpus_id: str | None = None
 
 
 @router.post("/corpora/{cid}/ngrams")
@@ -50,6 +53,13 @@ async def ngrams(
 ) -> dict:
     if not await session.get(Corpus, cid):
         raise HTTPException(404, "Corpus not found")
+    # v2.0.13-rc1: resolve the subcorpus scope (filters the analysis; unknown ids
+    # answer 404 from the resolver — never a silent whole-corpus result).
+    document_ids = (
+        await resolve_subcorpus_document_ids(session, body.subcorpus_id)
+        if body.subcorpus_id
+        else None
+    )
     if body.cql_query:
         from fastapi import HTTPException as _HTTPException
 
@@ -81,6 +91,7 @@ async def ngrams(
         limit=body.limit,
         skip_punct=body.skip_punct,
         skip_stop=body.skip_stop,
+        document_ids=document_ids,
     )
     return asdict(r)
 
@@ -95,6 +106,8 @@ class POSRequest(BaseModel):
     min_freq: int = Field(2, ge=1)
     limit: int = Field(100, ge=1, le=1000)
     tagset: str = Field("upos", description="upos | ptb | claws7 (en) | calima (ar) - v1.2.0")
+    # v2.0.13-rc1: subcorpus scoping.
+    subcorpus_id: str | None = None
 
 
 @router.post("/corpora/{cid}/pos-analysis")
@@ -116,7 +129,12 @@ async def pos_analysis(
             f"Valid tagsets: {', '.join(valid_tagsets_for_language(corpus.language or 'en'))}.",
         )
     r = await compute_pos_analysis(
-        session, cid, n=body.n, min_freq=body.min_freq, limit=body.limit, tagset=body.tagset
+        session, cid, n=body.n, min_freq=body.min_freq, limit=body.limit, tagset=body.tagset,
+        document_ids=(
+            await resolve_subcorpus_document_ids(session, body.subcorpus_id)
+            if body.subcorpus_id
+            else None
+        ),
     )
     return asdict(r)
 
@@ -128,6 +146,8 @@ async def pos_analysis(
 
 class SemanticRequest(BaseModel):
     limit: int = Field(100, ge=1, le=100)
+    # v2.0.13-rc1: subcorpus scoping.
+    subcorpus_id: str | None = None
 
 
 @router.post("/corpora/{cid}/semantic-analysis")
@@ -148,7 +168,14 @@ async def semantic_analysis(
             "The USAS semantic lexicon for this language is not installed. "
             "See reference-data/tagsets/ in the repository.",
         )
-    r = await compute_semantic_analysis(session, cid, limit=body.limit)
+    r = await compute_semantic_analysis(
+        session, cid, limit=body.limit,
+        document_ids=(
+            await resolve_subcorpus_document_ids(session, body.subcorpus_id)
+            if body.subcorpus_id
+            else None
+        ),
+    )
     return asdict(r)
 
 
@@ -160,6 +187,8 @@ async def semantic_analysis(
 class GrammarRequest(BaseModel):
     patterns: list[str] | None = None
     limit: int = Field(50, ge=1, le=500)
+    # v2.0.13-rc1: subcorpus scoping.
+    subcorpus_id: str | None = None
 
 
 @router.post("/corpora/{cid}/grammar")
@@ -168,7 +197,14 @@ async def grammar(
 ) -> dict:
     if not await session.get(Corpus, cid):
         raise HTTPException(404, "Corpus not found")
-    r = await compute_grammar_analysis(session, cid, patterns=body.patterns, limit=body.limit)
+    r = await compute_grammar_analysis(
+        session, cid, patterns=body.patterns, limit=body.limit,
+        document_ids=(
+            await resolve_subcorpus_document_ids(session, body.subcorpus_id)
+            if body.subcorpus_id
+            else None
+        ),
+    )
     return asdict(r)
 
 
@@ -188,6 +224,8 @@ async def grammar_patterns(cid: str) -> dict:
 class DependencyRequest(BaseModel):
     relation: str = Field("nsubj", description="UD relation: nsubj, obj, iobj, obl, etc.")
     limit: int = Field(100, ge=1, le=1000)
+    # v2.0.13-rc1: subcorpus scoping.
+    subcorpus_id: str | None = None
 
 
 @router.post("/corpora/{cid}/dependencies")
@@ -196,7 +234,14 @@ async def dependencies(
 ) -> dict:
     if not await session.get(Corpus, cid):
         raise HTTPException(404, "Corpus not found")
-    r = await compute_dependency_analysis(session, cid, relation=body.relation, limit=body.limit)
+    r = await compute_dependency_analysis(
+        session, cid, relation=body.relation, limit=body.limit,
+        document_ids=(
+            await resolve_subcorpus_document_ids(session, body.subcorpus_id)
+            if body.subcorpus_id
+            else None
+        ),
+    )
     return asdict(r)
 
 
@@ -531,12 +576,27 @@ async def vocab_profile(
 # --------------------------------------------------------------------------- #
 
 
+class SentimentRequest(BaseModel):
+    # v2.0.13-rc1: optional body (previously the endpoint took none) — subcorpus
+    # scoping. Existing clients posting without a body keep working.
+    subcorpus_id: str | None = None
+
+
 @router.post("/corpora/{cid}/sentiment")
-async def sentiment(cid: str, session: AsyncSession = Depends(get_session)) -> dict:
+async def sentiment(
+    cid: str,
+    body: SentimentRequest | None = None,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
     if not await session.get(Corpus, cid):
         raise HTTPException(404, "Corpus not found")
+    document_ids = (
+        await resolve_subcorpus_document_ids(session, (body or SentimentRequest()).subcorpus_id)
+        if body and body.subcorpus_id
+        else None
+    )
     try:
-        r = await compute_sentiment(session, cid)
+        r = await compute_sentiment(session, cid, document_ids=document_ids)
     except ValueError as e:
         msg = str(e)
         if msg.startswith("sentiment_lexicon_missing:"):

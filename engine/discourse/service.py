@@ -92,6 +92,9 @@ async def compute_ngrams(
     limit: int = 200,
     skip_punct: bool = True,
     skip_stop: bool = False,
+    # v2.0.13-rc1: subcorpus scoping — every analysis either filters or errors;
+    # a subcorpus_id on the endpoint resolves here (never silently ignored).
+    document_ids: list[str] | None = None,
 ) -> NGramResult:
     """Compute n-grams with the standard frequency-and-range criterion (§8.8).
 
@@ -121,6 +124,8 @@ async def compute_ngrams(
         .where(Token.version_id == version_id)
         .order_by(Token.document_id, Token.sentence_idx, Token.token_idx)
     )
+    if document_ids is not None:
+        stmt = stmt.where(Token.document_id.in_(document_ids))
     rows_raw = (await session.execute(stmt)).all()
 
     # Group by document, filtering tokens as configured
@@ -221,6 +226,8 @@ async def compute_pos_analysis(
     min_freq: int = 2,
     limit: int = 100,
     tagset: str = "upos",  # v1.2.0: upos | ptb | claws7 | calima
+    # v2.0.13-rc1: subcorpus scoping (distribution AND n-grams both filter).
+    document_ids: list[str] | None = None,
 ) -> POSResult:
     version_id = await _latest_version_id(session, corpus_id)
     if not version_id:
@@ -249,6 +256,8 @@ async def compute_pos_analysis(
         .group_by(Token.pos, Token.pos_fine)
         .order_by(func.count(Token.id).desc())
     )
+    if document_ids is not None:
+        dist_stmt = dist_stmt.where(Token.document_id.in_(document_ids))
     dist_rows = (await session.execute(dist_stmt)).all()
     tag_counter: Counter = Counter()
     for pos, pos_fine, cnt in dist_rows:
@@ -274,6 +283,8 @@ async def compute_pos_analysis(
         .where(Token.version_id == version_id)
         .order_by(Token.document_id, Token.sentence_idx, Token.token_idx)
     )
+    if document_ids is not None:
+        stmt = stmt.where(Token.document_id.in_(document_ids))
     rows_raw = (await session.execute(stmt)).all()
 
     # Build per-sentence POS sequences (mapped to the requested tagset)
@@ -326,6 +337,8 @@ async def compute_semantic_analysis(
     corpus_id: str,
     *,
     limit: int = 100,
+    # v2.0.13-rc1: subcorpus scoping.
+    document_ids: list[str] | None = None,
 ) -> SemanticResult:
     """USAS top-level semantic distribution (lexicon-based, experimental).
 
@@ -351,6 +364,9 @@ async def compute_semantic_analysis(
         .where(Token.version_id == version_id)
         .order_by(Token.document_id, Token.sentence_idx, Token.token_idx)
     )
+    # v2.0.13-rc1: subcorpus scoping.
+    if document_ids is not None:
+        stmt = stmt.where(Token.document_id.in_(document_ids))
     rows_raw = (await session.execute(stmt)).all()
 
     tag_counter: Counter = Counter()
@@ -601,6 +617,9 @@ async def compute_grammar_analysis(
     *,
     patterns: list[str] | None = None,
     limit: int = 50,
+    # v2.0.13-rc1: subcorpus scoping — the memoized parse stream is filtered
+    # POST-load by document id (the cache stays version-keyed).
+    document_ids: list[str] | None = None,
 ) -> GrammarResult:
     """Run dependency-driven grammar pattern detectors over the corpus."""
     version_id = await _latest_version_id(session, corpus_id)
@@ -611,6 +630,9 @@ async def compute_grammar_analysis(
         patterns = list(GRAMMAR_DETECTORS.keys())
 
     sentences = await _load_parses(session, version_id)
+    if document_ids is not None:
+        wanted = set(document_ids)
+        sentences = [s for s in sentences if s and s[0].get("document_id") in wanted]
     results: dict[str, list[dict]] = {p: [] for p in patterns}
     counts: dict[str, int] = {p: 0 for p in patterns}
 
@@ -653,6 +675,8 @@ async def compute_dependency_analysis(
     *,
     relation: str = "nsubj",  # nsubj, obj, iobj, obl, etc.
     limit: int = 100,
+    # v2.0.13-rc1: subcorpus scoping (post-filter of the memoized stream).
+    document_ids: list[str] | None = None,
 ) -> DependencyResult:
     """Aggregate dependency relations — find the most common governors/dependents
     for a given relation type."""
@@ -661,6 +685,9 @@ async def compute_dependency_analysis(
         return DependencyResult(relation=relation, rows=[])
 
     sentences = await _load_parses(session, version_id)
+    if document_ids is not None:
+        wanted = set(document_ids)
+        sentences = [s for s in sentences if s and s[0].get("document_id") in wanted]
 
     pair_counter: Counter = Counter()
     examples: dict[tuple[str, str], list[str]] = defaultdict(list)

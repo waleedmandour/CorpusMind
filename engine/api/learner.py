@@ -58,6 +58,10 @@ async def learner_caf(cid: str, body: LearnerCAFRequest, session: AsyncSession =
     ``Document.meta`` (falling back to the corpus-level L1/proficiency
     columns). Every response carries the formulas panel + citations so no
     number ever appears without its definition (§4 Principle 3).
+
+    v2.0.13-rc1 (E2): grouped responses carry ``comparison_meta`` — per-group
+    document/token sizes plus the standard instability warning when any group
+    falls below 5 documents or 2,000 tokens. CAF formulas are untouched.
     """
     corpus = await session.get(Corpus, cid)
     if not corpus:
@@ -67,9 +71,35 @@ async def learner_caf(cid: str, body: LearnerCAFRequest, session: AsyncSession =
         if body.subcorpus_id
         else None
     )
-    return await learner_caf_report(
+    result = await learner_caf_report(
         session, cid, group_by=body.group_by, document_ids=document_ids
     )
+    group_rows = result.get("groups") or []
+    if body.group_by in ("l1", "proficiency") and group_rows:
+        from stats.service import comparison_thresholds
+
+        thresholds = comparison_thresholds()
+        small = [
+            g.get("name", "?")
+            for g in group_rows
+            if int(g.get("documents") or 0) < thresholds["min_docs"]
+            or int(g.get("tokens") or 0) < thresholds["min_tokens"]
+        ]
+        comparison_meta: dict = {
+            "groups": [
+                {"name": g.get("name"), "docs": g.get("documents"), "tokens": g.get("tokens")}
+                for g in group_rows
+            ],
+            "thresholds": thresholds,
+        }
+        if small:
+            comparison_meta["warning"] = (
+                "results unstable at this sample size — treat as exploratory "
+                f"(groups below the {thresholds['min_docs']}-document / "
+                f"{thresholds['min_tokens']:,}-token threshold: {', '.join(small)})"
+            )
+        result["comparison_meta"] = comparison_meta
+    return result
 
 
 # --------------------------------------------------------------------------- #
