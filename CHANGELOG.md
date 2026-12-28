@@ -8,7 +8,7 @@ once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
 ## [Unreleased]
 
-## [2.0.14] — 2026-12-28 (pre-release, tagged v2.0.14-rc1)
+## [2.0.14] — 2026-12-28 (pre-release, tagged v2.0.14-rc1 / v2.0.14-rc2)
 
 Pre-release — metadata handling & analysis; AI assistant coverage. The
 metadata lifecycle is complete end-to-end (define a schema → tag via UI,
@@ -26,6 +26,40 @@ an unchanged release number sorts OLDER than the released 2.0.13 under
 semver (pre-release < release), and Tauri's Windows MSI target requires a
 numeric product version — so the pre-release marker lives in the tag,
 where it sorts after 2.0.13, not in the version surfaces.
+
+**v2.0.14-rc2 amendments — sidecar metadata import fixes** (every
+sidecar import 422'd with `body.file: Field required`; keys with folder
+paths never matched; 16k-row imports looked frozen):
+
+- **Web transport (blocker).** `jsonFetchAttempt` forced
+  `Content-Type: application/json` onto every request, overriding the
+  runtime-generated multipart boundary for `api.importMetadata`'s
+  FormData body — the engine saw no multipart part at all. The JSON
+  Content-Type is now added only for non-FormData bodies
+  (`api.importMetadata` is the only `jsonFetch` caller that sends one;
+  the other multipart uploads already went through `smartFetch`
+  directly). Pinned by `web/src/__tests__/metadata-import-transport.test.ts`
+  at the mocked-transport level.
+- **Match-key normalisation.** The import ladder basenamed/stemmed only
+  the document side, so keys carrying a folder path
+  (`Thorax/Thorax_2024_38359924.txt`, `Thorax\…`) failed all three
+  stages, and keys with their extension failed under
+  `match_key=stem`. The key is now normalised symmetrically (trim,
+  `\` → `/`, basename, known-extension stem — `2024.report` is not
+  truncated because `.report` is not an ingester format). Ambiguity
+  reporting and the one-row-per-document claim are unchanged.
+- **O(rows × documents) → O(1) per row.** The three ladder stages are
+  dict lookups built once per request. Measured at 16k rows × 16k
+  documents: matching imports with folder-path keys went from failing
+  entirely (previous rc) to ~1.8 s; the non-matching worst case from a
+  ~12-minute extrapolation to ~0.5 s.
+- **Report noise + alternative key columns.** The "not in project
+  schema" warning is emitted once per COLUMN (a 16k-row sidecar with six
+  custom columns minted ~96k warnings / a 14 MB response), and when the
+  key column is one of the alternative match-key names
+  (`filename`/`file`/`basename`/`stem`), the others are excluded from
+  the imported fields instead of being stored as custom metadata on
+  every matched document.
 
 - **Project metadata profile (§3/§4, Workstream A).** The
   dormant `Project.metadata_schema` column is now the project's metadata

@@ -17,6 +17,7 @@ from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.logging import get_logger
+from ingestion.parsing import SUPPORTED_FORMATS as _INGEST_SUPPORTED_FORMATS
 from ingestion.service import ingest_document
 from storage.metadata import (
     describe_coverage,
@@ -1059,9 +1060,63 @@ async def update_all_document_metadata(
 
 _IMPORT_MATCH_STAGES = ("filename", "basename", "stem")
 
+# v2.0.14-rc2: extensions the ingester accepts (ingestion.parsing.
+# SUPPORTED_FORMATS is the single source of truth). Stem matching strips
+# ONLY these, so dots inside a name survive: "2024.report" must not be
+# truncated to "2024" just because ".report" looks like an extension.
+_IMPORT_KNOWN_EXTS = {f".{ext}" for ext in _INGEST_SUPPORTED_FORMATS}
 
-def _filename_stem(name: str) -> str:
-    return Path(name).stem
+# v2.0.14-rc2: alternative spellings of the match-key column. When one of
+# them is the key column, the OTHERS are alternative forms of the same key,
+# not metadata — they must not be imported as custom fields.
+_IMPORT_KEY_ALTERNATIVES = ("filename", "file", "basename", "stem")
+
+
+def _strip_known_ext(name: str) -> str:
+    """Strip ONE trailing ingester-known extension (case-insensitive).
+
+    Unlike ``Path.stem`` — which strips ANY trailing suffix — only known
+    formats are removed, so dots inside the name survive: "a.txt" → "a",
+    "A.TXT" → "A", "v1.2.notes.txt" → "v1.2.notes", "2024.report" →
+    "2024.report" (unchanged), "noext" → "noext".
+    """
+    dot = name.rfind(".")
+    if dot > 0 and name[dot:].lower() in _IMPORT_KNOWN_EXTS:
+        return name[:dot]
+    return name
+
+
+def _import_key_forms(key: str) -> tuple[str, str, str]:
+    """Normalise a sidecar match key into the three ladder forms.
+
+    Trim, convert ``\\`` to ``/`` (Windows-exported spreadsheets), then
+    derive the basename and the stem (of the basename). Documents are
+    stored by basename only, so a key such as "Thorax/Thorax_2024_38.txt"
+    must be comparable with a document stored as "Thorax_2024_38.txt".
+    """
+    norm = key.strip().replace("\\", "/")
+    base = os.path.basename(norm)
+    return norm, base, _strip_known_ext(base)
+
+
+def _build_import_lookups(docs: list) -> dict[str, dict[str, list]]:
+    """v2.0.14-rc2: the three ladder stages as dict lookups (key → list of
+    documents), built ONCE per request.
+
+    Matching was O(rows × documents × stages): every row rescanned the whole
+    corpus up to three times, ~9 s for 16k matching rows and ~12 minutes for
+    16k NON-matching rows — the UI looked frozen. With the dicts each row is
+    O(1) per stage. A LIST value preserves the ambiguity reporting: one key
+    resolving to several documents is still reported as ambiguous, and two
+    rows resolving to one document still collide on claimed_docs.
+    """
+    lookups: dict[str, dict[str, list]] = {"filename": {}, "basename": {}, "stem": {}}
+    for d in docs:
+        norm, base, stem = _import_key_forms(d.filename)
+        lookups["filename"].setdefault(norm, []).append(d)
+        lookups["basename"].setdefault(base, []).append(d)
+        lookups["stem"].setdefault(stem, []).append(d)
+    return lookups
 
 
 def _decode_import_bytes(raw: bytes, explicit: str | None) -> str:
@@ -1107,10 +1162,20 @@ def _parse_sidecar_rows(raw: bytes, filename: str, explicit_encoding: str | None
                 "JSON sidecar must be a list of objects or a {filename: fields} object"
             )
         # Normalize to the same {key, fields} shape the delimited readers emit.
+        # v2.0.14-rc2: the key may come from any of the alternative key-column
+        # names; when it does, the OTHERS are alternative forms of the same
+        # key and must not be imported as custom metadata fields.
         out: list[dict] = []
         for item in items:
-            key = str(item.get("filename") or item.get("file") or "").strip()
-            fields = {k: v for k, v in item.items() if k not in ("filename", "file") and v is not None}
+            key_src = next((a for a in _IMPORT_KEY_ALTERNATIVES if item.get(a)), None)
+            key = str(item.get(key_src) or "").strip() if key_src else ""
+            if key_src:
+                fields = {
+                    k: v for k, v in item.items()
+                    if k.lower() not in _IMPORT_KEY_ALTERNATIVES and v is not None
+                }
+            else:
+                fields = {k: v for k, v in item.items() if v is not None}
             out.append({"key": key, "fields": fields})
         return out
 
@@ -1144,29 +1209,45 @@ def _parse_sidecar_rows(raw: bytes, filename: str, explicit_encoding: str | None
     key_col = next((c for c in cols if c.lower() == "filename"), cols[0] if cols else None)
     if not key_col:
         raise ValueError("Sidecar has no columns to import")
+    # v2.0.14-rc2: when the key column is one of the alternative match-key
+    # names, the OTHERS are alternative spellings of the same key — exclude
+    # them from the imported fields (they used to be stored as custom
+    # metadata on every matched document).
+    drop_cols: set[str] = set()
+    if key_col.lower() in _IMPORT_KEY_ALTERNATIVES:
+        drop_cols = {c for c in cols
+                     if c.lower() in _IMPORT_KEY_ALTERNATIVES and c.lower() != key_col.lower()}
     out: list[dict] = []
     for rec in df.to_dict(orient="records"):
         rec = {str(k).strip(): v for k, v in rec.items()}
         key = str(rec.get(key_col, "") or "").strip()
-        fields = {k: v for k, v in rec.items() if k != key_col and str(v).strip() != ""}
+        fields = {
+            k: v for k, v in rec.items()
+            if k != key_col and k.lower() not in drop_cols and str(v).strip() != ""
+        }
         out.append({"key": key, "fields": fields})
     return out
 
 
 def _resolve_import_match(
-    key: str, docs: list, start_stage: str
+    key: str, lookups: dict[str, dict[str, list]], start_stage: str
 ) -> tuple[object | None, str | None]:
-    """Matching ladder: exact filename → basename → stem (B1). The
-    ``match_key`` parameter sets where the ladder STARTS (default filename =
-    full ladder). Returns (document, None) or (None, reason)."""
-    stages = _IMPORT_MATCH_STAGES[_IMPORT_MATCH_STAGES.index(start_stage):]
-    for stage in stages:
-        if stage == "filename":
-            matches = [d for d in docs if d.filename == key]
-        elif stage == "basename":
-            matches = [d for d in docs if os.path.basename(d.filename) == key]
-        else:
-            matches = [d for d in docs if _filename_stem(d.filename) == key]
+    """Matching ladder: exact filename → basename → stem (B1), over the
+    prebuilt lookup dicts from ``_build_import_lookups``. The ``match_key``
+    parameter sets where the ladder STARTS (default filename = full ladder).
+
+    v2.0.14-rc2: the KEY is normalised the same way as the document side
+    (trim, ``\\`` → ``/``, basename, known-extension stem). Previously only
+    the document name was basenamed/stemmed, so a key carrying a folder
+    path ("Thorax/Thorax_2024_38.txt" or "Thorax\\Thorax_2024_38.txt")
+    failed every stage, and a key with its extension ("name.txt") failed
+    when ``match_key="stem"`` was selected.
+
+    Returns (document, None) or (None, reason)."""
+    norm, base, stem = _import_key_forms(key)
+    key_by_stage = {"filename": norm, "basename": base, "stem": stem}
+    for stage in _IMPORT_MATCH_STAGES[_IMPORT_MATCH_STAGES.index(start_stage):]:
+        matches = lookups[stage].get(key_by_stage[stage]) or []
         if len(matches) == 1:
             return matches[0], None
         if len(matches) > 1:
@@ -1221,12 +1302,21 @@ async def import_metadata_sidecar(
     errors: list[dict] = []
     schema_warnings: list[dict] = []
     schema_keys = {f["key"] for f in schema.get("fields", [])}
+    # v2.0.14-rc2: "not in project schema" is reported ONCE PER COLUMN, not
+    # once per row per column (a 16k-row sidecar with 6 custom columns minted
+    # ~96k warnings and a 14 MB response). First-seen row/filename kept for
+    # the report shape; the schema_value_warnings below stay per-row (they
+    # are value-level findings).
+    custom_field_columns: dict[str, dict] = {}
     matched = 0
     skipped = 0
     unmatched = 0
     plans: dict[str, dict] = {}
     seen_keys: set[str] = set()
     claimed_docs: set[str] = set()
+    # v2.0.14-rc2: ladder lookups built ONCE per request (see
+    # _build_import_lookups) — per-row matching is O(1) per stage.
+    lookups = _build_import_lookups(docs)
 
     for row_no, row in enumerate(rows, start=1):
         key = row["key"]
@@ -1242,12 +1332,9 @@ async def import_metadata_sidecar(
             continue
         seen_keys.add(key)
         for f_key in fields:
-            if f_key not in schema_keys:
-                schema_warnings.append({
-                    "row": row_no, "filename": key, "field": f_key,
-                    "message": "not in project schema — stored as custom field",
-                })
-        doc, reason = _resolve_import_match(key, docs, match_key)
+            if f_key not in schema_keys and f_key not in custom_field_columns:
+                custom_field_columns[f_key] = {"row": row_no, "filename": key}
+        doc, reason = _resolve_import_match(key, lookups, match_key)
         if doc is None:
             if reason and reason.startswith("ambiguous"):
                 skipped += 1
@@ -1280,6 +1367,14 @@ async def import_metadata_sidecar(
         for warn in schema_value_warnings(schema, {**(doc.meta or {}), **norm_fields}):
             schema_warnings.append({"row": row_no, "filename": key, "field": warn.split(":", 1)[0], "message": warn})
         plans[doc.id] = {"doc": doc, "merged": merged, "old": dict(doc.meta or {})}
+
+    # v2.0.14-rc2: one "not in project schema" warning per COLUMN (first-seen
+    # row kept in the report shape).
+    for f_key, first in custom_field_columns.items():
+        schema_warnings.append({
+            "row": first["row"], "filename": first["filename"], "field": f_key,
+            "message": "not in project schema — stored as custom field",
+        })
 
     updated = 0
     if not dry_run and plans:

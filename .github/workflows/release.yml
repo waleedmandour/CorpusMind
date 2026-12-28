@@ -21,6 +21,20 @@ on:
           - aarch64
           - x64
           - all
+      # v2.0.14-rc2: dispatch scope. 'macos' (default) preserves the legacy
+      # macOS-only rebuild behaviour driven by `arch`; 'windows' builds ONLY
+      # the Windows installer (e.g. re-testing a Windows-side fix on an rc
+      # without burning macOS/Linux runner minutes); 'all' adds macOS to it.
+      # Tag pushes ignore this input and build every platform, as before.
+      platforms:
+        description: 'Dispatch build scope: macos | windows | all'
+        required: false
+        default: 'macos'
+        type: choice
+        options:
+          - macos
+          - windows
+          - all
 
 permissions:
   contents: write
@@ -164,9 +178,10 @@ jobs:
   windows:
     name: Windows (x64)
     needs: [test-gate, preflight]
-    # Dispatch (asset rebuild into an existing prerelease) is macOS-only;
-    # Windows builds are reproducible from the tag, not re-runnable here.
-    if: github.event_name == 'push'
+    # Dispatch (asset rebuild into an existing prerelease) used to be
+    # macOS-only; v2.0.14-rc2 adds platforms=windows|all so a Windows-side
+    # fix can be rebuilt and re-tested on an rc without the other platforms.
+    if: github.event_name == 'push' || inputs.platforms == 'windows' || inputs.platforms == 'all'
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -548,6 +563,13 @@ jobs:
       - name: Attach to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          # v2.0.14-rc2: dispatch rebuilds target the release named by
+          # inputs.version (mirroring the macOS jobs). When that release/tag
+          # does not exist yet, action-gh-release creates it at the built
+          # commit — as a pre-release for rc tags ('-' in the name) — and a
+          # tag minted by the workflow's GITHUB_TOKEN does not re-trigger
+          # this workflow's tag-push build.
+          tag_name: ${{ inputs.version || github.ref_name }}
           # Pre-release tags (e.g. v1.2.13-1) must not publish as full releases.
           prerelease: ${{ contains(inputs.version || github.ref_name, '-') }}
           files: |
@@ -565,7 +587,7 @@ jobs:
     # Tag push -> build. Dispatch -> rebuild this arch into inputs.version
     # (see the workflow_dispatch inputs; the v2.0.8-1 aarch64 DMG was
     # re-signed this way after the "damaged app" field report).
-    if: github.event_name == 'push' || inputs.arch == 'all' || inputs.arch == 'aarch64'
+    if: github.event_name == 'push' || inputs.arch == 'all' || inputs.arch == 'aarch64' || inputs.platforms == 'all'
     # v2.0.3: macos-14 (arm64, us-default) started rejecting every dispatch
     # with "The configuration 'macos-14-arm64-us-default' is not supported"
     # (job cancelled at start with zero steps; five consecutive runs over
@@ -806,7 +828,7 @@ jobs:
     name: macOS (Intel)
     needs: [test-gate, preflight]
     # Same dispatch gating as macos-arm64 above.
-    if: github.event_name == 'push' || inputs.arch == 'all' || inputs.arch == 'x64'
+    if: github.event_name == 'push' || inputs.arch == 'all' || inputs.arch == 'x64' || inputs.platforms == 'all'
     runs-on: macos-15-intel
     # v1.2.14-3: the Intel runners are markedly slower than arm64 — with a
     # warm cargo cache the full chain (deps + PyInstaller sidecar + web build
