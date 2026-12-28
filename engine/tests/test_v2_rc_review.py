@@ -276,6 +276,20 @@ def test_parse_xml_strips_comments_and_camelcase_tei_header() -> None:
     assert "Leak" not in text and "meta note" not in text and "Body text here." in text
 
 
+def test_parse_xml_strips_nontei_header_and_metadata_blocks() -> None:
+    """v2.0.14 (rc-review): non-TEI XML must not leak its <header>/<metadata>
+    blocks into cleaned_text either (same rule as the TEI header)."""
+    non_tei = (
+        "<?xml version=\"1.0\"?><corpus>"
+        "<header><titleStmt><title>Project Header</title></titleStmt></header>"
+        "<metadata><item key=\"year\">1999</item></metadata>"
+        "<body><p>Hello world of corpus text.</p></body></corpus>"
+    )
+    text = parse_xml(non_tei.encode("utf-8"))
+    assert "Project Header" not in text and "1999" not in text
+    assert "Hello world of corpus text." in text
+
+
 def test_tei_date_uses_creation_and_fills_year() -> None:
     tei = (
         "<?xml version=\"1.0\"?><TEI><teiHeader><fileDesc>"

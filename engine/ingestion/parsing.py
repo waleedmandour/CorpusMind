@@ -324,7 +324,9 @@ def parse_xml(raw: bytes, decoded: tuple[str, str] | None = None) -> str:
       - Converting <w> tags to space-separated tokens
       - Stripping all other tags but keeping their text content
 
-    For non-TEI XML, falls back to extracting all text content with \\n separators.
+    For non-TEI XML, falls back to extracting all text content with \n separators
+    after stripping <header>/<metadata> blocks (v2.0.14 — metadata must never be
+    corpus text, TEI or not).
     """
     text, _ = decoded if decoded is not None else decode_bytes(raw)
     # Fix #12: Use defusedxml to prevent XXE attacks when parsing untrusted XML.
@@ -364,6 +366,15 @@ def parse_xml(raw: bytes, decoded: tuple[str, str] | None = None) -> str:
         # Strip script/style just in case
         for tag in soup(["script", "style"]):
             tag.decompose()
+        # v2.0.14 (rc-review): non-TEI XML leaks its metadata blocks too — a
+        # <header>/<metadata> element (XLIFF, ALTO, custom corpus XML) is
+        # markup, not corpus text; its text content used to become corpus
+        # tokens exactly like the TEI-header leak fixed above. Decompose the
+        # same "metadata, never corpus text" set here, case-insensitively.
+        for tag in list(soup.find_all(True)):
+            if (tag.name or "").lower() in ("header", "metadata", "teiheader"):
+                if tag.parent is not None:  # skip already-decomposed children
+                    tag.decompose()
 
     # Build text with structural preservation
     # Find the root content element (TEI <body>, <text>, or fallback to root)

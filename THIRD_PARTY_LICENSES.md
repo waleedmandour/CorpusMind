@@ -81,9 +81,9 @@ Phase 0 release.
 | --- | --- | --- |
 | [numpy](https://numpy.org/) | BSD-3-Clause | Numerical computing |
 | [scipy](https://scipy.org/) | BSD-3-Clause | Scientific computing |
-| [pandas](https://pandas.pydata.org/) | BSD-3-Clause | v2.0.13-rc1: metadata sidecar import (.xlsx/.csv) |
+| [pandas](https://pandas.pydata.org/) | BSD-3-Clause | v2.0.14: metadata sidecar import (.xlsx/.csv) |
 
-### Metadata profile (v2.0.13-rc1)
+### Metadata profile (v2.0.14)
 
 | Package | License | Purpose |
 | --- | --- | --- |

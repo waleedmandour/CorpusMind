@@ -240,7 +240,15 @@ async def test_criteria_in_and_exists_resolution(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_datacite_payload_mandatory_properties(tmp_path: Path) -> None:
+async def test_datacite_export_is_retired(tmp_path: Path) -> None:
+    """v2.0.14 (rc-review): the DataCite 4.x export is deliberately retired.
+
+    It derived ``publicationYear`` from the EARLIEST year in document meta —
+    the earliest text year is not the corpus's publication year (a corpus of
+    1850s texts published in 2026 was cited as "1850"). Until the citation
+    metadata is modelled properly, the endpoint must not answer 200: a client
+    still polling it gets 404 rather than a silently wrong payload.
+    """
     from storage.session import dispose_db
 
     fastapi_app = _boot(tmp_path, "datacite.db")
@@ -249,17 +257,6 @@ async def test_datacite_payload_mandatory_properties(tmp_path: Path) -> None:
     ) as ac:
         async with fastapi_app.router.lifespan_context(fastapi_app):
             _, cid = await _make_corpus(ac)
-            did = await _add_doc(ac, cid, "a.txt")
-            await ac.patch(
-                f"/api/v1/corpora/{cid}/documents/{did}/meta",
-                json={"meta": {"author": "Waleed Mandour", "year": 2021, "genre": "news"}},
-            )
             r = await ac.get(f"/api/v1/corpora/{cid}/metadata/datacite")
-            assert r.status_code == 200
-            dc = r.json()["datacite"]
-            assert dc["creators"][0]["name"] == "Waleed Mandour"
-            assert dc["publicationYear"] == 2021
-            assert dc["resourceType"]["resourceTypeGeneral"] == "Dataset"
-            assert dc["publisher"]
-            assert any(s["subject"] == "news" for s in dc["subjects"])
+            assert r.status_code == 404
     await dispose_db()

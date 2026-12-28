@@ -10,7 +10,12 @@ rather than shipping a half-correct TEI writer.
   `teiHeader` is harvested into `Document.meta` at ingest.
 - `POST /corpora/{cid}/export/metadata.{xlsx|csv|json}` — metadata **out** as
   sheets (`engine/api/export.py`).
-- `GET /corpora/{cid}/metadata/datacite` — DataCite 4.x citation JSON.
+- ~~`GET /corpora/{cid}/metadata/datacite` — DataCite 4.x citation JSON~~ —
+  **retired in v2.0.14** before it ever shipped in a tagged release: it
+  derived `publicationYear` from the earliest year in document meta, and the
+  earliest text year is not the corpus's publication year. Revisit only with
+  citation metadata modelled explicitly (publisher/year per release, not per
+  text).
 
 ## What the deferred endpoint must do
 

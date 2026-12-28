@@ -135,13 +135,24 @@ async def _search_concordance(session: AsyncSession, *, corpus_id: str, query: s
 
 
 async def _get_frequency(session: AsyncSession, *, corpus_id: str, unit: str = "word",
-                         limit: int = 20, subcorpus_id: str | None = None) -> dict:
-    """v2.0.13-rc1 (F-impl-2): optional subcorpus scope."""
+                         limit: int = 20, subcorpus_id: str | None = None,
+                         min_freq: int = 1, include_punct: bool = False,
+                         stopword_list_id: str | None = None) -> dict:
+    """v2.0.13-rc1 (F-impl-2): optional subcorpus scope.
+
+    v2.0.14 (rc-review: "misses on-screen frequency settings"): the tool now
+    accepts the frequency panel's on-screen settings — min_freq, include_punct
+    and stopword_list_id (resolved exactly like the analysis endpoint) — so a
+    tool call with the panel's settings reproduces the panel's numbers."""
+    from api.wordlists import resolve_stopword_set
+
     document_ids, err = await _resolve_tool_subcorpus(session, "get_frequency", subcorpus_id)
     if err is not None:
         return err
-    r = await compute_frequency(session, corpus_id, unit=unit, limit=limit,
-                                document_ids=document_ids)
+    stopword_set = await resolve_stopword_set(session, stopword_list_id)
+    r = await compute_frequency(session, corpus_id, unit=unit, min_freq=min_freq,
+                                limit=limit, include_punct=include_punct,
+                                document_ids=document_ids, stopword_set=stopword_set)
     return {
         "unit": r.unit,
         "total_tokens": r.total_tokens,
@@ -1650,6 +1661,12 @@ TOOL_SCHEMAS: list[dict] = [
                     "corpus_id": {"type": "string"},
                     "unit": {"type": "string", "enum": ["word", "lemma", "pos", "root", "pattern"], "default": "word"},
                     "limit": {"type": "integer", "default": 20},
+                    "min_freq": {"type": "integer", "default": 1,
+                                 "description": "Minimum frequency threshold (the panel's min_freq)"},
+                    "include_punct": {"type": "boolean", "default": False,
+                                      "description": "Count punctuation tokens (the panel's toggle)"},
+                    "stopword_list_id": {"type": "string",
+                                          "description": "Stopword list ('builtin:<lang>' or a saved list id)"},
                     "subcorpus_id": {"type": "string", "description": "Optional saved subcorpus id"},
                 },
                 "required": ["corpus_id"],
@@ -1716,9 +1733,10 @@ TOOL_SCHEMAS: list[dict] = [
         "function": {
             "name": "get_dispersion",
             "description": (
-                "Compute dispersion statistics (Juilland's D, Gries' DP) for a term across "
-                "the corpus's documents. Values closer to 1 (Juilland's D) or 0 (Gries' DP) "
-                "mean more even distribution."
+                "Compute dispersion statistics (Juilland's D, Gries' DP and DP-norm) for a "
+                "term across the corpus's documents. Values closer to 1 (Juilland's D) or 0 "
+                "(Gries' DP / DP-norm) mean more even distribution; always report DP-norm "
+                "alongside DP when comparing corpora of different sizes."
             ),
             "parameters": {
                 "type": "object",

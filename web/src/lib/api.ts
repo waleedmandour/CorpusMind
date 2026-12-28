@@ -2542,13 +2542,18 @@ export const api = {
     }),
 
   keyness: (cid: string, reference_corpus_id: string, min_freq = 5, limit = 100,
-            stopword_list_id?: string | null, normalize_arabic = false) =>
+            stopword_list_id?: string | null, normalize_arabic = false,
+            reference_subcorpus_id?: string | null) =>
     jsonFetch<KeynessResult>(`/api/v1/corpora/${cid}/keyness`, {
       method: "POST",
       body: JSON.stringify({ reference_corpus_id, min_freq, limit,
         ...(stopword_list_id ? { stopword_list_id } : {}),
         ...(normalize_arabic ? { normalize_arabic: true } : {}),
-        ...(getSubcorpusScope(cid) ? { subcorpus_id: getSubcorpusScope(cid) } : {}) }),
+        ...(getSubcorpusScope(cid) ? { subcorpus_id: getSubcorpusScope(cid) } : {}),
+        // v2.0.14 (rc-review E3): the reference side can be scoped to a
+        // subcorpus too — the service resolves it or 404s, never silently
+        // ignores it.
+        ...(reference_subcorpus_id ? { reference_subcorpus_id } : {}) }),
     }),
 
   dispersion: (cid: string, term: string, level: "word" | "lemma" = "word") =>
