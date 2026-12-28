@@ -13,7 +13,7 @@ on:
         description: 'Existing release tag to rebuild into (e.g. v2.0.8-1). Leave empty only on tag pushes.'
         required: false
       arch:
-        description: 'macOS rebuild scope (ignored when platforms=windows/all)'
+        description: 'macOS rebuild scope (ignored when platforms=windows/all; use none for Windows-only dispatches)'
         required: false
         default: 'all'
         type: choice
@@ -21,6 +21,7 @@ on:
           - aarch64
           - x64
           - all
+          - none
       # v2.0.14-rc2: dispatch scope. 'macos' (default) preserves the legacy
       # macOS-only rebuild behaviour driven by `arch`; 'windows' builds ONLY
       # the Windows installer (e.g. re-testing a Windows-side fix on an rc
