@@ -266,6 +266,12 @@ jobs:
 
       - name: Download spaCy model (en_core_web_sm)
         working-directory: engine
+        # v2.0.14-rc1-2: the retry loop below is bash syntax; without an
+        # explicit shell the Windows job parsed it with PowerShell and died
+        # with a ParserError ("Missing opening '(' after keyword 'for'",
+        # run 52319805792). Unix jobs default to bash, so this is a no-op
+        # for them — declared explicitly for symmetry.
+        shell: bash
         run: |
           # v2.0.13-1: retry — a transient 503 on the model download must not
           # kill a 2-hour release build (same flake policy as camel_data;
@@ -646,6 +652,12 @@ jobs:
 
       - name: Download spaCy model (en_core_web_sm)
         working-directory: engine
+        # v2.0.14-rc1-2: the retry loop below is bash syntax; without an
+        # explicit shell the Windows job parsed it with PowerShell and died
+        # with a ParserError ("Missing opening '(' after keyword 'for'",
+        # run 52319805792). Unix jobs default to bash, so this is a no-op
+        # for them — declared explicitly for symmetry.
+        shell: bash
         run: |
           # v2.0.13-1: retry — a transient 503 on the model download must not
           # kill a 2-hour release build (same flake policy as camel_data;
@@ -881,6 +893,12 @@ jobs:
 
       - name: Download spaCy model (en_core_web_sm)
         working-directory: engine
+        # v2.0.14-rc1-2: the retry loop below is bash syntax; without an
+        # explicit shell the Windows job parsed it with PowerShell and died
+        # with a ParserError ("Missing opening '(' after keyword 'for'",
+        # run 52319805792). Unix jobs default to bash, so this is a no-op
+        # for them — declared explicitly for symmetry.
+        shell: bash
         run: |
           # v2.0.13-1: retry — a transient 503 on the model download must not
           # kill a 2-hour release build (same flake policy as camel_data;
@@ -1082,6 +1100,12 @@ jobs:
 
       - name: Download spaCy model (en_core_web_sm)
         working-directory: engine
+        # v2.0.14-rc1-2: the retry loop below is bash syntax; without an
+        # explicit shell the Windows job parsed it with PowerShell and died
+        # with a ParserError ("Missing opening '(' after keyword 'for'",
+        # run 52319805792). Unix jobs default to bash, so this is a no-op
+        # for them — declared explicitly for symmetry.
+        shell: bash
         run: |
           # v2.0.13-1: retry — a transient 503 on the model download must not
           # kill a 2-hour release build (same flake policy as camel_data;
