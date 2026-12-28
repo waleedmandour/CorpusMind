@@ -377,6 +377,176 @@ TOOL_CONTRACTS: dict[str, ToolContract] = {
         intent_words=("ping", "are you up", "حالة المحرك"),
         summary="Engine health probe.",
     ),
+    # ------------------------------------------------------------- #
+    # v2.0.13-rc1 (F-impl-1): metadata / learner / OCR / subcorpus
+    # ------------------------------------------------------------- #
+    "get_metadata_schema": ToolContract(
+        name="get_metadata_schema",
+        intent_words=("metadata", "schema", "coverage", "what metadata",
+                      "how complete", "البيانات الوصفية", "التغطية", "المخطط"),
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and bool(r.get("fields")),
+        summary="Profile fields (EN/AR labels, types, enums) + coverage %.",
+        notes=("coverage_pct is DATA COMPLETENESS — never compare groups "
+               "built from a field below 60% coverage without saying so."),
+    ),
+    "get_metadata_distribution": ToolContract(
+        name="get_metadata_distribution",
+        intent_words=("genre", "register", "group by", "grouped by",
+                      "value counts", "cefr", "proficiency", "l1",
+                      "النوع", "السجل", "حسب"),
+        required=(("field", ("message", "ask")),),
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and (bool(r.get("values")) or int((r.get("uncategorised") or {}).get("documents") or 0) > 0),
+        summary="Per-value document/token sizes + coverage for one field.",
+        notes=("Call this BEFORE any group comparison: state group sizes "
+               "(documents + tokens), keep '(uncategorised)' visible, and "
+               "refuse comparisons from fields below 60% coverage or groups "
+               "below 5 docs / 2,000 tokens."),
+    ),
+    "list_documents": ToolContract(
+        name="list_documents",
+        intent_words=("which documents", "list documents", "document list",
+                      "documents in", "أي المستندات", "قائمة الملفات"),
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and bool(r.get("documents")),
+        summary="Documents + metadata + token counts (cite doc:<id>).",
+        notes=("meta_filter uses the subcorpus criteria language: "
+               "{\"genre\": \"news\"}, {\"genre_in\": [...]}, "
+               "{\"year_exists\": true|false}, {\"year_min\"}/{\"year_max\"}."),
+    ),
+    "group_frequency": ToolContract(
+        name="group_frequency",
+        intent_words=("pivot", "per genre", "by genre", "per year", "by year",
+                      "frequency by", "حسب النوع", "حسب السنة", "التوزيع التكراري"),
+        required=(("meta_field", ("message", "ask")),),
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and bool(r.get("groups")),
+        summary="Grouped frequency pivot with per-group sizes.",
+        notes=("Report group sizes (documents + tokens) next to every "
+               "proportion — unequal sizes change reliability, not direction."),
+    ),
+    "get_readability": ToolContract(
+        name="get_readability",
+        intent_words=("readability", "flesch", "lix", "rix", "reading ease",
+                      "reading level", "قابلية القراءة", "صعوبة النص"),
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and int(r.get("documents") or 0) > 0,
+        summary="Flesch (EN only, higher=easier) + LIX/RIX (higher=harder).",
+        notes=("Report the per-document spread, not just the mean. Flesch "
+               "needs English text; for other languages only LIX/RIX appear."),
+    ),
+    "learner_caf": ToolContract(
+        name="learner_caf",
+        intent_words=("caf", "learner", "accuracy", "fluency", "complexity",
+                      "learner corpus", "المتعلم", "الطلاقة", "الدقة"),
+        allowed={"group_by": ("none", "l1", "proficiency")},
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and int(((r.get("overall") or {}).get("tokens") if isinstance(r.get("overall"), dict) else 0) or 0) > 0,
+        summary="CAF battery + optional learner-facet grouping.",
+        notes=("Accuracy figures are heuristic proxies — the result carries "
+               "formula citations; restate them and never reduce CAF to one score."),
+    ),
+    "ocr_search": ToolContract(
+        name="ocr_search",
+        intent_words=("ocr", "text in image", "image text", "التعرف الضوئي"),
+        required=(("image_set_id", ("message", "panel", "ask")),
+                  ("query", ("message", "ask"))),
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and int(r.get("hit_count") or 0) > 0,
+        summary="KWIC-style hits over an image set's OCR text.",
+        notes=("OCR text contains recognition errors — treat low-frequency "
+               "OCR terms as hypotheses and verify against the hit lines."),
+    ),
+    "ocr_frequency": ToolContract(
+        name="ocr_frequency",
+        intent_words=("ocr frequency", "ocr words", "ocr word list", "كلمات الصور"),
+        required=(("image_set_id", ("message", "panel", "ask")),),
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and bool(r.get("frequency")),
+        summary="Surface-form word list over OCR text (approximate).",
+        notes=("OCR errors distort frequencies (typos split counts)."),
+    ),
+    "ocr_keyness": ToolContract(
+        name="ocr_keyness",
+        intent_words=("ocr keyness", "ocr keywords", "compare image sets"),
+        required=(("target_set_id", ("message", "panel", "ask")),
+                  ("reference_set_id", ("message", "panel", "ask"))),
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and bool(r.get("rows")),
+        summary="Set-vs-set OCR keywords (log-likelihood).",
+        notes=("OCR errors inflate type counts — verify top keywords with "
+               "ocr_search before claiming."),
+    ),
+    "list_subcorpora": ToolContract(
+        name="list_subcorpora",
+        intent_words=("subcorpus", "subcorpora", "saved filter", "المجموعات الفرعية", "المجموعة الفرعية"),
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and bool(r.get("subcorpora")),
+        summary="Saved filters with resolved document/token counts.",
+        notes=("Use the returned ids as subcorpus_id on scoped tools; CQL "
+               "subcorpora re-resolve at analysis time."),
+    ),
+    # ------------------------------------------------------------- #
+    # v2.0.13-rc1: vector KWIC, network, document stats, semantic, learner
+    # ------------------------------------------------------------- #
+    "search_concordance_vector": ToolContract(
+        name="search_concordance_vector",
+        intent_words=("vector kwic", "semantic search", "semantically similar", "similar sentences"),
+        required=(("query", ("message", "panel", "ask")),),
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and bool(r.get("lines")),
+        summary="Embedding re-ranked KWIC / top-k similar sentences.",
+        notes=("Needs a running Ollama embedding model — on failure fall "
+               "back to search_concordance. Similarity is a cosine, never a "
+               "frequency; cite line_ids verbatim."),
+    ),
+    "collocation_network": ToolContract(
+        name="collocation_network",
+        intent_words=("collocation network", "network of collocates", "graph of collocates"),
+        required=(("node", ("message", "panel", "ask")),),
+        has_data=lambda r: bool(
+            isinstance(r, dict) and "error" not in r
+            and (r.get("nodes") or r.get("edges") or r.get("collocates"))
+        ),
+        summary="Strongest collocates as a network for one node.",
+        notes="Same computation as the panel's network tab.",
+    ),
+    "get_document_stats": ToolContract(
+        name="get_document_stats",
+        intent_words=("document statistics", "per document", "per-document", "text lengths", "document stats", "إحصائيات المستندات", "إحصاءات النصوص", "طول النصوص"),
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and bool(r.get("items")),
+        summary="Per-text tokens/types/sentences/TTR/LIX/RIX.",
+        notes=("Report the per-document spread — aggregates hide between-text "
+               "variation (Brezina & Meyerhoff 2014)."),
+    ),
+    "semantic_analysis": ToolContract(
+        name="semantic_analysis",
+        intent_words=("semantic analysis", "semantic fields", "usas", "semantic domains", "الحقول الدلالية"),
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and bool(r.get("distribution")),
+        summary="USAS top-level semantic distribution (lexicon-based).",
+        notes=("Lexicon lookup, NOT the licensed CLAWS/USAS tagger — report "
+               "unmatched_percent alongside every claim."),
+    ),
+    "learner_errors": ToolContract(
+        name="learner_errors",
+        intent_words=("learner errors", "error candidates", "mistakes", "أخطاء المتعلمين"),
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and bool(r.get("candidates")),
+        summary="Rule-based error CANDIDATES (human verification required).",
+        notes=("Candidates only — never present them as confirmed errors; "
+               "rules ship for English and Arabic."),
+    ),
+    "learner_cia": ToolContract(
+        name="learner_cia",
+        intent_words=("cia", "contrastive interlanguage", "granger"),
+        has_data=lambda r: isinstance(r, dict) and "error" not in r
+        and (bool(r.get("keyness")) or bool(r.get("deltas"))),
+        summary="Learner L2 vs reference keyness + CAF deltas (Granger 1998).",
+        notes="Give a reference corpus id, bundled list name, or compare corpus — never guessed.",
+    ),
 }
 
 # --------------------------------------------------------------------- #
@@ -409,11 +579,17 @@ for _pname, (_pfeat, _pparams) in _PANEL_FEATURES.items():
 # Tools the auto-planner may execute on intent alone (corpus-backed, no
 # reference needed, no per-image objects needed). Keyness is intentionally
 # NOT here: it needs a reference corpus (panel/ask), never auto-executed.
+# v2.0.13-rc1: the metadata/learner/OCR reads join the list — group_frequency
+# is auto-executable only when the planner could resolve a meta_field (see
+# assistant._plan_auto_tools); ocr_* need set ids the planner cannot guess.
 AUTO_EXECUTABLE = (
     "search_concordance", "get_frequency", "compute_collocations",
     "get_dispersion", "get_ngrams", "get_pos_analysis", "grammar_query",
     "dependency_query", "discourse_analysis", "vocab_profile", "sentiment",
     "metaphor_candidates", "get_corpus_overview",
+    "get_metadata_schema", "get_metadata_distribution", "list_documents",
+    "group_frequency", "get_readability", "learner_caf", "list_subcorpora",
+    "get_document_stats", "semantic_analysis", "learner_errors",
 )
 
 

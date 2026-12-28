@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -56,7 +57,14 @@ _CLOUD_TOOL_ROUND_TIMEOUT_S = float(
 
 @dataclass
 class Evidence:
-    kind: Literal["concordance_line", "stat", "image_region", "tool_result"]
+    # v2.0.13-rc1 (F-impl-6): "metadata" and "coverage" evidence kinds join
+    # the Literal — refs like meta:<corpus_id>:field=<k>[:value=<v>] and
+    # coverage:<corpus_id>:<key>. ConversationTurn.evidence is JSON — no
+    # migration needed; the grounding harness needs no structural change.
+    kind: Literal[
+        "concordance_line", "stat", "image_region", "tool_result",
+        "metadata", "coverage",
+    ]
     ref: str
     snippet: str = ""
 
@@ -208,14 +216,50 @@ class Assistant:
         "asked: compare OCR vocabulary and visual themes with text-side "
         "keywords, and phrase cross-modal claims as hypotheses (rule 3 "
         "applies with full force to visual interpretations).\n\n"
+        "### Metadata & Coverage Results (v2.0.13-rc1)\n"
+        "coverage_pct is DATA COMPLETENESS, not a finding. NEVER compare "
+        "groups built from a field below the CONFIGURED coverage threshold "
+        "(CORPUSMIND_METADATA_MIN_COVERAGE_PCT, default 60%) without saying "
+        "so explicitly, and never treat '(uncategorised)' as a category - it "
+        "is the missing-data bucket.\n\n"
+        "### Grouped / Pivot Results\n"
+        "Report group sizes (documents + tokens) next to every proportion. "
+        "Unequal group sizes change reliability, not direction. When a "
+        "per_text_comparison block is present (per-text rates, Mann-Whitney "
+        "or Kruskal-Wallis + effect size), report it alongside the pooled "
+        "pivot - pooled aggregate frequencies alone overstate significance "
+        "(Brezina & Meyerhoff 2014).\n\n"
+        "### Subcorpus Comparisons\n"
+        "When asked to compare groups (genres, L1s, periods): (1) call "
+        "get_metadata_distribution FIRST to confirm the field and group "
+        "sizes; (2) refuse or qualify comparisons where either group falls "
+        "below the CONFIGURED thresholds (CORPUSMIND_COMPARISON_MIN_DOCS / "
+        "_MIN_TOKENS, defaults 5 documents / 2,000 tokens) - "
+        "comparison_meta.warning says so verbatim; report it, never drop "
+        "it; (3) always state the two group definitions verbatim in the "
+        "answer.\n\n"
+        "### Readability\n"
+        "Flesch Reading Ease (EN only): higher = EASIER. LIX/RIX (all "
+        "languages): higher = HARDER. Report per-document spread, not just "
+        "the mean.\n\n"
+        "### Learner CAF\n"
+        "Accuracy/complexity/fluency figures come with formula citations in "
+        "the tool output; restate them. Never reduce CAF to a single score.\n\n"
+        "### OCR Results\n"
+        "OCR text contains recognition errors; treat low-frequency OCR terms "
+        "as hypotheses and verify against ocr_search lines before claiming.\n\n"
         "## Rules\n"
         "1. Ground empirical claims in tool results, never in memory. To get "
         "corpus data, CALL A TOOL first - e.g. get_corpus_overview (corpus "
-        "summary), get_frequency (top words), search_concordance (examples of "
-        "a word in context), compute_collocations (co-occurrence statistics), "
-        "get_dispersion (distribution across documents).\n"
-        "2. NEVER invent counts, statistics, or concordance lines. If you need "
-        "a number you do not have, run the relevant tool before answering.\n"
+        "summary INCLUDING metadata coverage), get_metadata_distribution "
+        "(metadata value counts), get_frequency (top words), "
+        "search_concordance (examples of a word in context), "
+        "compute_collocations (co-occurrence statistics), get_dispersion "
+        "(distribution across documents).\n"
+        "2. NEVER invent counts, statistics, or concordance lines. NEVER "
+        "invent group sizes, coverage percentages, or document lists. If you "
+        "need a number you do not have, run the relevant tool before "
+        "answering.\n"
         "3. Interpretive claims (CDA, ideology, metaphor) MUST be phrased as "
         "framework-lensed hypotheses, never as settled fact.\n"
         "4. Cite evidence IDs verbatim (e.g. 'line doc-abc:5:12').\n"
@@ -346,6 +390,21 @@ class Assistant:
                     messages[0].content
                     + "\n\n## Current corpus snapshot (live tool evidence)\n"
                     + snapshot
+                ),
+            )
+        # v2.0.13-rc1 (F-impl-7): query-aware metadata context — when the
+        # message names a metadata field/value, fetch its LIVE distribution
+        # (best-effort, cached with the snapshot) and inject it, so even
+        # tool-less turns carry real metadata evidence. This is the same
+        # philosophy as the v1.2.1 snapshot fix for counts.
+        meta_context = await _metadata_context(self.corpus_id, user_text)
+        if meta_context:
+            messages[0] = Message(
+                role="system",
+                content=(
+                    messages[0].content
+                    + "\n\n## Live metadata context (fetched for this question)\n"
+                    + meta_context
                 ),
             )
         if context:
@@ -537,81 +596,208 @@ class Assistant:
         if tool_call_reqs:
             messages.append(Message(role="assistant", content=content or "(tool call)"))
 
-            for req in tool_call_reqs:
-                fn = req.get("function", {})
-                name = fn.get("name", "")
-                raw_args = fn.get("arguments", "{}")
-                try:
-                    args = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args or {})
-                except json.JSONDecodeError:
-                    args = {}
+            async def _execute_round(reqs: list[dict[str, Any]]) -> None:
+                """Execute one round of tool calls (sanitized, evidence-captured)."""
+                # B6: rebind answer()'s flag — without nonlocal this assignment
+                # would create a shadow local and the grounded badge would never
+                # light for model-driven tool calls (caught by
+                # test_v208_grounded_ai B6 + test_v212_leftovers).
+                nonlocal grounded_any
+                for req in reqs:
+                    fn = req.get("function", {})
+                    name = fn.get("name", "")
+                    raw_args = fn.get("arguments", "{}")
+                    try:
+                        args = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args or {})
+                    except json.JSONDecodeError:
+                        args = {}
 
-                # v2.0.8 (B3): sanitize before execution — force the ACTIVE
-                # corpus, drop unknown arguments, coerce numeric strings,
-                # and surface a readable error for a missing node.
-                args, sanitize_err = _sanitize_tool_args(name, args, self.corpus_id)
-                # v2.0.8 (B4): panel settings win so numbers match the screen.
-                args = self._apply_panel_context(name, args)
+                    # v2.0.8 (B3): sanitize before execution — force the ACTIVE
+                    # corpus, drop unknown arguments, coerce numeric strings,
+                    # and surface a readable error for a missing node.
+                    args, sanitize_err = _sanitize_tool_args(name, args, self.corpus_id)
+                    # v2.0.8 (B4): panel settings win so numbers match the screen.
+                    args = self._apply_panel_context(name, args)
 
-                if sanitize_err is not None:
-                    tool_calls.append({"name": name, "args": args, "ok": False, "error": sanitize_err})
-                    messages.append(Message(role="tool", content=f"ERROR: {sanitize_err}", name=name))
-                    continue
+                    if sanitize_err is not None:
+                        tool_calls.append({"name": name, "args": args, "ok": False, "error": sanitize_err})
+                        messages.append(Message(role="tool", content=f"ERROR: {sanitize_err}", name=name))
+                        continue
 
-                try:
-                    result = await execute_tool(name, args)
-                    tool_calls.append({"name": name, "args": args, "ok": True})
-                    if _tool_result_has_data(result):
-                        grounded_any = True
-                    if name == "search_concordance" and "lines" in result:
-                        for line in result["lines"][:5]:
+                    try:
+                        result = await execute_tool(name, args)
+                        tool_calls.append({"name": name, "args": args, "ok": True})
+                        if _tool_result_has_data(result):
+                            grounded_any = True
+                        if name == "search_concordance" and "lines" in result:
+                            for line in result["lines"][:5]:
+                                evidence.append(
+                                    Evidence(
+                                        kind="concordance_line",
+                                        ref=f"line:{line['line_id']}",
+                                        snippet=f"{line['left']} [{line['node']}] {line['right']}",
+                                    )
+                                )
+                        # v2.0.13-rc1 (F-impl-6): metadata/coverage evidence kinds —
+                        # refs meta:<corpus_id>:field=<k> / coverage:<corpus_id>.
+                        elif name == "get_metadata_distribution" and _tool_result_has_data_for(name, result):
                             evidence.append(
                                 Evidence(
-                                    kind="concordance_line",
-                                    ref=f"line:{line['line_id']}",
-                                    snippet=f"{line['left']} [{line['node']}] {line['right']}",
+                                    kind="metadata",
+                                    ref=f"meta:{args.get('corpus_id', '')}:field={args.get('field', '')}",
+                                    snippet=json.dumps(result)[:500],
                                 )
                             )
-                    else:
-                        evidence.append(
-                            Evidence(
-                                kind="tool_result",
-                                ref=f"tool:{name}:{len(tool_calls)}",
-                                snippet=json.dumps(result)[:500],
+                        elif name == "group_frequency" and _tool_result_has_data_for(name, result):
+                            evidence.append(
+                                Evidence(
+                                    kind="metadata",
+                                    ref=f"meta:{args.get('corpus_id', '')}:field={args.get('meta_field', '')}",
+                                    snippet=json.dumps(result)[:500],
+                                )
                             )
-                        )
-                    # Task 4: Summarize large tool results before sending to LLM
-                    # to avoid token-limit truncation and hallucination.
-                    result_str = _summarize_tool_result(name, result)
-                    messages.append(Message(role="tool", content=result_str, name=name))
-                except Exception as e:
-                    tool_calls.append({"name": name, "args": args, "ok": False, "error": str(e)})
-                    messages.append(Message(role="tool", content=f"ERROR: {e}", name=name))
+                        elif name == "list_documents" and _tool_result_has_data_for(name, result):
+                            evidence.append(
+                                Evidence(
+                                    kind="metadata",
+                                    ref=f"meta:{args.get('corpus_id', '')}:documents",
+                                    snippet=json.dumps(result)[:500],
+                                )
+                            )
+                        elif name == "get_metadata_schema" and _tool_result_has_data_for(name, result):
+                            evidence.append(
+                                Evidence(
+                                    kind="coverage",
+                                    ref=f"coverage:{args.get('corpus_id', '')}",
+                                    snippet=json.dumps(result)[:500],
+                                )
+                            )
+                        else:
+                            evidence.append(
+                                Evidence(
+                                    kind="tool_result",
+                                    ref=f"tool:{name}:{len(tool_calls)}",
+                                    snippet=json.dumps(result)[:500],
+                                )
+                            )
+                        # Task 4: Summarize large tool results before sending to LLM
+                        # to avoid token-limit truncation and hallucination.
+                        result_str = _summarize_tool_result(name, result)
+                        messages.append(Message(role="tool", content=result_str, name=name))
+                    except Exception as e:
+                        tool_calls.append({"name": name, "args": args, "ok": False, "error": str(e)})
+                        messages.append(Message(role="tool", content=f"ERROR: {e}", name=name))
 
-            # Pass 2: grounded final answer — NO tools (uses the more reliable
-            # native /api/chat path instead of the OpenAI-compat fallback).
-            # This is important: the second pass just needs the model to
-            # synthesize the tool results into a natural-language answer,
-            # not to call more tools.
-            # v2.0.10 (Part 4): if the MODEL fails here but the tools already
-            # ran, the results are still returned — as markdown tables, with
-            # an honest header saying nothing below is model-written. An
-            # error message would throw away real computed data.
-            try:
-                final = await self.provider.chat(
-                    messages, model=self.model, temperature=0.2,
-                    timeout=self._tool_round_timeout(),
-                )
-                content = final.content
-            except Exception as e:
-                tool_bodies = _collect_tool_result_messages(messages)
-                if not tool_bodies:
-                    raise
-                log.warning(
-                    "final_answer_model_failure_tool_results_returned",
-                    error=str(e), tools=[n for n, _ in tool_bodies],
-                )
-                content = _tool_results_tables_fallback(tool_bodies)
+            # v2.0.13-rc1: SHORT TOOL LOOP — one round of tool calls made chained
+            # requests impossible ("check the distribution, THEN compare").
+            # The model may now run up to _MAX_TOOL_ROUNDS rounds: compute,
+            # read a concordance sample, interpret. Each round re-asks WITH
+            # tools; the first round that returns plain content IS the
+            # synthesis (same total call count as the old two-pass flow for
+            # single-round models).
+            _MAX_TOOL_ROUNDS = 3
+            pending = tool_call_reqs
+            synthesized = False
+            rounds = 0
+            while pending and rounds < _MAX_TOOL_ROUNDS:
+                rounds += 1
+                await _execute_round(pending)
+                if rounds >= _MAX_TOOL_ROUNDS or not model_supports_tools:
+                    break  # fall through to the no-tools synthesis pass
+                try:
+                    nxt = await self.provider.chat(
+                        messages,
+                        model=self.model,
+                        temperature=0.2,
+                        tools=schemas_for_llm(),
+                        timeout=self._tool_round_timeout(),
+                        **({"native_tools": True} if isinstance(self.provider, OllamaProvider) else {}),
+                    )
+                except Exception as e:
+                    log.warning("tool_loop_reask_failed", error=str(e), round=rounds)
+                    break  # fall back to the no-tools synthesis pass
+                nxt_content = nxt.content
+                nxt_calls = nxt.raw.get("choices", [{}])[0].get("message", {}).get("tool_calls", [])
+                if not nxt_calls:
+                    nxt_calls = nxt.raw.get("message", {}).get("tool_calls", [])
+                if not nxt_calls:
+                    # The model answered instead of calling more tools — this
+                    # IS the grounded synthesis.
+                    content = nxt_content
+                    synthesized = True
+                    pending = []
+                    break
+                messages.append(Message(role="assistant", content=nxt_content or "(tool call)"))
+                pending = nxt_calls
+
+            if not synthesized:
+                # Pass 2: grounded final answer — NO tools (uses the more
+                # reliable native /api/chat path instead of the OpenAI-compat
+                # fallback). This is important: the second pass just needs the
+                # model to synthesize the tool results into a natural-language
+                # answer, not to call more tools.
+                # v2.0.10 (Part 4): if the MODEL fails here but the tools
+                # already ran, the results are still returned — as markdown
+                # tables, with an honest header saying nothing below is
+                # model-written. An error message would throw away real
+                # computed data.
+                try:
+                    final = await self.provider.chat(
+                        messages, model=self.model, temperature=0.2,
+                        timeout=self._tool_round_timeout(),
+                    )
+                    content = final.content
+                except Exception as e:
+                    tool_bodies = _collect_tool_result_messages(messages)
+                    if not tool_bodies:
+                        raise
+                    log.warning(
+                        "final_answer_model_failure_tool_results_returned",
+                        error=str(e), tools=[n for n, _ in tool_bodies],
+                    )
+                    content = _tool_results_tables_fallback(tool_bodies)
+
+            # v2.0.13-rc1: deterministic grounding verification — the models under
+            # test made false inferences about concordance lines and sometimes
+            # ALTERED the lines they quoted. Every quoted KWIC segment and
+            # large number in the answer is checked against the tool results;
+            # failures trigger ONE corrective pass and, if it still fails, a
+            # visible warning block (the badge semantics are untouched).
+            tool_bodies = _collect_tool_result_messages(messages)
+            issues = _verify_grounded_content(content, tool_bodies)
+            if issues:
+                messages.append(Message(role="system", content=(
+                    "GROUNDING CHECK — these parts of your answer could not be "
+                    "verified against the tool results above:\n- "
+                    + "\n- ".join(issues[:5])
+                    + "\nRewrite the answer quoting concordance lines and "
+                    "numbers VERBATIM from the tool results (or drop the "
+                    " unverifiable claims). Do not paraphrase quoted lines."
+                )))
+                try:
+                    corrective = await self.provider.chat(
+                        messages, model=self.model, temperature=0.2,
+                        timeout=self._tool_round_timeout(),
+                    )
+                    fixed = corrective.content
+                    remaining = _verify_grounded_content(fixed, tool_bodies)
+                    if remaining:
+                        content = (
+                            f"{fixed}\n\n---\n⚠ Grounding check — the following "
+                            "could not be verified against the tool results and "
+                            "must be treated as unconfirmed: "
+                            + "; ".join(remaining[:5])
+                        )
+                    else:
+                        content = fixed
+                except Exception as e:
+                    log.warning("grounding_corrective_pass_failed", error=str(e))
+                    content = (
+                        f"{content}\n\n---\n⚠ Grounding check — the following "
+                        "could not be verified against the tool results and "
+                        "must be treated as unconfirmed: "
+                        + "; ".join(issues[:5])
+                    )
 
         elapsed = int((time.perf_counter() - started) * 1000)
 
@@ -1014,6 +1200,28 @@ def _plan_auto_tools(
         if coll_node:
             plans.append(("compute_collocations", {"node": coll_node, "window": 5, "min_freq": 2}))
 
+    # v2.0.13-rc1 (F-impl-1/7): metadata questions plan the REAL tools with a
+    # resolved field — a distribution/pivot without a field is a question,
+    # never a guessed field.
+    if "get_metadata_distribution" in routed:
+        meta_field = _named_metadata_field(user_text)
+        if meta_field:
+            plans.append(("get_metadata_distribution", {"field": meta_field}))
+        elif "get_metadata_distribution" not in [n for n, _ in plans]:
+            plans.append((
+                "__needs_input__",
+                {"question": (
+                    "Which metadata field should I show the distribution for? "
+                    "The profile defines: genre, register, year, date, author, "
+                    "source, language, license, discipline, l1, proficiency, "
+                    "task_type (or any custom field you added)."
+                )},
+            ))
+    if "group_frequency" in routed:
+        meta_field = _named_metadata_field(user_text)
+        if meta_field:
+            plans.append(("group_frequency", {"meta_field": meta_field}))
+
     for name in routed:
         if name == "compute_collocations" or name not in AUTO_EXECUTABLE:
             continue
@@ -1055,7 +1263,9 @@ def _plan_auto_tools(
 
 
 _SNAPSHOT_TTL_SECONDS = 300.0
-_snapshot_cache: dict[str, tuple[float, str]] = {}
+# (timestamp, text, data_epoch) — the epoch invalidates on ANY data/metadata
+# mutation, so the snapshot can never predate the last edit (v2.0.13-rc1).
+_snapshot_cache: dict[str, tuple[float, str, int]] = {}
 
 
 async def _corpus_snapshot(corpus_id: str | None) -> str:
@@ -1063,12 +1273,25 @@ async def _corpus_snapshot(corpus_id: str | None) -> str:
 
     Cached for 5 minutes per corpus so rapid-fire chat turns don't re-run
     the aggregation on every message. Returns "" when unavailable.
+
+    v2.0.13-rc1 (F-impl-3): the digest now carries a ≤15-line METADATA block
+    (field coverage + value counts + subcorpora) parsed from the overview's
+    metadata_side — the same philosophy as the v1.2.1 snapshot fix: even a
+    tool-less turn has real metadata evidence in context.
+
+    v2.0.13-rc1 (staleness fix): the cache is ALSO keyed on the global data epoch
+    — every metadata write / upload / delete bumps the epoch, so an edited
+    corpus can never show a summary that predates the edit. The 5-minute TTL
+    remains only as a cost bound for UNCHANGED corpora.
     """
     if not corpus_id:
         return ""
+    from stats.service import current_data_epoch
+
+    epoch = current_data_epoch()
     now = time.monotonic()
     cached = _snapshot_cache.get(corpus_id)
-    if cached and now - cached[0] < _SNAPSHOT_TTL_SECONDS:
+    if cached and cached[2] == epoch and now - cached[0] < _SNAPSHOT_TTL_SECONDS:
         return cached[1]
     try:
         result = await execute_tool("get_corpus_overview", {"corpus_id": corpus_id})
@@ -1079,8 +1302,131 @@ async def _corpus_snapshot(corpus_id: str | None) -> str:
         # Unknown/empty corpus — an error payload would only confuse the
         # prompt; return nothing so the answer falls back to conversation.
         return ""
-    text = json.dumps(result, ensure_ascii=False, default=str)[:1500]
-    _snapshot_cache[corpus_id] = (now, text)
+    text = _snapshot_digest(result)
+    _snapshot_cache[corpus_id] = (now, text, epoch)
+    return text
+
+
+def _snapshot_digest(result: dict) -> str:
+    """Compact readable digest of the overview (JSON core + metadata lines)."""
+    parts: list[str] = []
+    ts = result.get("text_side") or {}
+    vs = result.get("vision_side") or {}
+    parts.append(
+        "corpus={name} corpus_id={cid} language={lang} docs={docs} tokens={tokens} types={types}".format(
+            name=result.get("name", "?"),
+            cid=result.get("corpus_id", "?"),
+            lang=result.get("language", "?"),
+            docs=ts.get("document_count", 0),
+            tokens=ts.get("token_count", 0),
+            types=ts.get("type_count", 0),
+        )
+    )
+    if vs.get("image_count"):
+        parts.append(f"images: {vs.get('image_count')} in {vs.get('image_set_count')} set(s)")
+        for s in (vs.get("image_sets") or [])[:3]:
+            parts.append(
+                f"image set '{s.get('name')}': {s.get('image_count')} image(s)"
+            )
+
+    ms = result.get("metadata_side") or {}
+    lines = 0
+    for meta_field in (ms.get("schema_fields") or [])[:10]:
+        if lines >= 10:
+            break
+        parts.append(
+            f"field {meta_field.get('key')} ({meta_field.get('type')}): "
+            f"coverage {meta_field.get('coverage_pct')}%"
+        )
+        lines += 1
+    for sc in (ms.get("subcorpora") or [])[:4]:
+        if lines >= 14:
+            break
+        parts.append(f"subcorpus '{sc.get('name')}': {sc.get('docs')} docs")
+        lines += 1
+    learner = ms.get("learner") or {}
+    if learner.get("l1") or learner.get("proficiency"):
+        parts.append(
+            f"learner: l1={learner.get('l1') or '-'} proficiency={learner.get('proficiency') or '-'}"
+        )
+    note = str(result.get("note") or "")
+    if note:
+        parts.append(note)  # cross-modal guidance rides along (bounded)
+    if len(parts) <= 2:
+        # No metadata yet — fall back to the raw (bounded) JSON so nothing
+        # that WAS in the old snapshot is lost.
+        parts.append(json.dumps(result, ensure_ascii=False, default=str)[:900])
+    return "\n".join(parts)[:1500]
+
+
+# --------------------------------------------------------------------------- #
+# v2.0.13-rc1 (F-impl-7): query-aware metadata context.
+# --------------------------------------------------------------------------- #
+
+# Schema field keys the message may name (word-boundary matched). Every
+# default-profile field plus the common custom aliases.
+_METADATA_FIELD_WORDS = (
+    "genre", "register", "year", "date", "author", "source", "language",
+    "license", "discipline", "l1", "proficiency", "task_type", "task_prompt",
+    "cefr", "النوع", "السجل", "السنة", "التاريخ", "المؤلف", "المصدر",
+    "اللغة", "اللغة الأم", "المستوى",
+)
+
+_metadata_field_cache: dict[str, tuple[float, str, int]] = {}
+
+
+def _named_metadata_field(user_text: str) -> str | None:
+    """The metadata field the message names, if any (first match wins)."""
+    import re as _re
+
+    text = user_text.lower()
+    for meta_field in _METADATA_FIELD_WORDS:
+        if any("\u0600" <= ch <= "\u06FF" for ch in meta_field):
+            if meta_field in user_text:
+                return meta_field
+        elif _re.search(rf"(?<![a-z0-9]){ _re.escape(meta_field)}(?![a-z0-9])", text):
+            return "proficiency" if meta_field == "cefr" else meta_field
+    return None
+
+
+async def _metadata_context(corpus_id: str | None, user_text: str) -> str:
+    """A short live-metadata block for questions that name a metadata field.
+
+    Best-effort: any failure returns "" (never breaks the turn). Cached with
+    the same 5-minute TTL discipline as the corpus snapshot.
+    """
+    if not corpus_id:
+        return ""
+    field = _named_metadata_field(user_text)
+    if not field:
+        return ""
+    cache_key = f"{corpus_id}:{field}"
+    from stats.service import current_data_epoch
+
+    epoch = current_data_epoch()
+    now = time.monotonic()
+    cached = _metadata_field_cache.get(cache_key)
+    if cached and cached[2] == epoch and now - cached[0] < _SNAPSHOT_TTL_SECONDS:
+        return cached[1]
+    try:
+        result = await execute_tool(
+            "get_metadata_distribution", {"corpus_id": corpus_id, "field": field}
+        )
+    except Exception as e:
+        log.debug("metadata_context_failed", corpus_id=corpus_id, error=str(e))
+        return ""
+    if not isinstance(result, dict) or not result or "error" in result:
+        return ""
+    lines = [f"field={field} coverage={result.get('coverage_pct')}%"]
+    for v in (result.get("values") or [])[:8]:
+        lines.append(
+            f"  {v.get('value')}: {v.get('documents')} docs, {v.get('tokens')} tokens"
+        )
+    unc = result.get("uncategorised") or {}
+    if unc.get("documents"):
+        lines.append(f"  (uncategorised): {unc.get('documents')} docs, {unc.get('tokens')} tokens")
+    text = "\n".join(lines)[:1200]
+    _metadata_field_cache[cache_key] = (now, text, epoch)
     return text
 
 
@@ -1292,6 +1638,32 @@ _GROUNDING_PATTERNS = (
     "تكرارات",
     "توزيع",
     "الكلمات",
+    # v2.0.13-rc1 (F-impl-5): metadata-flavored questions must route to the
+    # tool path — "how many documents are news?", "group by genre", "L1
+    # comparison", readability, OCR, coverage, distribution.
+    "metadata",
+    "genre",
+    "register",
+    "subcorpus",
+    "subcorpora",
+    "group",
+    "pivot",
+    "by year",
+    "per year",
+    "l1",
+    "cefr",
+    "proficiency",
+    "readability",
+    "ocr",
+    "coverage",
+    "distribution",
+    "how many documents",
+    "which documents",
+    "البيانات الوصفية",
+    "النوع",
+    "السجل",
+    "المجموعة الفرعية",
+    "التغطية",
 )
 
 
@@ -1415,6 +1787,74 @@ def _result_body_to_markdown(body: str) -> str:
 
 
 _USER_RELAYED_MARKER = "Corpus tool results (computed for you by the engine"
+
+
+# --------------------------------------------------------------------------- #
+# v2.0.13-rc1: deterministic grounding verification. In testing, assistant models
+# made false inferences about concordance lines and sometimes ALTERED the
+# lines they quoted. This check is DETERMINISTIC (no extra model round to
+# decide): every quoted KWIC segment, cited line id and large number in the
+# answer must appear in the tool results verbatim. Failures drive one
+# corrective pass and, if it still fails, a visible warning block.
+# --------------------------------------------------------------------------- #
+
+_KWIC_QUOTE_RE = re.compile(r"[^\[\]\n]{0,80}\[[^\[\]\n]{1,60}\][^\[\]\n]{0,80}")
+_LINE_ID_RE = re.compile(r"\b(?:doc-[0-9a-zA-Z_-]+:\d+:\d+|doc:\S{1,40}|line:[^\s,;\)\]]{1,60})\b")
+
+
+def _norm_ws(value: object) -> str:
+    return re.sub(r"\s+", " ", str(value or "")).strip().lower()
+
+
+def _verify_grounded_content(
+    content: str, tool_bodies: list[tuple[str, str]]
+) -> list[str]:
+    """Return a list of UNVERIFIED fragments in the answer (empty = clean).
+
+    Checks (conservative, deterministic):
+      1. every ``left [node] right`` quote in the answer must match a
+         concordance line the tools actually returned (substring either way,
+         whitespace/case normalized);
+      2. every cited line id (doc-...:s:t / doc:... / line:...) must appear
+         in the tool results;
+      3. every integer ≥ 1000 in the answer must appear in the tool results
+         (small numbers are too noisy to check reliably).
+    """
+    issues: list[str] = []
+    if not content or not tool_bodies:
+        return issues
+    corpus_text = "\n".join(body for _, body in tool_bodies)
+
+    line_norms: list[str] = []
+    for _, body in tool_bodies:
+        try:
+            data = json.loads(body)
+        except Exception:
+            continue
+        rows = data.get("lines") if isinstance(data, dict) else None
+        if isinstance(rows, list):
+            for l in rows:
+                if isinstance(l, dict) and "node" in l:
+                    line_norms.append(_norm_ws(
+                        f"{l.get('left', '')} [{l.get('node', '')}] {l.get('right', '')}"
+                    ))
+
+    for m in _KWIC_QUOTE_RE.finditer(content):
+        seg = _norm_ws(m.group(0))
+        if len(seg) < 12:
+            continue  # too short to be a meaningful quote
+        if not any(seg in ln or ln in seg for ln in line_norms):
+            issues.append(f"quoted concordance segment not found in tool results: “{m.group(0).strip()[:90]}”")
+
+    for m in _LINE_ID_RE.finditer(content):
+        if m.group(0) not in corpus_text:
+            issues.append(f"cited line id not present in tool results: {m.group(0)}")
+
+    for number in sorted(set(re.findall(r"\b\d{4,}\b", content))):
+        if number not in corpus_text:
+            issues.append(f"number {number} not found in tool results")
+
+    return issues[:8]
 
 
 def _collect_tool_result_messages(
