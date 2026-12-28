@@ -593,6 +593,19 @@ jobs:
     # with "The configuration 'macos-14-arm64-us-default' is not supported"
     # (job cancelled at start with zero steps; five consecutive runs over
     # two hours). macos-15 is the same arm64 pool on the newer image.
+    #
+    # v2.0.14-rc1 (run 52324140332, 2026-12-28): the SAME "cancelled at
+    # start with zero steps" signature hit macos-15 — job 161888773087 sat
+    # ~15 min, created NO log blob (BlobNotFound on the logs endpoint), and
+    # was cancelled without running a single step, while every other job of
+    # the run shipped its assets. This is a GitHub-hosted runner ALLOCATION
+    # flake, not a code failure. Prior attempts' release uploads persist
+    # across re-runs, so the asset set stayed complete (the checksums job
+    # hashed the final set incl. the aarch64 dmg). Remedy: "Re-run failed
+    # jobs" on the run — or dispatch macos-rebuild.yml (arch=aarch64) into
+    # the existing tag. Do NOT rebuild the whole release, and do not treat
+    # the red run as a build regression without checking for this signature
+    # first (no steps + no logs = allocation flake).
     runs-on: macos-15
     timeout-minutes: 45
     env:
