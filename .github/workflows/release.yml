@@ -13,7 +13,7 @@ on:
         description: 'Existing release tag to rebuild into (e.g. v2.0.8-1). Leave empty only on tag pushes.'
         required: false
       arch:
-        description: 'macOS rebuild scope (dispatch = macOS-only; Windows/Linux are tag-push-only)'
+        description: 'macOS rebuild scope (ignored when platforms=windows/all)'
         required: false
         default: 'all'
         type: choice
@@ -587,7 +587,7 @@ jobs:
     # Tag push -> build. Dispatch -> rebuild this arch into inputs.version
     # (see the workflow_dispatch inputs; the v2.0.8-1 aarch64 DMG was
     # re-signed this way after the "damaged app" field report).
-    if: github.event_name == 'push' || inputs.arch == 'all' || inputs.arch == 'aarch64' || inputs.platforms == 'all'
+    if: github.event_name == 'push' || inputs.platforms == 'all' || (inputs.platforms != 'windows' && (inputs.arch == 'all' || inputs.arch == 'aarch64'))
     # v2.0.3: macos-14 (arm64, us-default) started rejecting every dispatch
     # with "The configuration 'macos-14-arm64-us-default' is not supported"
     # (job cancelled at start with zero steps; five consecutive runs over
@@ -828,7 +828,7 @@ jobs:
     name: macOS (Intel)
     needs: [test-gate, preflight]
     # Same dispatch gating as macos-arm64 above.
-    if: github.event_name == 'push' || inputs.arch == 'all' || inputs.arch == 'x64' || inputs.platforms == 'all'
+    if: github.event_name == 'push' || inputs.platforms == 'all' || (inputs.platforms != 'windows' && (inputs.arch == 'all' || inputs.arch == 'x64'))
     runs-on: macos-15-intel
     # v1.2.14-3: the Intel runners are markedly slower than arm64 — with a
     # warm cargo cache the full chain (deps + PyInstaller sidecar + web build
