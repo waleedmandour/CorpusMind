@@ -8,17 +8,26 @@ once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
 ## [Unreleased]
 
-## [2.0.13-rc1] — 2026-12-28
+## [2.0.14] — 2026-12-28 (pre-release, tagged v2.0.14-rc1)
 
 Pre-release — metadata handling & analysis; AI assistant coverage. The
 metadata lifecycle is complete end-to-end (define a schema → tag via UI,
 bulk edit or upload → import sidecars with a dry-run report → harvest TEI
 headers → validate → audit → export → analyze → AI-interpreted), and the
 grounded assistant now covers every corpus feature the app exposes. The
-statistics, tokenizer and stored token output are unchanged; the full
-engine suite passes with the new v2 metadata tests included.
+statistics and tokenizer are unchanged; stored token output changes only
+where markup previously leaked into `cleaned_text` (see the
+parser-output amendment below). The full engine suite passes with the
+new v2 metadata tests included.
 
-- **Project metadata profile (v2.0.13-rc1 §3/§4, Workstream A).** The
+Version-convention note (rc review): the files carry the plain `2.0.14`
+and the git tag / GitHub release carries `v2.0.14-rc1`. A `-rc1` suffix on
+an unchanged release number sorts OLDER than the released 2.0.13 under
+semver (pre-release < release), and Tauri's Windows MSI target requires a
+numeric product version — so the pre-release marker lives in the tag,
+where it sorts after 2.0.13, not in the version surfaces.
+
+- **Project metadata profile (§3/§4, Workstream A).** The
   dormant `Project.metadata_schema` column is now the project's metadata
   profile: a versioned JSON document of typed fields (enum / string /
   text / integer / date / language) with EN + AR labels, controlled
@@ -81,19 +90,33 @@ engine suite passes with the new v2 metadata tests included.
   the project schema before any file is read; sidecar-named files
   (.csv/.tsv/.xlsx/.json metadata bundles) are rejected up front with a
   pointer to the import endpoint instead of being ingested as corpus text.
-- **Metadata exports (C1/C2/C4).** `POST /corpora/{cid}/export/metadata
+- **Parser-output amendment: markup never counts as corpus text
+  (rc-review).** The release plan's "parser output stays byte-identical"
+  rule is amended for exactly one class of content — markup that used to
+  LEAK into `cleaned_text`: XML comments, declarations and processing
+  instructions were ingested as corpus tokens, real TEI files (camelCase
+  `<teiHeader>`) leaked their header text because the matcher was
+  case-sensitive, and non-TEI XML leaked its `<header>/<metadata>`
+  blocks. All three now strip before text extraction, so any file whose
+  text previously contained markup noise changes; non-XML corpora and
+  clean XML are byte-identical to the previous parser. Pinned by tests
+  (comment/TEI-header strip, non-TEI header/metadata strip, TEI-harvest
+  byte-identity).
+- **Metadata exports (C1/C2).** `POST /corpora/{cid}/export/metadata
   .xlsx|csv|json` (schema order + custom fields, tokens and detected
   language included, missing = empty cell, `personal_data` fields
-  excluded with an `X-Excluded-Personal-Fields` header),
+  excluded with an `X-Excluded-Personal-Fields` header) and
   `POST /corpora/{cid}/export/subcorpus-membership.xlsx` (one sheet per
-  subcorpus with criteria verbatim — the sampling-frame record), and
-  `GET /corpora/{cid}/metadata/datacite` (DataCite 4.x mandatory
-  properties: creators from author metadata, titles, publisher =
-  project name, publicationYear = min year in meta, resourceType
-  Dataset, subjects from genre/register, `:tbd` DOI placeholder for the
-  Zenodo flow). The TEI round-trip writer is deliberately NOT in rc1 —
-  `docs/METADATA_TEI_ROUNDTRIP_TODO.md` records the plan (a
-  half-correct TEI writer would be worse than none).
+  subcorpus with criteria verbatim — the sampling-frame record). The
+  DataCite 4.x JSON export that the rc1 branch staged (C4) is
+  deliberately RETIRED before the tag: it derived `publicationYear`
+  from the earliest year in document meta, and the earliest text year is
+  not the corpus's publication year — a citation payload that wrong by
+  construction is worse than no payload. It returns 404, pinned by test;
+  revisit only with citation metadata modelled explicitly
+  (`docs/METADATA_TEI_ROUNDTRIP_TODO.md`). The TEI round-trip writer is
+  deliberately NOT in this release either — the same TODO records the
+  plan (a half-correct TEI writer would be worse than none).
 - **Metadata manager UI (D-UI).** New `MetadataManager` component:
   schema field table (key, type, values, required, live coverage %),
   add-field form, EN/AR label editing, delete disabled with the 409
@@ -111,15 +134,32 @@ engine suite passes with the new v2 metadata tests included.
   keeps `"(uncategorised)"` exactly as before. Every scoped comparison
   (keyness target/reference, learner CAF groups) now carries
   `comparison_meta` with both sides' document/token counts and a warning
-  when either side has < 5 docs or < 2,000 tokens ("results unstable at
-  this sample size — treat as exploratory") — thresholds overridable for
-  tests via env. New convenience endpoint `POST
+  when either side falls below the comparison thresholds ("results
+  unstable at this sample size — treat as exploratory"). Those
+  thresholds are a pragmatic heuristic with no single citable source, so
+  they are NOT hard-coded doctrine: they are configurable
+  (`CORPUSMIND_COMPARISON_MIN_DOCS` / `CORPUSMIND_COMPARISON_MIN_TOKENS`,
+  defaults 5 / 2,000) and the active values are echoed in every scoped
+  response. New convenience endpoint `POST
   /corpora/{cid}/keyness/meta-groups` resolves two value-matched scopes
   from `Document.meta` (group_b null → rest-of-corpus reference) and
   delegates to the existing keyness computation. Subcorpus scoping also
-  became honest across the remaining analysis surface: n-grams, POS
-  bigrams, sentiment and the per-text rate comparison either filter by
-  the requested subcorpus or error — never silently answer whole-corpus.
+  became honest across the remaining analysis surface: dispersion,
+  n-grams, POS bigrams, sentiment and the per-text rate comparison
+  either filter by the requested subcorpus or answer 404 for an unknown
+  id — never silently return a whole-corpus result.
+- **Group comparisons on per-text rates (E5; Brezina & Meyerhoff 2014).**
+  Group claims that rest on pooled token counts are unreliable —
+  aggregate data hides between-text variation (Brezina & Meyerhoff 2014)
+  — so the group pivot no longer stands alone: a `compare_term` request
+  rides alongside it and compares ONE term across groups on PER-TEXT
+  NORMALIZED RATES (per-million, per document) with Mann–Whitney U
+  (exact when n ≤ 8 per group; rank-biserial r as the effect size) for
+  two groups and Kruskal–Wallis H (+ ε²) for three or more; the
+  metadata-group keyness endpoint returns the same per-text
+  confirmation for its strongest keyword by default. Pooled keyness is
+  reported as the screening step it is; group claims cite the per-text
+  result.
 - **AI assistant: full feature coverage (F).** The registry grows from
   28 to 40+ tools: `get_metadata_schema`, `get_metadata_distribution`,
   `list_documents`, `group_frequency`, `get_readability`,
@@ -131,7 +171,13 @@ engine suite passes with the new v2 metadata tests included.
   `search_cql`, `compute_collocations`, `get_dispersion`,
   `compute_keyness`) gained `subcorpus_id`/`target_subcorpus_id`/
   `reference_subcorpus_id` so the assistant can answer group-scoped
-  questions the HTTP surface already supported. `get_corpus_overview`
+  questions the HTTP surface already supported, and `get_frequency`
+  additionally accepts the frequency panel's on-screen settings
+  (`min_freq`, `include_punct`, `stopword_list_id`) so tool numbers can
+  match the panel; `get_dispersion` reports — and its description tells
+  the model to report — DP-norm alongside DP for cross-corpus
+  comparisons, and `compute_keyness` accepts a bundled reference list
+  (`reference_list`) as an alternative to a second corpus. `get_corpus_overview`
   now reports a `metadata_side` (schema fields with coverage,
   subcorpora with resolved sizes, learner facets) and the injected
   corpus snapshot carries a ≤15-line metadata digest. SYSTEM_PROMPT
@@ -152,24 +198,35 @@ engine suite passes with the new v2 metadata tests included.
   large numbers are checked, with one corrective pass and a visible
   "could not be verified" warning block when the check still fails (the
   grounded-badge semantics are untouched). The tool-call executor was
-  refactored into rounds (chained tool use) with the B6 grounded flag
-  correctly rebound (`nonlocal`), so model-driven tool calls light the
-  badge exactly when a tool succeeded AND returned data. The corpus
-  snapshot cache is keyed on the global data epoch, so it can never
-  predate the last metadata edit.
-- **Dependencies (G).** Zero new runtime packages: pandas, openpyxl,
-  babel, defusedxml, bs4, lxml and PIL were already installed and
-  PyInstaller-wired; `babel` (+ `babel.core`) was added to the engine
-  spec hiddenimports because `storage/metadata.py` imports it lazily for
-  ISO 639 validation, and the THIRD_PARTY_LICENSES table gained the
-  matching babel/pandas entries (both BSD-3-Clause).
-- **Version bump & release plumbing (§12).** `scripts/v2_0_13_rc1_bump.py`
-  (assertion-guarded, idempotent JOBS table) moves every version surface
-  to the prerelease form; `engine/pyproject.toml` alone uses the PEP 440
-  normalized `2.0.13rc1` (pip rejects the dashed literal there), and the
-  version-lockstep test normalizes both sides plus accepts the `-rc1`
-  badge suffix. Both User Guide PDFs are regenerated for the rc1 tag so
-  the release preflight passes.
+  refactored into rounds of chained tool use (up to three: compute →
+  read a random concordance sample → interpret, with numbers and quotes
+  verified at the end), so a question that needs a distribution check
+  AND a comparison no longer dies after one tool round; the B6 grounded
+  flag is correctly rebound (`nonlocal`), so model-driven tool calls
+  light the badge exactly when a tool succeeded AND returned data. The
+  corpus snapshot cache is keyed on the global data epoch, so it can
+  never predate the last metadata edit (the 5-minute TTL remains only as
+  a cost bound for unchanged corpora).
+- **Dependencies (G).** No new third-party packages beyond `babel`,
+  which the metadata layer actually needs and which is now DECLARED in
+  `engine/pyproject.toml` (`babel>=2.18`) — the rc1 branch shipped it
+  only as a pre-installed, PyInstaller-wired extra, which is not a
+  dependency declaration; a fresh `pip install` of the engine would have
+  failed its own ISO 639 validation. `babel` (+ `babel.core`) stays in
+  the engine spec hiddenimports for the same reason, and the
+  THIRD_PARTY_LICENSES table gained the matching babel/pandas entries
+  (both BSD-3-Clause).
+- **Version bump & release plumbing (§12, amended per rc review).**
+  `scripts/v2_0_14_bump.py` (assertion-guarded, idempotent JOBS table)
+  moves every version surface to the plain `2.0.14` and the git tag /
+  GitHub release carry `v2.0.14-rc1` — the same file-version + tag
+  convention as the 2.0.4 pre-release. The rc1 scheme (`2.0.13-rc1` in
+  files, tag `v2.0.13-rc1`) was rejected in review: it sorts OLDER than
+  the released 2.0.13 under semver (pre-release < release) and Tauri's
+  Windows MSI target requires a numeric product version. With a plain
+  three-part version in the files, the PEP 440 special case for
+  `engine/pyproject.toml` dies. Both User Guide PDFs are regenerated for
+  the `2.0.14` file version so the release preflight passes.
 
 ## [2.0.13] — 2026-12-26
 
