@@ -220,7 +220,9 @@ async def test_warmup_pings_only_when_cold() -> None:
     assert calls.count("/api/generate") == 1
     assert bodies and bodies[0]["options"]["num_predict"] == 4
     assert bodies[0]["model"] == "llama3.2"
-    assert bodies[0]["keep_alive"] == "5m"
+    # v2.0.14-rc6: keep_alive default 5m → 30m — the 5m default unloaded the
+    # model after a short pause and the NEXT turn paid the cold load again.
+    assert bodies[0]["keep_alive"] == "30m"
 
 
 @pytest.mark.asyncio

@@ -81,7 +81,8 @@ async def test_b10_tools_go_to_native_api_chat_with_options() -> None:
     payload = seen["payload"]
     assert isinstance(payload, dict)
     assert "tools" in payload
-    assert payload["keep_alive"] == "5m" and "keep_alive" not in payload["options"]
+    # v2.0.14-rc6: keep_alive default 5m → 30m (no cold reload between turns).
+    assert payload["keep_alive"] == "30m" and "keep_alive" not in payload["options"]
     # v2.0.14-rc4: num_ctx is RESOLVED (env override > RAM ladder > model
     # trained context), no longer a fixed 8192 — assert the resolved value.
     from ai.context_window import detect_ram_gb, recommended_num_ctx

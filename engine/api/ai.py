@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
+from collections.abc import AsyncIterator
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +37,12 @@ router = APIRouter()
 # with headroom. On GPU machines nothing changes (calls return in
 # seconds; the deadline is only a cap).
 _CHAT_TIMEOUT_S = float(os.environ.get("CORPUSMIND_CHAT_TIMEOUT_S", "420"))
+
+# v2.0.14-rc6: SSE heartbeat cadence. During a long CPU prefill the turn
+# produces NO events for up to the local read timeout (120 s); a quiet
+# keep-alive event proves the connection is alive to proxies, Tauri's
+# webview fetch and the user.
+_STREAM_HEARTBEAT_S = 15.0
 
 
 class ChatRequest(BaseModel):
@@ -85,6 +93,172 @@ class ChatResponse(BaseModel):
 async def chat(
     req: ChatRequest, request: Request, session: AsyncSession = Depends(get_session)
 ) -> ChatResponse:
+    # v2.0.14-rc6: the provider/student/model preflight is shared with the
+    # SSE twin below — one source of truth for provider resolution, the
+    # student-model redirect, auto-selection and the health gate.
+    provider = await _prepare_chat_provider(req, request)
+
+    # CRITICAL GREENLET FIX: Don't pass the request's session to answer().
+    # The answer() method calls execute_tool() which opens its own session_scope()
+    # — a second session on the same async engine. When two async sessions
+    # coexist in the same event loop, SQLAlchemy's greenlet machinery throws
+    # "greenlet_spawn has not been called; can't call await_only() here".
+    # Fix: answer() uses its OWN session_scope() for ALL database operations.
+    # The request session is only used to create the conversation row, then
+    # committed and closed before answer() is called.
+    # Issue 8: use selectinload for the conversation lookup too — the
+    # api/ai.py chat endpoint still used session.get() which lazy-loads
+    # turns and triggers the greenlet error on the next line.
+    convo = None
+    if req.conversation_id:
+        stmt = (
+            select(Conversation)
+            .options(selectinload(Conversation.turns))
+            .where(Conversation.id == req.conversation_id)
+        )
+        result = await session.execute(stmt)
+        convo = result.scalar_one_or_none()
+    if convo is None:
+        convo = Conversation(provider=req.provider, model=req.model or "")
+        session.add(convo)
+        await session.flush()
+    convo_id = convo.id
+    # Commit the request session so it's fully done before answer() opens its own.
+    await session.commit()
+
+    assistant = Assistant(
+        provider, model=req.model, corpus_id=req.corpus_id,
+        node=req.node, analysis_params=req.analysis_params,
+        panel_context=req.panel_context,
+    )
+    # v1.2.14-8 (r8, P0-2): deadline-recovery payload. answer() fills this
+    # right after persisting the turn; the dict is shared by reference so it
+    # survives the wait_for cancellation below.
+    progress: dict[str, Any] = {}
+    try:
+        # v1.2.14 (P2.3): overall deadline for the chat turn. The
+        # assistant chains up to 4 LLM calls + 3 tool calls; without
+        # this cap a cold Ollama 7B + slow tool produced a 5-10 min
+        # "Thinking…" with no recovery short of a page reload.
+        # r8 (P0-2): the turn is persisted BEFORE the optional confidence
+        # layer runs, and the layer has its own short cap — so this
+        # deadline now only ever fires while the MODEL is still working,
+        # and a completed answer is recovered below instead of discarded.
+        try:
+            turn = await asyncio.wait_for(
+                assistant.answer(convo_id, req.message, context=req.context, progress=progress),
+                timeout=_CHAT_TIMEOUT_S,
+            )
+        except TimeoutError:
+            log.warning("chat_timeout", conversation_id=convo_id,
+                         timeout_s=_CHAT_TIMEOUT_S,
+                         recovered=bool(progress.get("turn_id") is not None))
+            # v1.2.9 audit: failed classroom chats are recorded too (anonymously).
+            _student_audit(request, question=req.message,
+                           error=f"chat_timeout_{_CHAT_TIMEOUT_S:.0f}s",
+                           model=req.model or "")
+            if progress.get("turn_id") is not None:
+                # r8 P0-2: the answer was fully generated and persisted —
+                # return it (flagged partial) instead of throwing it away.
+                return ChatResponse(
+                    turn_id=progress.get("turn_id"),
+                    conversation_id=convo_id,
+                    content=progress.get("content", ""),
+                    grounded=bool(progress.get("grounded")),
+                    tool_calls=progress.get("tool_calls", []),
+                    evidence=progress.get("evidence", []),
+                    elapsed_ms=progress.get("elapsed_ms", 0),
+                    provider=req.provider,
+                    model=req.model or getattr(provider, "default_model", ""),
+                    confidence=1.0,
+                    confidence_reasoning="",
+                    needs_validation=False,
+                    mcqs=[],
+                    partial=True,
+                    confidence_assessed=False,
+                )
+            return JSONResponse(
+                status_code=504,
+                content={
+                    "detail": (
+                        f"Assistant turn exceeded the {_CHAT_TIMEOUT_S:.0f}s deadline. "
+                        "Retry with a simpler query, fewer tool calls, or "
+                        "switch to a smaller model. If this happens often, "
+                        "set CORPUSMIND_CHAT_TIMEOUT_S to raise the budget."
+                    ),
+                    "error": "chat_timeout",
+                    "timeout_s": _CHAT_TIMEOUT_S,
+                },
+            )
+    except Exception as e:
+        error_msg = str(e)
+        log.error("chat_failed", error=error_msg)
+        # v1.2.9 audit: failed classroom chats are recorded too (anonymously).
+        _student_audit(request, question=req.message, error=error_msg, model=req.model or "")
+        if "connection refused" in error_msg.lower() or "connect" in error_msg.lower():
+            raise HTTPException(
+                status_code=502,
+                detail="Could not connect to the AI model. Please make sure "
+                "Ollama or LM Studio is running and a model is loaded.",
+            ) from e
+        # v2.0.14-rc4: the turn was already shrunk (top rows, older turns,
+        # panel block) before this point — a residual context-overflow error
+        # means even the trimmed prompt does not fit, so the advice must be
+        # concrete (new conversation / bigger-context model / env override)
+        # instead of the raw server body.
+        if "context length" in error_msg.lower() or "prompt is longer" in error_msg.lower():
+            raise HTTPException(
+                status_code=502,
+                detail="The assistant turn is still larger than the model's context "
+                "window even after automatic trimming. Start a NEW conversation, or "
+                "switch to a model with a larger context (Settings > Model Providers). "
+                "Power users: raise CORPUSMIND_OLLAMA_NUM_CTX (the context window is "
+                "otherwise auto-tuned to this machine's RAM).",
+                headers={"X-Error-Class": "context_overflow"},
+            ) from e
+        else:
+            raise HTTPException(status_code=502, detail=f"Model call failed: {error_msg}") from e
+
+    # v1.2.9 Student Mode audit: record the exact question the student sent
+    # to the local LM and the full response it produced (anonymously — the
+    # alias mapping lives in process memory only; see app/classroom_audit.py).
+    _student_audit(
+        request,
+        question=req.message,
+        response=turn.content,
+        model=req.model or "",
+        elapsed_ms=turn.elapsed_ms,
+        grounded=turn.grounded,
+        turn_id=turn.turn_id,
+    )
+
+    return ChatResponse(
+        turn_id=turn.turn_id,
+        conversation_id=convo_id,
+        content=turn.content,
+        grounded=turn.grounded,
+        tool_calls=turn.tool_calls,
+        evidence=[{"kind": e.kind, "ref": e.ref, "snippet": e.snippet} for e in turn.evidence],
+        elapsed_ms=turn.elapsed_ms,
+        provider=req.provider,
+        model=req.model or getattr(provider, "default_model", ""),
+        confidence=turn.confidence,
+        confidence_reasoning=turn.confidence_reasoning,
+        needs_validation=turn.needs_validation,
+        mcqs=turn.mcqs,
+        partial=False,
+        confidence_assessed=turn.confidence_assessed,
+    )
+
+
+async def _prepare_chat_provider(req: ChatRequest, request: Request):
+    """Shared /chat + /chat/stream preflight (v2.0.14-rc6).
+
+    Resolves the provider, applies the Student-Mode model redirect,
+    auto-selects a model, health-gates the provider and 422s when nothing
+    usable is found — exactly as the pre-rc6 /chat body did, now with one
+    source of truth for both endpoints. Mutates req.model / req.provider.
+    """
     try:
         provider = request.app.state.providers.get(req.provider)
     except Exception as e:
@@ -178,18 +352,53 @@ async def chat(
             detail=f"No model is available on the '{req.provider}' provider. "
             "Pick a model in Settings > Model Providers and try again.",
         )
+    return provider
 
-    # CRITICAL GREENLET FIX: Don't pass the request's session to answer().
-    # The answer() method calls execute_tool() which opens its own session_scope()
-    # — a second session on the same async engine. When two async sessions
-    # coexist in the same event loop, SQLAlchemy's greenlet machinery throws
-    # "greenlet_spawn has not been called; can't call await_only() here".
-    # Fix: answer() uses its OWN session_scope() for ALL database operations.
-    # The request session is only used to create the conversation row, then
-    # committed and closed before answer() is called.
-    # Issue 8: use selectinload for the conversation lookup too — the
-    # api/ai.py chat endpoint still used session.get() which lazy-loads
-    # turns and triggers the greenlet error on the next line.
+
+def _student_audit(request: Request, **kwargs: Any) -> None:
+    """v1.2.9 classroom audit, factorised (rc6): record the exact question /
+    response the student exchanged with the local LM (anonymously — the
+    alias mapping lives in process memory only; see app/classroom_audit.py).
+    The audit must never break a lesson."""
+    sm = getattr(request.app.state, "server_mode", None)
+    if sm is None or getattr(request.state, "role", "") != "student":
+        return
+    try:
+        sm.log_chat(request, **kwargs)
+    except Exception:
+        pass
+
+
+@router.post("/chat/stream")
+async def chat_stream(
+    req: ChatRequest, request: Request, session: AsyncSession = Depends(get_session)
+) -> StreamingResponse:
+    """SSE twin of POST /chat (v2.0.14-rc6) — show the words as they arrive,
+    the behavior users know from every other LM platform.
+
+    On a CPU-only Windows box a grounded turn spends 40-150 s prefilling
+    and 1-4 min decoding; the JSON endpoint could only show a static
+    "Thinking…" for all of it. This endpoint runs the SAME turn — same
+    Assistant.answer(), same deadline, same persistence, same audit — with
+    progressive events so the user watches the answer being written.
+
+    Wire format: one JSON object per ``data:`` line, blank line between
+    events (text/event-stream). Event types:
+
+    - ``stage``        : {"type":"stage","stage":"planning"|"grounding"|"writing"}
+    - ``tool``         : {"type":"tool","name":"…"} — one per tool execution
+    - ``stream_start`` : the answer stream (re)starts — clients reset their draft
+    - ``delta``        : {"type":"delta","text":"…"} — answer tokens as they decode
+    - ``final``        : {"type":"final","payload":{…}} — EXACTLY the POST /chat body
+    - ``error``        : {"type":"error","status":…,"detail":"…"}
+    - ``ping``         : keep-alive while the model prefills (nothing else flows)
+
+    The overall deadline (CORPUSMIND_CHAT_TIMEOUT_S) still caps the turn:
+    a deadline hit AFTER persistence delivers the recovered answer as
+    ``final`` with ``partial:true`` — identical to POST /chat.
+    """
+    provider = await _prepare_chat_provider(req, request)
+
     convo = None
     if req.conversation_id:
         stmt = (
@@ -204,7 +413,6 @@ async def chat(
         session.add(convo)
         await session.flush()
     convo_id = convo.id
-    # Commit the request session so it's fully done before answer() opens its own.
     await session.commit()
 
     assistant = Assistant(
@@ -212,138 +420,150 @@ async def chat(
         node=req.node, analysis_params=req.analysis_params,
         panel_context=req.panel_context,
     )
-    # v1.2.14-8 (r8, P0-2): deadline-recovery payload. answer() fills this
-    # right after persisting the turn; the dict is shared by reference so it
-    # survives the wait_for cancellation below.
     progress: dict[str, Any] = {}
-    try:
-        # v1.2.14 (P2.3): overall deadline for the chat turn. The
-        # assistant chains up to 4 LLM calls + 3 tool calls; without
-        # this cap a cold Ollama 7B + slow tool produced a 5-10 min
-        # "Thinking…" with no recovery short of a page reload.
-        # r8 (P0-2): the turn is persisted BEFORE the optional confidence
-        # layer runs, and the layer has its own short cap — so this
-        # deadline now only ever fires while the MODEL is still working,
-        # and a completed answer is recovered below instead of discarded.
-        try:
-            turn = await asyncio.wait_for(
-                assistant.answer(convo_id, req.message, context=req.context, progress=progress),
-                timeout=_CHAT_TIMEOUT_S,
-            )
-        except TimeoutError:
-            log.warning("chat_timeout", conversation_id=convo_id,
-                         timeout_s=_CHAT_TIMEOUT_S,
-                         recovered=bool(progress.get("turn_id") is not None))
-            # v1.2.9 audit: failed classroom chats are recorded too (anonymously).
-            _sm = getattr(request.app.state, "server_mode", None)
-            if _sm is not None and getattr(request.state, "role", "") == "student":
-                try:
-                    _sm.log_chat(request, question=req.message,
-                                 error=f"chat_timeout_{_CHAT_TIMEOUT_S:.0f}s",
-                                 model=req.model or "")
-                except Exception:
-                    pass
-            if progress.get("turn_id") is not None:
-                # r8 P0-2: the answer was fully generated and persisted —
-                # return it (flagged partial) instead of throwing it away.
-                return ChatResponse(
-                    turn_id=progress.get("turn_id"),
-                    conversation_id=convo_id,
-                    content=progress.get("content", ""),
-                    grounded=bool(progress.get("grounded")),
-                    tool_calls=progress.get("tool_calls", []),
-                    evidence=progress.get("evidence", []),
-                    elapsed_ms=progress.get("elapsed_ms", 0),
-                    provider=req.provider,
-                    model=req.model or getattr(provider, "default_model", ""),
-                    confidence=1.0,
-                    confidence_reasoning="",
-                    needs_validation=False,
-                    mcqs=[],
-                    partial=True,
-                    confidence_assessed=False,
-                )
-            return JSONResponse(
-                status_code=504,
-                content={
-                    "detail": (
-                        f"Assistant turn exceeded the {_CHAT_TIMEOUT_S:.0f}s deadline. "
-                        "Retry with a simpler query, fewer tool calls, or "
-                        "switch to a smaller model. If this happens often, "
-                        "set CORPUSMIND_CHAT_TIMEOUT_S to raise the budget."
-                    ),
-                    "error": "chat_timeout",
-                    "timeout_s": _CHAT_TIMEOUT_S,
-                },
-            )
-    except Exception as e:
-        error_msg = str(e)
-        log.error("chat_failed", error=error_msg)
-        # v1.2.9 audit: failed classroom chats are recorded too (anonymously).
-        _sm = getattr(request.app.state, "server_mode", None)
-        if _sm is not None and getattr(request.state, "role", "") == "student":
+
+    def _final_payload(partial: bool) -> dict[str, Any]:
+        return ChatResponse(
+            turn_id=progress.get("turn_id"),
+            conversation_id=convo_id,
+            content=progress.get("content", ""),
+            grounded=bool(progress.get("grounded")),
+            tool_calls=progress.get("tool_calls", []),
+            evidence=progress.get("evidence", []),
+            elapsed_ms=progress.get("elapsed_ms", 0),
+            provider=req.provider,
+            model=req.model or getattr(provider, "default_model", ""),
+            confidence=1.0,
+            confidence_reasoning="",
+            needs_validation=False,
+            mcqs=[],
+            partial=partial,
+            confidence_assessed=False,
+        ).model_dump()
+
+    async def event_gen() -> AsyncIterator[str]:
+        queue: asyncio.Queue[Any] = asyncio.Queue()
+        _DONE = object()
+
+        async def run() -> None:
             try:
-                _sm.log_chat(request, question=req.message, error=error_msg, model=req.model or "")
-            except Exception:
-                pass
-        if "connection refused" in error_msg.lower() or "connect" in error_msg.lower():
-            raise HTTPException(
-                status_code=502,
-                detail="Could not connect to the AI model. Please make sure "
-                "Ollama or LM Studio is running and a model is loaded.",
-            ) from e
-        # v2.0.14-rc4: the turn was already shrunk (top rows, older turns,
-        # panel block) before this point — a residual context-overflow error
-        # means even the trimmed prompt does not fit, so the advice must be
-        # concrete (new conversation / bigger-context model / env override)
-        # instead of the raw server body.
-        if "context length" in error_msg.lower() or "prompt is longer" in error_msg.lower():
-            raise HTTPException(
-                status_code=502,
-                detail="The assistant turn is still larger than the model's context "
-                "window even after automatic trimming. Start a NEW conversation, or "
-                "switch to a model with a larger context (Settings > Model Providers). "
-                "Power users: raise CORPUSMIND_OLLAMA_NUM_CTX (the context window is "
-                "otherwise auto-tuned to this machine's RAM).",
-                headers={"X-Error-Class": "context_overflow"},
-            ) from e
-        else:
-            raise HTTPException(status_code=502, detail=f"Model call failed: {error_msg}") from e
+                turn = await asyncio.wait_for(
+                    assistant.answer(
+                        convo_id, req.message, context=req.context,
+                        progress=progress, emit=queue.put,
+                    ),
+                    timeout=_CHAT_TIMEOUT_S,
+                )
+                _student_audit(
+                    request,
+                    question=req.message,
+                    response=turn.content,
+                    model=req.model or "",
+                    elapsed_ms=turn.elapsed_ms,
+                    grounded=turn.grounded,
+                    turn_id=turn.turn_id,
+                )
+                await queue.put({
+                    "type": "final",
+                    "payload": ChatResponse(
+                        turn_id=turn.turn_id,
+                        conversation_id=convo_id,
+                        content=turn.content,
+                        grounded=turn.grounded,
+                        tool_calls=turn.tool_calls,
+                        evidence=[
+                            {"kind": e.kind, "ref": e.ref, "snippet": e.snippet}
+                            for e in turn.evidence
+                        ],
+                        elapsed_ms=turn.elapsed_ms,
+                        provider=req.provider,
+                        model=req.model or getattr(provider, "default_model", ""),
+                        confidence=turn.confidence,
+                        confidence_reasoning=turn.confidence_reasoning,
+                        needs_validation=turn.needs_validation,
+                        mcqs=turn.mcqs,
+                        partial=False,
+                        confidence_assessed=turn.confidence_assessed,
+                    ).model_dump(),
+                })
+            except TimeoutError:
+                log.warning("chat_stream_timeout", conversation_id=convo_id,
+                            timeout_s=_CHAT_TIMEOUT_S,
+                            recovered=bool(progress.get("turn_id") is not None))
+                _student_audit(request, question=req.message,
+                               error=f"chat_timeout_{_CHAT_TIMEOUT_S:.0f}s",
+                               model=req.model or "")
+                if progress.get("turn_id") is not None:
+                    # r8 P0-2: the answer was fully generated and persisted —
+                    # deliver it (flagged partial) instead of throwing it away.
+                    await queue.put({"type": "final", "payload": _final_payload(partial=True)})
+                else:
+                    await queue.put({
+                        "type": "error",
+                        "status": 504,
+                        "detail": (
+                            f"Assistant turn exceeded the {_CHAT_TIMEOUT_S:.0f}s deadline. "
+                            "Retry with a simpler query, fewer tool calls, or "
+                            "switch to a smaller model. If this happens often, "
+                            "set CORPUSMIND_CHAT_TIMEOUT_S to raise the budget."
+                        ),
+                    })
+            except Exception as e:
+                error_msg = str(e)
+                log.error("chat_stream_failed", error=error_msg)
+                _student_audit(request, question=req.message, error=error_msg, model=req.model or "")
+                # Same error classes as POST /chat — same advice, delivered
+                # as an event the client renders inside the conversation.
+                low = error_msg.lower()
+                if "connection refused" in low or "connect" in low:
+                    await queue.put({
+                        "type": "error", "status": 502,
+                        "detail": "Could not connect to the AI model. Please make sure "
+                        "Ollama or LM Studio is running and a model is loaded.",
+                    })
+                elif "context length" in low or "prompt is longer" in low:
+                    await queue.put({
+                        "type": "error", "status": 502,
+                        "error_class": "context_overflow",
+                        "detail": "The assistant turn is still larger than the model's context "
+                        "window even after automatic trimming. Start a NEW conversation, or "
+                        "switch to a model with a larger context (Settings > Model Providers). "
+                        "Power users: raise CORPUSMIND_OLLAMA_NUM_CTX (the context window is "
+                        "otherwise auto-tuned to this machine's RAM).",
+                    })
+                else:
+                    await queue.put({
+                        "type": "error", "status": 502,
+                        "detail": f"Model call failed: {error_msg}",
+                    })
+            finally:
+                await queue.put(_DONE)
 
-    # v1.2.9 Student Mode audit: record the exact question the student sent
-    # to the local LM and the full response it produced (anonymously — the
-    # alias mapping lives in process memory only; see app/classroom_audit.py).
-    _sm = getattr(request.app.state, "server_mode", None)
-    if _sm is not None and getattr(request.state, "role", "") == "student":
+        runner = asyncio.create_task(run())
+
+        async def heartbeat() -> None:
+            while True:
+                await asyncio.sleep(_STREAM_HEARTBEAT_S)
+                await queue.put({"type": "ping"})
+
+        hb = asyncio.create_task(heartbeat())
         try:
-            _sm.log_chat(
-                request,
-                question=req.message,
-                response=turn.content,
-                model=req.model or "",
-                elapsed_ms=turn.elapsed_ms,
-                grounded=turn.grounded,
-                turn_id=turn.turn_id,
-            )
-        except Exception:
-            pass  # audit must never break a lesson
+            while True:
+                evt = await queue.get()
+                if evt is _DONE:
+                    break
+                yield f"data: {json.dumps(evt, ensure_ascii=False, default=str)}\n\n"
+        finally:
+            hb.cancel()
+            # Client disconnected mid-turn: stop the model work too (the
+            # JSON endpoint gets the same effect via the request deadline).
+            if not runner.done():
+                runner.cancel()
 
-    return ChatResponse(
-        turn_id=turn.turn_id,
-        conversation_id=convo_id,
-        content=turn.content,
-        grounded=turn.grounded,
-        tool_calls=turn.tool_calls,
-        evidence=[{"kind": e.kind, "ref": e.ref, "snippet": e.snippet} for e in turn.evidence],
-        elapsed_ms=turn.elapsed_ms,
-        provider=req.provider,
-        model=req.model or getattr(provider, "default_model", ""),
-        confidence=turn.confidence,
-        confidence_reasoning=turn.confidence_reasoning,
-        needs_validation=turn.needs_validation,
-        mcqs=turn.mcqs,
-        partial=False,
-        confidence_assessed=turn.confidence_assessed,
+    return StreamingResponse(
+        event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 

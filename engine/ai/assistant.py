@@ -17,6 +17,7 @@ import json
 import os
 import re
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -413,6 +414,12 @@ class Assistant:
         context: str | None = None,
         *,
         progress: dict[str, Any] | None = None,
+        # v2.0.14-rc6: optional streaming event sink (SSE). When set, the
+        # turn reports its stages (planning → grounding → writing), every
+        # tool execution, and the ANSWER TEXT as it decodes — the same
+        # progressive behavior users expect from other LM platforms. It
+        # never changes the turn's outcome: a failing sink is swallowed.
+        emit: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
     ) -> AssistantTurn:
         """One grounded chat round-trip. Uses its own session_scope() for ALL
         database operations — no external session is passed in. This eliminates
@@ -591,6 +598,32 @@ class Assistant:
                 fit_dropped.append(rep.dropped_turns)
             return await self.provider.chat(fitted, **kwargs)
 
+        # v2.0.14-rc6: streaming plumbing. _emit is the turn's event sink
+        # (no-op when the caller didn't ask for SSE); on_delta forwards
+        # answer-token deltas, wired ONLY into OllamaProvider — its native
+        # /api/chat paths are the ones that can stream with the same payload
+        # and error contract. Duck-typed providers (test doubles, LM Studio,
+        # cloud) keep their exact call signature.
+        async def _emit(evt: dict[str, Any]) -> None:
+            if emit is None:
+                return
+            try:
+                await emit(evt)
+            except Exception as e:  # a dead SSE writer must not kill the turn
+                # NOTE: structlog reserves the `event` kwarg — never pass one.
+                log.debug("assistant_emit_failed", error=str(e))
+
+        on_delta: Callable[[str], Awaitable[None]] | None = None
+        if emit is not None and isinstance(self.provider, OllamaProvider):
+            async def on_delta(s: str) -> None:
+                await _emit({"type": "delta", "text": s})
+
+        # stream_kw: the exact kwargs that turn a native OllamaProvider call
+        # into a streamed one. Empty for any other provider / no-SSE turn.
+        stream_kw: dict[str, Any] = (
+            {"stream_cb": on_delta} if on_delta is not None else {}
+        )
+
         started = time.perf_counter()
         tool_calls: list[dict[str, Any]] = []
         evidence: list[Evidence] = []
@@ -739,6 +772,7 @@ class Assistant:
         # Pass 1: ask the model
         degraded_to_auto_ground = False
         if needs_tools:
+            await _emit({"type": "stage", "stage": "planning"})
             # v2.0.8 (B10): the assistant tool loop opts the Ollama provider
             # into the native /api/chat tools path (num_ctx/keep_alive/think
             # support); the provider default stays on the v2.0.9 /v1 wire
@@ -774,6 +808,7 @@ class Assistant:
                     model=self.model,
                 )
                 degraded_to_auto_ground = True
+                await _emit({"type": "stage", "stage": "grounding"})
                 auto_calls = await self._auto_ground(
                     messages, user_text, evidence, ui_node=self.node,
                     as_user=not model_supports_tools,
@@ -781,18 +816,25 @@ class Assistant:
                 if auto_calls:
                     tool_calls.extend(auto_calls)
                     grounded_any = grounded_any or any(c.get("data") for c in auto_calls)
+                await _emit({"type": "stream_start"})
                 first = await _chat(
                     messages,
                     model=self.model,
                     temperature=0.2,
                     timeout=self._tool_round_timeout(),
+                    **stream_kw,
                 )
         else:
             # No tools → OllamaProvider uses the more reliable native /api/chat
+            # path. v2.0.14-rc6: this IS the final answer for conversational
+            # turns — stream it.
+            await _emit({"type": "stage", "stage": "writing"})
+            await _emit({"type": "stream_start"})
             first = await _chat(
                 messages,
                 model=self.model,
                 temperature=0.2,
+                **stream_kw,
             )
         content = first.content
 
@@ -834,12 +876,14 @@ class Assistant:
                         ),
                     )
                 )
+                await _emit({"type": "stream_start"})
                 final = await _chat(
                     messages, model=self.model, temperature=0.2,
-                    timeout=self._tool_round_timeout(),
+                    timeout=self._tool_round_timeout(), **stream_kw,
                 )
                 content = final.content
             elif self.corpus_id:
+                await _emit({"type": "stage", "stage": "grounding"})
                 auto_calls = await self._auto_ground(
                     messages, user_text, evidence, ui_node=self.node,
                     as_user=not model_supports_tools,
@@ -852,9 +896,10 @@ class Assistant:
                     # model failure after successful auto-runs returns the
                     # tool tables instead of an error.
                     try:
+                        await _emit({"type": "stream_start"})
                         final = await _chat(
                             messages, model=self.model, temperature=0.2,
-                            timeout=self._tool_round_timeout(),
+                            timeout=self._tool_round_timeout(), **stream_kw,
                         )
                         content = final.content
                     except Exception as e:
@@ -882,14 +927,18 @@ class Assistant:
                         ),
                     )
                 )
+                await _emit({"type": "stream_start"})
                 final = await _chat(
                     messages, model=self.model, temperature=0.2,
-                    timeout=self._tool_round_timeout(),
+                    timeout=self._tool_round_timeout(), **stream_kw,
                 )
                 content = final.content
 
         if tool_call_reqs:
             messages.append(Message(role="assistant", content=content or "(tool call)"))
+            # v2.0.14-rc6: the engine is about to run tools — tell the SSE
+            # client so the status line flips from "planning" to "grounding".
+            await _emit({"type": "stage", "stage": "grounding"})
 
             async def _execute_round(reqs: list[dict[str, Any]]) -> None:
                 """Execute one round of tool calls (sanitized, evidence-captured)."""
@@ -902,6 +951,10 @@ class Assistant:
                     fn = req.get("function", {})
                     name = fn.get("name", "")
                     raw_args = fn.get("arguments", "{}")
+                    # v2.0.14-rc6: name each tool as it runs — the SSE client
+                    # shows "Running <tool>…" instead of a silent spinner.
+                    if name:
+                        await _emit({"type": "tool", "name": name})
                     try:
                         args = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args or {})
                     except json.JSONDecodeError:
@@ -1005,6 +1058,8 @@ class Assistant:
                 if rounds >= _MAX_TOOL_ROUNDS or not model_supports_tools:
                     break  # fall through to the no-tools synthesis pass
                 try:
+                    await _emit({"type": "stage", "stage": "writing"})
+                    await _emit({"type": "stream_start"})
                     nxt = await _chat(
                         messages,
                         model=self.model,
@@ -1015,6 +1070,7 @@ class Assistant:
                         max_tokens=1024,
                         timeout=self._tool_round_timeout(),
                         **({"native_tools": True} if isinstance(self.provider, OllamaProvider) else {}),
+                        **stream_kw,
                     )
                 except Exception as e:
                     log.warning("tool_loop_reask_failed", error=str(e), round=rounds)
@@ -1044,10 +1100,14 @@ class Assistant:
                 # tables, with an honest header saying nothing below is
                 # model-written. An error message would throw away real
                 # computed data.
+                # v2.0.14-rc6: streamed — this is where most grounded answers
+                # are written; the user watches the words arrive.
+                await _emit({"type": "stage", "stage": "writing"})
+                await _emit({"type": "stream_start"})
                 try:
                     final = await _chat(
                         messages, model=self.model, temperature=0.2,
-                        timeout=self._tool_round_timeout(),
+                        timeout=self._tool_round_timeout(), **stream_kw,
                     )
                     content = final.content
                 except Exception as e:
@@ -1080,7 +1140,7 @@ class Assistant:
                 try:
                     corrective = await _chat(
                         messages, model=self.model, temperature=0.2,
-                        timeout=self._tool_round_timeout(),
+                        timeout=self._tool_round_timeout(), **stream_kw,
                     )
                     fixed = corrective.content
                     remaining = _verify_grounded_content(fixed, tool_bodies)

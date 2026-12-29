@@ -2881,6 +2881,41 @@ code, pre { font-family: var(--font-mono); }
   color: var(--text-subtle);
   font-style: italic;
 }
+/* v2.0.14-rc6: progressive assistant streaming — the live status line
+   ("Running corpus tools — search_concordance") and the answer draft that
+   grows token by token while the model decodes. The caret marks the write
+   position (the final verified turn replaces the draft bubble). */
+.ai-stream-status {
+  font-size: 13px;
+  color: var(--text-subtle);
+  font-style: italic;
+}
+.ai-stream-draft {
+  white-space: pre-wrap;
+  margin-block-start: var(--space-1);
+  color: var(--text);
+  font-style: normal;
+}
+.ai-stream-drawer-draft {
+  white-space: pre-wrap;
+  font-style: normal;
+  color: var(--text);
+  max-block-size: 180px;
+  overflow-y: auto;
+  margin-block-start: 2px;
+}
+.ai-stream-caret {
+  display: inline-block;
+  margin-inline-start: 1px;
+  color: var(--brand-500);
+  animation: ai-stream-caret-blink 1s steps(1) infinite;
+}
+@keyframes ai-stream-caret-blink {
+  50% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-stream-caret { animation: none; }
+}
 .ai-drawer-chips {
   display: flex;
   flex-wrap: wrap;

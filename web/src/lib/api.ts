@@ -774,6 +774,30 @@ export interface MCQ {
   explanation: string;
 }
 
+// v2.0.14-rc6: progressive assistant streaming (POST /api/v1/ai/chat/stream).
+// One JSON object per SSE frame; `final.payload` is exactly the POST /chat body.
+export type ChatStreamEvent =
+  | { type: "stage"; stage: "planning" | "grounding" | "writing" }
+  | { type: "tool"; name: string }
+  | { type: "stream_start" }
+  | { type: "delta"; text: string }
+  | { type: "ping" }
+  | { type: "final"; payload: ChatTurnResponse }
+  | { type: "error"; status?: number; detail: string; error_class?: string };
+
+/**
+ * Thrown when the engine has no /chat/stream route (pre-rc6 engine) or the
+ * stream dies before the final event. Callers fall back to api.chat ONLY on
+ * this class — a mid-stream failure after real events must NOT re-send the
+ * whole turn (the user message is already persisted).
+ */
+export class ChatStreamUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ChatStreamUnavailableError";
+  }
+}
+
 export interface ToolInfo {
   name: string;
   description: string;
@@ -826,6 +850,7 @@ export interface Document {
 
 // v2.0.13-rc1: the global per-corpus subcorpus scope (AnalysisView selector).
 import { getSubcorpusScope } from "@/store/subcorpusScope";
+import { extractSseFrames, parseSseData } from "./sse";
 
 // --------------------------------------------------------------------------- //
 
@@ -2267,6 +2292,86 @@ async function jsonFetchAttempt<T>(
 // ----------------------------------------------------------------------- //
 // API surface
 // ----------------------------------------------------------------------- //
+
+/**
+ * v2.0.14-rc6: progressive assistant turn (SSE twin of api.chat).
+ *
+ * Streams the SAME engine turn — same deadline, persistence and error
+ * classes — and calls onEvent for every stage/tool/delta event so the UI
+ * can show the answer while it decodes ("show the words", like other LM
+ * platforms). Resolves with the authoritative final turn; onEvent has
+ * already seen every draft delta by then.
+ *
+ * Fallback contract: throws ChatStreamUnavailableError when the engine has
+ * no /chat/stream route (pre-rc6) or the stream ends without a final event
+ * BEFORE any payload; callers re-send via api.chat only in that case.
+ * A failure AFTER real events arrived throws a plain Error (the user
+ * message is already persisted — re-sending would duplicate it).
+ */
+export async function chatStream(
+  req: ChatRequest,
+  onEvent: (e: ChatStreamEvent) => void,
+  signal?: AbortSignal,
+): Promise<ChatTurnResponse> {
+  // Keep the JSON client's deadline backstop (450 s > the engine's 420 s)
+  // alongside the caller's Cancel signal when the runtime supports both.
+  const timeoutSignal = AbortSignal.timeout(AI_CHAT_TIMEOUT_MS);
+  const composed =
+    signal && typeof AbortSignal.any === "function"
+      ? AbortSignal.any([signal, timeoutSignal])
+      : (signal ?? timeoutSignal);
+  const res = await smartFetch("/api/v1/ai/chat/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+    signal: composed,
+  });
+  if (res.status === 404) {
+    throw new ChatStreamUnavailableError("engine has no /chat/stream route");
+  }
+  if (!res.ok || !res.body) {
+    throw new ChatStreamUnavailableError(`stream unavailable (HTTP ${res.status})`);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let final: ChatTurnResponse | null = null;
+  const handle = (frame: string): void => {
+    const evt = parseSseData(frame) as ChatStreamEvent | null;
+    if (!evt || typeof evt !== "object" || typeof evt.type !== "string") return;
+    if (evt.type === "final") {
+      final = evt.payload;
+      onEvent(evt);
+    } else if (evt.type === "error") {
+      throw new Error(evt.detail);
+    } else {
+      onEvent(evt);
+    }
+  };
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const { frames, rest } = extractSseFrames(buffer);
+      buffer = rest;
+      for (const frame of frames) handle(frame);
+    }
+    // Flush a trailing complete frame (no final blank line before EOF).
+    const { frames } = extractSseFrames(`${buffer}\n\n`);
+    for (const frame of frames) handle(frame);
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      /* reader already closed by an abort */
+    }
+  }
+  if (!final) {
+    throw new ChatStreamUnavailableError("stream ended without a final event");
+  }
+  return final;
+}
 
 export const api = {
   // --- Health & system ---

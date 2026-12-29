@@ -12,7 +12,7 @@ import { useState, useEffect, useRef } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 
-import { api, isTauriRuntime, type ChatTurnResponse, type EvidenceItem, type MCQ, type QuerySuggestion } from "@/lib/api";
+import { api, chatStream, ChatStreamUnavailableError, isTauriRuntime, type ChatTurnResponse, type EvidenceItem, type MCQ, type QuerySuggestion } from "@/lib/api";
 import { useApp } from "@/store/app";
 import { useUI } from "@/store/ui";
 import { t } from "@/lib/i18n";
@@ -121,6 +121,14 @@ export function AssistantView() {
   // v1.2.14 (P2.2): AbortController ref for the in-flight chat turn.
   // Mirrors the FloatingAssistant pattern; used by the Cancel button.
   const abortRef = useRef<AbortController | null>(null);
+  // v2.0.14-rc6: progressive-streaming state — the status line (stage/tool)
+  // and the answer draft as it decodes. Null when the turn is not streaming
+  // (pre-rc6 engine fallback) so the plain "Thinking…" indicator shows.
+  const [stream, setStream] = useState<{
+    stage: string | null;
+    tool: string | null;
+    draft: string;
+  } | null>(null);
   const cancel = () => {
     if (abortRef.current) {
       abortRef.current.abort();
@@ -134,7 +142,8 @@ export function AssistantView() {
     mutationFn: (text: string) => {
       // v1.2.14 (P2.2): fresh AbortController per turn.
       abortRef.current = new AbortController();
-      return api.chat({
+      const signal = abortRef.current.signal;
+      const req = {
         message: text,
         provider,
         model: selectedModel || null,
@@ -153,10 +162,36 @@ export function AssistantView() {
               results: panelContext.results ?? undefined,
             }
           : undefined,
-      }, abortRef.current.signal);
+      };
+      // v2.0.14-rc6: stream the turn — stages, tool names and the answer
+      // text as it decodes ("show the words", like other LM platforms).
+      // Falls back to the plain JSON turn ONLY when the engine predates
+      // the /chat/stream route; a mid-stream failure must not re-send the
+      // turn (the user message is already persisted).
+      return chatStream(req, (e) => {
+        if (e.type === "stream_start") {
+          setStream((s) => ({ stage: s?.stage ?? "writing", tool: null, draft: "" }));
+        } else if (e.type === "stage") {
+          setStream((s) => ({ stage: e.stage, tool: s?.tool ?? null, draft: s?.draft ?? "" }));
+        } else if (e.type === "tool") {
+          setStream((s) => ({ stage: s?.stage ?? null, tool: e.name, draft: s?.draft ?? "" }));
+        } else if (e.type === "delta") {
+          setStream((s) => ({
+            stage: s?.stage ?? "writing",
+            tool: s?.tool ?? null,
+            draft: (s?.draft ?? "") + e.text,
+          }));
+        }
+      }, signal).catch((err) => {
+        if (err instanceof ChatStreamUnavailableError && !signal.aborted) {
+          return api.chat(req, signal);
+        }
+        throw err;
+      });
     },
     onSuccess: (turn: ChatTurnResponse) => {
       setConversationId(turn.conversation_id);
+      setStream(null);
       setMessages((prev) => [
         ...prev,
         {
@@ -178,6 +213,7 @@ export function AssistantView() {
       ]);
     },
     onError: (err: Error) => {
+      setStream(null);
       // v1.2.14 (P2.2): don't show an error toast on user-initiated cancel.
       if (err.name === "AbortError") {
         setMessages((prev) => [
@@ -193,6 +229,7 @@ export function AssistantView() {
     },
     onSettled: () => {
       abortRef.current = null;
+      setStream(null);
     },
   });
 
@@ -600,7 +637,28 @@ export function AssistantView() {
 
           {chat.isPending && (
             <div className="msg msg-assistant pending">
-              Thinking…
+              {stream ? (
+                // v2.0.14-rc6: progressive streaming — live status line +
+                // the answer draft as it decodes (caret marks the write
+                // position). The final verified turn replaces this bubble.
+                <>
+                  <div className="ai-stream-status">
+                    {stream.tool
+                      ? `${t(lang, "ai_stream_running")} — ${stream.tool}`
+                      : stream.stage === "planning"
+                        ? t(lang, "ai_stream_planning")
+                        : t(lang, "ai_stream_writing")}
+                  </div>
+                  {stream.draft && (
+                    <div className="msg-content ai-stream-draft">
+                      {stream.draft}
+                      <span className="ai-stream-caret" aria-hidden="true">▍</span>
+                    </div>
+                  )}
+                </>
+              ) : (
+                t(lang, "ai_thinking")
+              )}
               {/* v1.2.14 (P2.2): Cancel button — aborts the in-flight chat
                   turn immediately. Mirrors the FloatingAssistant pattern. */}
               {" "}

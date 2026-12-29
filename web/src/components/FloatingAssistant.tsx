@@ -17,7 +17,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import { api, isTauriRuntime, type ChatTurnResponse, type QuerySuggestion } from "@/lib/api";
+import { api, chatStream, ChatStreamUnavailableError, isTauriRuntime, type ChatTurnResponse, type QuerySuggestion } from "@/lib/api";
 import { useApp } from "@/store/app";
 import { useUI } from "@/store/ui";
 import { t } from "@/lib/i18n";
@@ -76,6 +76,12 @@ export function FloatingAssistant() {
   // of waiting for the 200s client deadline to fire. Mirrors the v1.2.11
   // Arabic Tools cancel pattern.
   const abortRef = useRef<AbortController | null>(null);
+  // v2.0.14-rc6: progressive-streaming state (status line + answer draft).
+  const [stream, setStream] = useState<{
+    stage: string | null;
+    tool: string | null;
+    draft: string;
+  } | null>(null);
 
   const cancel = () => {
     if (abortRef.current) {
@@ -83,6 +89,7 @@ export function FloatingAssistant() {
       abortRef.current = null;
     }
     setPending(false);
+    setStream(null);
   };
 
   const suggestions = useQuery({
@@ -142,7 +149,7 @@ export function FloatingAssistant() {
     const signal = abortRef.current.signal;
     try {
       const context = `${lang === "ar" ? "المستخدم يعرض حاليًا" : "The user is currently viewing the"} "${navLabel(activeNav, lang)}" ${lang === "ar" ? "شاشة التحليل." : "analysis screen."}`;
-      const resp: ChatTurnResponse = await api.chat({
+      const req = {
         message: msg,
         provider,
         model: model ?? undefined,
@@ -162,7 +169,30 @@ export function FloatingAssistant() {
               results: panelContext.results ?? undefined,
             }
           : undefined,
-      }, signal);
+      };
+      // v2.0.14-rc6: stream the turn when the engine supports it — stages,
+      // tool names and the answer text as it decodes. Plain JSON fallback
+      // ONLY when the engine predates /chat/stream.
+      const resp: ChatTurnResponse = await chatStream(req, (e) => {
+        if (e.type === "stream_start") {
+          setStream((s) => ({ stage: s?.stage ?? "writing", tool: null, draft: "" }));
+        } else if (e.type === "stage") {
+          setStream((s) => ({ stage: e.stage, tool: s?.tool ?? null, draft: s?.draft ?? "" }));
+        } else if (e.type === "tool") {
+          setStream((s) => ({ stage: s?.stage ?? null, tool: e.name, draft: s?.draft ?? "" }));
+        } else if (e.type === "delta") {
+          setStream((s) => ({
+            stage: s?.stage ?? "writing",
+            tool: s?.tool ?? null,
+            draft: (s?.draft ?? "") + e.text,
+          }));
+        }
+      }, signal).catch((err) => {
+        if (err instanceof ChatStreamUnavailableError && !signal.aborted) {
+          return api.chat(req, signal);
+        }
+        throw err;
+      });
       setConversationId(resp.conversation_id);
       setMessages((m) => [
         ...m,
@@ -184,6 +214,7 @@ export function FloatingAssistant() {
     } finally {
       abortRef.current = null;
       setPending(false);
+      setStream(null);
       inputRef.current?.focus();
     }
   };
@@ -259,7 +290,26 @@ export function FloatingAssistant() {
             ))}
             {pending && (
               <div className="ai-drawer-thinking">
-                {t(lang, "ai_thinking")}
+                {stream ? (
+                  // v2.0.14-rc6: live status + the answer draft as it decodes.
+                  <>
+                    <div className="ai-stream-status">
+                      {stream.tool
+                        ? `${t(lang, "ai_stream_running")} — ${stream.tool}`
+                        : stream.stage === "planning"
+                          ? t(lang, "ai_stream_planning")
+                          : t(lang, "ai_stream_writing")}
+                    </div>
+                    {stream.draft && (
+                      <div className="ai-stream-drawer-draft">
+                        {stream.draft}
+                        <span className="ai-stream-caret" aria-hidden="true">▍</span>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  t(lang, "ai_thinking")
+                )}
                 {/* v1.2.14 (P2.2): Cancel button — aborts the in-flight
                     chat turn immediately. Mirrors the v1.2.11 Arabic
                     Tools cancel pattern. */}

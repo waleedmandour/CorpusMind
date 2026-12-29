@@ -283,6 +283,12 @@ export const translations = {
     // user aborts an in-flight chat turn.
     ai_cancel: "Cancel",
     ai_cancelled: "(cancelled)",
+    // v2.0.14-rc6: progressive streaming — the status line mirrors what the
+    // engine is doing (planning → running tools → writing) while the answer
+    // decodes token by token.
+    ai_stream_planning: "Planning which corpus tools to run…",
+    ai_stream_running: "Running corpus tools",
+    ai_stream_writing: "Writing the answer…",
     ai_grounded: "grounded",
     ai_ungrounded: "ungrounded",
     // r11: theoretical-frameworks catalogue in the Discourse window (the CDA
@@ -1612,6 +1618,10 @@ export const translations = {
     // استجابة الذكاء الاصطناعي الجارية.
     ai_cancel: "إلغاء",
     ai_cancelled: "(أُلغي)",
+    // v2.0.14-rc6: progressive streaming status line (see the EN block).
+    ai_stream_planning: "…اختيار أدوات المدونة المناسبة",
+    ai_stream_running: "تشغيل أدوات المدونة",
+    ai_stream_writing: "…كتابة الإجابة",
     ai_grounded: "موثّق",
     ai_ungrounded: "غير موثّق",
     // r11: دليل الأطر النظرية في نافذة الخطاب (كانت أطر CDA غير ظاهرة)

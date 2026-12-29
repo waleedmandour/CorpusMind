@@ -28,7 +28,7 @@ import json
 import os
 import re
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -1380,7 +1380,7 @@ class OllamaProvider(ModelProvider):
                     "prompt": "OK",
                     "stream": False,
                     "options": {"num_predict": 4},
-                    "keep_alive": os.environ.get("CORPUSMIND_OLLAMA_KEEP_ALIVE", "5m"),
+                    "keep_alive": os.environ.get("CORPUSMIND_OLLAMA_KEEP_ALIVE", "30m"),
                 },
                 timeout=_local_chat_timeout(None),
             )
@@ -1443,6 +1443,133 @@ class OllamaProvider(ModelProvider):
             self._last_ctx_profile = profile
             log.info("ollama_context_profile", profile=profile)
 
+    # --- v2.0.14-rc6: streamed chat with a delta callback ---
+    #
+    # The assistant's grounded turns make 2-3 model calls; on a CPU-only
+    # Windows box each one prefills for 40-150 s and decodes for 1-4 min.
+    # The user stares at a static "Thinking…" for the whole time. The
+    # streaming callback (stream_cb) forwards answer-token deltas AS THEY
+    # DECODE so the UI can show the words growing — the behavior users
+    # expect from every other LM platform. The non-streamed contract is
+    # unchanged: stream_cb=None keeps the exact post_with_resilience
+    # request and response shape.
+    @staticmethod
+    def _args_complete_json(s: str) -> bool:
+        """Whether an accumulated tool-call arguments fragment is finished JSON."""
+        if not s.strip():
+            return False
+        try:
+            json.loads(s)
+            return True
+        except Exception:
+            return False
+
+    async def _consume_chat_stream(
+        self,
+        r: httpx.Response,
+        stream_cb: Callable[[str], Awaitable[None]],
+        *,
+        label: str,
+        model_name: str,
+    ) -> dict[str, Any]:
+        """Consume a streamed /api/chat response with ``stream_cb`` wired.
+
+        Returns a body shaped EXACTLY like the non-streamed JSON
+        (``{"message": {"content", ["tool_calls"]}, "done": True, ...}``)
+        so every downstream parser — the assistant's tool-call extraction,
+        the thinking fallback, the empty-answer guard — is untouched.
+
+        Content deltas are forwarded to ``stream_cb`` as they decode. A
+        slow or failed consumer NEVER corrupts the turn (its exceptions
+        are swallowed; the accumulated text still lands in the response).
+        Tool calls arrive as sequential argument FRAGMENTS on the native
+        wire; they are re-assembled here (a fragment group opens when a
+        chunk carries a new function name, or when the previous group's
+        arguments already parse as complete JSON) and are NOT forwarded
+        to the callback — tool selection is not user-visible text.
+
+        ``label`` completes the read-timeout error ("while selecting tools
+        for this turn" vs "") so the surfaced advice matches the path,
+        exactly like the non-streamed branches.
+        """
+        content_parts: list[str] = []
+        # Tool-call fragment groups as (name, args) pairs. The OPEN group is
+        # tracked in plain locals (source-guard rule 1 bans negative-list
+        # indexing; the v1.2.7 USAS bug class) and flushed when a new group
+        # opens.
+        tc_groups: list[tuple[str, str]] = []
+        cur_name: str | None = None
+        cur_args: str = ""
+        stats: dict[str, Any] = {}
+        try:
+            async for line in r.aiter_lines():
+                if not line:
+                    continue
+                try:
+                    chunk = json.loads(line)
+                except json.JSONDecodeError:
+                    log.debug("ollama_stream_unparsable", line=line[:200])
+                    continue
+                msg = chunk.get("message") or {}
+                delta = msg.get("content", "")
+                if delta:
+                    content_parts.append(delta)
+                    try:
+                        await stream_cb(delta)
+                    except Exception as e:  # consumer failure must not kill the turn
+                        log.debug("ollama_stream_consumer_failed", error=str(e))
+                for tc in msg.get("tool_calls") or []:
+                    fn = tc.get("function") or {}
+                    name = fn.get("name") or ""
+                    args = fn.get("arguments", "")
+                    if isinstance(args, dict):
+                        args = json.dumps(args)
+                    args = args or ""
+                    if (
+                        cur_name is None
+                        or (name and name != cur_name)
+                        or (args and self._args_complete_json(cur_args))
+                    ):
+                        if cur_name is not None:
+                            tc_groups.append((cur_name, cur_args))
+                        cur_name = name
+                        cur_args = args
+                    else:
+                        cur_args += args
+                if chunk.get("done"):
+                    stats = {k: v for k, v in chunk.items() if k not in ("message", "done")}
+                    break
+        except httpx.TimeoutException as e:
+            # v2.0.14-rc5 wording parity: timeouts stringify EMPTY, so the
+            # message must name the knob and the path explicitly.
+            _s = local_chat_read_timeout_s()
+            raise ModelProviderError(
+                f"[ollama] the model did not respond within {_s:.0f}s (read timeout) "
+                f"{label}. Raise CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S, use a smaller "
+                "model, or lower the context window (CORPUSMIND_OLLAMA_NUM_CTX)."
+            ) from e
+        except httpx.HTTPError as e:
+            raise ModelProviderError(
+                f"[ollama] chat request failed: {type(e).__name__}: {e}"
+            ) from e
+        finally:
+            await r.aclose()
+        if cur_name is not None:
+            tc_groups.append((cur_name, cur_args))
+        msg_out: dict[str, Any] = {"content": "".join(content_parts)}
+        if tc_groups:
+            msg_out["tool_calls"] = [
+                {"function": {"name": n, "arguments": a}} for n, a in tc_groups
+            ]
+        out: dict[str, Any] = {
+            "model": model_name,
+            "message": msg_out,
+            "done": True,
+            "streamed": True,
+            **stats,
+        }
+        return out
+
     # --- chat (native /api/chat) ---
     async def chat(
         self,
@@ -1459,6 +1586,11 @@ class OllamaProvider(ModelProvider):
         json_mode: bool = False,
         max_tokens: int | None = None,
         native_tools: bool | None = None,
+        # v2.0.14-rc6: async callback receiving answer-token deltas as they
+        # decode (streaming UX). None (default) keeps the byte-identical
+        # non-streamed request/response. Only the NATIVE paths stream it —
+        # /v1 fallbacks keep the plain contract.
+        stream_cb: Callable[[str], Awaitable[None]] | None = None,
     ) -> ChatResponse:
         model_name = model or self.default_model
         is_qwen3 = self._is_qwen3(model_name)
@@ -1502,7 +1634,17 @@ class OllamaProvider(ModelProvider):
         }
         # v2.0.8 (B10): keep_alive is a TOP-LEVEL /api/chat field — inside
         # options it was silently ignored.
-        payload["keep_alive"] = os.environ.get("CORPUSMIND_OLLAMA_KEEP_ALIVE", "5m")
+        # v2.0.14-rc6: default 5m → 30m. Every /api/chat call pins the model
+        # anyway; the 5m default unloaded it after a short pause and the
+        # NEXT turn paid the full cold load (30-120 s on Windows) again —
+        # felt as "the assistant got slow between questions". The env knob
+        # still wins; Ollama evicts on RAM pressure regardless.
+        payload["keep_alive"] = os.environ.get("CORPUSMIND_OLLAMA_KEEP_ALIVE", "30m")
+
+        # v2.0.14-rc6: stream the native /api/chat calls when a delta
+        # callback is wired (streaming UX). The /v1 fallbacks below stay
+        # non-streamed — they only ever run for tool-schema rejections.
+        payload["stream"] = stream_cb is not None
 
         # Issue 2b: Ollama's native /api/chat supports a "format": "json"
         # field that forces the model to return valid JSON. This is critical
@@ -1544,15 +1686,26 @@ class OllamaProvider(ModelProvider):
             while True:
                 payload["messages"] = [_build_ollama_message(m) for m in wire]
                 try:
-                    r = await post_with_resilience(
-                        self._client, "/api/chat", json=payload,
-                        # v2.0.14-rc5: the tools path now honours the local
-                        # read timeout (it used to run on the raw 60 s kwarg
-                        # — the exact ReadTimeout the Windows/CPU field
-                        # report hit).
-                        timeout=_local_chat_timeout(timeout),
-                        label="ollama:chat_tools", retry_read_timeout=False,
-                    )
+                    # v2.0.14-rc6: with a stream callback the SAME native
+                    # request opens as a stream — deltas reach the UI while
+                    # the answer decodes; shrink/retry semantics untouched
+                    # (a 400 or connect failure arrives before any token).
+                    if stream_cb is not None:
+                        r = await stream_with_resilience(
+                            self._client, "POST", "/api/chat", json=payload,
+                            timeout=_local_chat_timeout(timeout),
+                            label="ollama:chat_tools_stream",
+                        )
+                    else:
+                        r = await post_with_resilience(
+                            self._client, "/api/chat", json=payload,
+                            # v2.0.14-rc5: the tools path now honours the local
+                            # read timeout (it used to run on the raw 60 s kwarg
+                            # — the exact ReadTimeout the Windows/CPU field
+                            # report hit).
+                            timeout=_local_chat_timeout(timeout),
+                            label="ollama:chat_tools", retry_read_timeout=False,
+                        )
                     r.raise_for_status()
                     break  # success — r is the final response
                 except httpx.HTTPStatusError as e:
@@ -1602,13 +1755,21 @@ class OllamaProvider(ModelProvider):
                     raise ModelProviderError(
                         f"[ollama] chat request failed: {type(e).__name__}: {e}"
                     ) from e
-            raw_text = r.text
-            try:
-                data = json.loads(raw_text)
-            except json.JSONDecodeError as e:
-                raise ModelProviderError(
-                    f"[ollama] failed to parse response: {e}. Raw: {_debug_raw(raw_text)}"
-                ) from e
+            if stream_cb is not None:
+                data = await self._consume_chat_stream(
+                    r, stream_cb,
+                    label="while selecting tools for this turn",
+                    model_name=model_name,
+                )
+                raw_text = json.dumps(data)
+            else:
+                raw_text = r.text
+                try:
+                    data = json.loads(raw_text)
+                except json.JSONDecodeError as e:
+                    raise ModelProviderError(
+                        f"[ollama] failed to parse response: {e}. Raw: {_debug_raw(raw_text)}"
+                    ) from e
             msg = data.get("message") or {}
             content = msg.get("content", "").strip()
             if not content and msg.get("thinking"):
@@ -1658,10 +1819,18 @@ class OllamaProvider(ModelProvider):
                 # longer configurable attempt (CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S,
                 # default 120 s) instead of 3x60 s, then a clear error.
                 _eff_timeout = _local_chat_timeout(timeout)
-                r = await post_with_resilience(
-                    self._client, "/api/chat", json=payload, timeout=_eff_timeout,
-                    label="ollama:chat", retry_read_timeout=False,
-                )
+                if stream_cb is not None:
+                    # v2.0.14-rc6: streamed plain path — same payload, same
+                    # timeout, deltas forwarded as they decode.
+                    r = await stream_with_resilience(
+                        self._client, "POST", "/api/chat", json=payload,
+                        timeout=_eff_timeout, label="ollama:chat_stream",
+                    )
+                else:
+                    r = await post_with_resilience(
+                        self._client, "/api/chat", json=payload, timeout=_eff_timeout,
+                        label="ollama:chat", retry_read_timeout=False,
+                    )
                 r.raise_for_status()
                 break  # success — r is the final response
             except httpx.TimeoutException as e:
@@ -1710,16 +1879,26 @@ class OllamaProvider(ModelProvider):
                 ) from e
 
         # Capture raw response text BEFORE parsing (for debugging)
-        raw_text = r.text
-        # Issue 13: preview gated behind CORPUSMIND_DEBUG_RAW=1
-        log.debug("ollama_raw_response", length=len(raw_text), preview=_debug_raw(raw_text))
+        # v2.0.14-rc6: the streamed variant builds `data` while consuming the
+        # stream — the parse step below is skipped and the debug preview
+        # shows the reconstructed body.
+        if stream_cb is not None:
+            data = await self._consume_chat_stream(
+                r, stream_cb, label="", model_name=model_name,
+            )
+            raw_text = json.dumps(data)
+            log.debug("ollama_raw_response", length=len(raw_text), preview=_debug_raw(raw_text))
+        else:
+            raw_text = r.text
+            # Issue 13: preview gated behind CORPUSMIND_DEBUG_RAW=1
+            log.debug("ollama_raw_response", length=len(raw_text), preview=_debug_raw(raw_text))
 
-        try:
-            data = json.loads(raw_text)
-        except json.JSONDecodeError as e:
-            raise ModelProviderError(
-                f"[ollama] failed to parse response: {e}. Raw: {_debug_raw(raw_text)}"
-            ) from e
+            try:
+                data = json.loads(raw_text)
+            except json.JSONDecodeError as e:
+                raise ModelProviderError(
+                    f"[ollama] failed to parse response: {e}. Raw: {_debug_raw(raw_text)}"
+                ) from e
 
         # Extract content from /api/chat response format:
         # { "message": { "role": "assistant", "content": "...", "thinking": "..." }, "done": true }
@@ -1951,6 +2130,9 @@ class OllamaProvider(ModelProvider):
             "messages": [_build_ollama_message(m) for m in messages],
             "stream": True,
             "think": False,
+            # v2.0.14-rc6: pin the model after a streamed call too — chat()
+            # always did this; stream() used to let the idle timer lapse.
+            "keep_alive": os.environ.get("CORPUSMIND_OLLAMA_KEEP_ALIVE", "30m"),
             "options": {
                 "temperature": temperature,
                 "num_predict": 1024 if self._is_qwen3(model_name) else 512,
