@@ -2207,7 +2207,17 @@ async function jsonFetchAttempt<T>(
       const r = await withDeadline(smartFetch(path, {
         ...init,
         headers: {
-          "Content-Type": "application/json",
+          // v2.0.14-rc2 fix: the JSON Content-Type is added ONLY when the body
+          // is not a FormData. Forcing "application/json" onto a FormData body
+          // overrode the runtime-generated multipart header (boundary
+          // included), so the engine's UploadFile parser saw no multipart part
+          // at all and answered 422 {"detail":[{"type":"missing","loc":
+          // ["body","file"],"msg":"Field required"}]} for EVERY sidecar
+          // metadata import. api.importMetadata is the only jsonFetch caller
+          // that sends FormData (the other multipart uploads — uploadDocuments,
+          // uploadImages, importFullReferenceArchive — go through smartFetch
+          // directly, which never sets Content-Type for the same reason).
+          ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
           ...(init?.headers ?? {}),
         },
       }), timeoutMs, init?.signal);

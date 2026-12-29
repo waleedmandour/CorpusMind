@@ -284,3 +284,52 @@ async def test_tool_contracts_validate_on_real_outputs(tmp_path: Path) -> None:
             r = await execute_tool("get_metadata_distribution", {"corpus_id": "no-such-corpus", "field": "genre"})
             assert not TOOL_CONTRACTS["get_metadata_distribution"].has_data(r)
     await dispose_db()
+
+
+# --------------------------------------------------------------------------- #
+# v2.0.14-rc2 follow-up (CI source-guard fix): _match_meta_documents row
+# shapes. The corpus-overview tool passes BARE meta dicts, not tuples — the
+# old tail-positional lookup (row[-1]) crashed it with KeyError(0) whenever a
+# corpus had a non-CQL subcorpus, and scripts/ci_source_guards.sh (guard 1)
+# rightly flagged the positional access. Rows are now unpacked by shape.
+# --------------------------------------------------------------------------- #
+
+from ai.tools import _match_meta_documents  # noqa: E402
+
+
+def test_match_meta_documents_tuple_shapes_still_match() -> None:
+    rows3 = [("d1", "a.txt", {"genre": "news"}), ("d2", "b.txt", {"genre": "blog"})]
+    rows2 = [("d1", {"genre": "news"}), ("d2", {"genre": "blog"})]
+    assert _match_meta_documents({"genre": "news"}, rows3) == ["d1"]
+    assert _match_meta_documents({"genre": "news"}, rows2) == ["d1"]
+    assert _match_meta_documents({"genre": "blog"}, rows3) == ["d2"]
+    # empty criteria and CQL-kind criteria never match here (caller handles CQL)
+    assert _match_meta_documents({}, rows3) == []
+    assert _match_meta_documents({"kind": "cql", "query": "w"}, rows3) == []
+
+
+def test_match_meta_documents_year_range_membership_exists() -> None:
+    rows = [("d1", "a.txt", {"year": 2015, "genre": "news"}),
+            ("d2", "b.txt", {"year": 2020, "genre": "news"})]
+    assert _match_meta_documents({"year_min": 2016, "genre_in": ["news"]}, rows) == ["d2"]
+    assert _match_meta_documents({"year_max": 2016}, rows) == ["d1"]
+    assert _match_meta_documents({"genre_exists": True}, rows) == ["d1", "d2"]
+    assert _match_meta_documents({"author_exists": False}, rows) == ["d1", "d2"]
+
+
+def test_match_meta_documents_bare_meta_dicts_no_longer_crash() -> None:
+    """The corpus-overview caller passes bare meta dicts (a latent KeyError(0)
+    with the old row[-1] lookup when a corpus had a non-CQL subcorpus)."""
+    rows = [{"genre": "news"}, {"genre": "blog"}, {"genre": "news", "year": 2020}]
+    matched = _match_meta_documents({"genre": "news"}, rows)
+    assert len(matched) == 2
+    assert all(m.startswith("row-") for m in matched)
+    assert _match_meta_documents({"year_min": 2019}, rows) == ["row-2"]
+
+
+def test_match_meta_documents_wrong_shape_raises_loudly() -> None:
+    """A wrong-shape row must fail loudly, not silently misread meta."""
+    with pytest.raises(ValueError):
+        _match_meta_documents({"genre": "news"}, [("d1",)])
+    with pytest.raises(ValueError):
+        _match_meta_documents({"genre": "news"}, [("d1", "a.txt", {"genre": "news"}, "extra")])
