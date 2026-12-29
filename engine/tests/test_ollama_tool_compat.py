@@ -32,6 +32,23 @@ from ai.providers import (
 )
 
 
+@pytest.fixture(autouse=True)
+def _pin_ram_below_cpu_probe_threshold(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pin the RAM ladder to 8 GB (num_ctx 8192) for every test in this file.
+
+    v2.0.14-rc5: _resolve_num_ctx probes /api/ps for the CPU-inference cap
+    whenever the resolved window exceeds 8192 — on a 16 GB CI runner that
+    probe would fall through to the generic body-recording branch of the
+    handlers here and pollute the exact call-count assertions. Pinning the
+    RAM makes every sequence deterministic on any host; the CPU cap itself
+    is covered by test_v215_local_time_budget.py."""
+    import ai.context_window as _cw
+    import ai.providers as _providers
+
+    monkeypatch.setattr(_providers, "detect_ram_gb", lambda: 8.0)
+    monkeypatch.setattr(_cw, "detect_ram_gb", lambda: 8.0)
+
+
 def _settings_for_ollama():
     from app.settings import Settings
 

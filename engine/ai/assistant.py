@@ -27,7 +27,13 @@ from ai.context_window import (
     DEFAULT_PROMPT_BUDGET_TOKENS,
     fit_messages_to_budget,
 )
-from ai.providers import Message, ModelProvider, OllamaProvider
+from ai.providers import (
+    Message,
+    ModelProvider,
+    ModelProviderError,
+    OllamaProvider,
+    local_chat_read_timeout_s,
+)
 from ai.tools import execute_tool, schemas_for_llm
 from app.logging import get_logger
 from app.settings import get_settings
@@ -385,13 +391,19 @@ class Assistant:
     def _tool_round_timeout(self) -> float:
         """Per-attempt timeout for the LLM calls inside a grounded turn.
 
-        Local providers keep the provider default (60 s — cold-load
-        protection); cloud rounds get _CLOUD_TOOL_ROUND_TIMEOUT_S (default
-        240 s) because reasoning models legitimately spend minutes on a
+        v2.0.14-rc5: local rounds use the SAME source of truth as the
+        provider's wire timeout — ``CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S``
+        (default 120 s), not a hardcoded 60. On a Windows/CPU box a 1.7B
+        model needs more than 60 s for the prefill of ONE grounded prompt,
+        so the old value killed every tool-selection call (the field
+        report's ReadTimeout) while only tool-less turns survived — which
+        looked to the user like "the assistant only reads metadata".
+        Cloud rounds get _CLOUD_TOOL_ROUND_TIMEOUT_S (default 240 s)
+        because reasoning models legitimately spend minutes on a
         tools+thinking pass (G-040 died at 60 s mid-round).
         """
         if getattr(self.provider, "name", "") in _LOCAL_PROVIDER_NAMES:
-            return 60.0
+            return local_chat_read_timeout_s()
         return _CLOUD_TOOL_ROUND_TIMEOUT_S
 
     async def answer(
@@ -709,21 +721,72 @@ class Assistant:
                     "their line_id."
                 )))
 
+        # v2.0.14-rc5: cold-start warm-up — the first call after Ollama
+        # (re)starts loads the model (30-120 s on Windows boxes), which used
+        # to count against the FIRST model call's read window and killed
+        # grounded turns as ReadTimeout before a single token was generated.
+        # Duck-typed: only providers that offer it (Ollama) run it; test
+        # doubles without the method skip silently. Strictly best-effort.
+        warm_up = getattr(self.provider, "ensure_model_loaded", None)
+        if warm_up is not None:
+            try:
+                _w = warm_up(self.model)
+                if hasattr(_w, "__await__"):
+                    await _w
+            except Exception as e:  # warm-up must never break a turn
+                log.debug("assistant_model_warmup_failed", error=str(e))
+
         # Pass 1: ask the model
+        degraded_to_auto_ground = False
         if needs_tools:
             # v2.0.8 (B10): the assistant tool loop opts the Ollama provider
             # into the native /api/chat tools path (num_ctx/keep_alive/think
             # support); the provider default stays on the v2.0.9 /v1 wire
             # contract. Duck-typed providers (test stubs) don't know the
             # kwarg — only pass it to OllamaProvider.
-            first = await _chat(
-                messages,
-                model=self.model,
-                temperature=0.2,
-                tools=schemas_for_llm(),
-                timeout=self._tool_round_timeout(),
-                **({"native_tools": True} if isinstance(self.provider, OllamaProvider) else {}),
-            )
+            try:
+                first = await _chat(
+                    messages,
+                    model=self.model,
+                    temperature=0.2,
+                    tools=schemas_for_llm(),
+                    # v2.0.14-rc5: tool SELECTION never needs 2048 tokens —
+                    # on CPU the decode of a maxed pass alone could outlive
+                    # the read window. The synthesis pass keeps the provider
+                    # default so answers are not cut (the B10 regression).
+                    max_tokens=1024,
+                    timeout=self._tool_round_timeout(),
+                    **({"native_tools": True} if isinstance(self.provider, OllamaProvider) else {}),
+                )
+            except ModelProviderError as e:
+                # v2.0.14-rc5: TIME-aware degrade — "stretch and degrade,
+                # never die". The tools pass is the LONGEST model call (28
+                # tool schemas + the biggest prompt); when it cannot finish
+                # in time (or the context still overflows), run the planner
+                # deterministically — the ENGINE executes the tools, which
+                # is instant — and re-ask WITHOUT the tool surface. The turn
+                # lands grounded instead of surfacing a bare 502.
+                if not _is_time_or_context_error(e) or not self.corpus_id:
+                    raise
+                log.warning(
+                    "assistant_tools_pass_timeout_degraded",
+                    error=str(e)[:200],
+                    model=self.model,
+                )
+                degraded_to_auto_ground = True
+                auto_calls = await self._auto_ground(
+                    messages, user_text, evidence, ui_node=self.node,
+                    as_user=not model_supports_tools,
+                )
+                if auto_calls:
+                    tool_calls.extend(auto_calls)
+                    grounded_any = grounded_any or any(c.get("data") for c in auto_calls)
+                first = await _chat(
+                    messages,
+                    model=self.model,
+                    temperature=0.2,
+                    timeout=self._tool_round_timeout(),
+                )
         else:
             # No tools → OllamaProvider uses the more reliable native /api/chat
             first = await _chat(
@@ -750,7 +813,7 @@ class Assistant:
         # letting the refusal through, infer the most relevant corpus tools
         # from the message, run them deterministically, feed the results
         # back, and re-ask. The final answer is then genuinely grounded.
-        if empirical_intent and not tool_call_reqs:
+        if empirical_intent and not tool_call_reqs and not degraded_to_auto_ground:
             _AR_COLLOC = ("متلازمات", "التلازمات", "تلازمات")
             coll_intent = (
                 "collocat" in user_text.lower()
@@ -947,6 +1010,9 @@ class Assistant:
                         model=self.model,
                         temperature=0.2,
                         tools=schemas_for_llm(),
+                        # v2.0.14-rc5: mid-loop rounds are tool SELECTION
+                        # passes too — same decode cap as pass 1.
+                        max_tokens=1024,
                         timeout=self._tool_round_timeout(),
                         **({"native_tools": True} if isinstance(self.provider, OllamaProvider) else {}),
                     )
@@ -1949,6 +2015,27 @@ _GROUNDING_PATTERNS = (
     "المجموعة الفرعية",
     "التغطية",
 )
+
+
+# v2.0.14-rc5: which provider failures justify the pass-1 TIME-aware
+# degrade (engine-run tools + re-ask without the tool surface). Timeout and
+# residual context-overflow errors mean the MODEL could not finish its
+# tool-selection round; anything else (connection refused, auth, bad
+# request) would fail again on the retry, so those re-raise and keep their
+# existing actionable 502 mapping.
+_TIME_OR_CONTEXT_ERROR_MARKERS = (
+    "read timeout",
+    "timed out",
+    "timeout",
+    "did not respond within",
+    "context length",
+    "prompt is longer",
+)
+
+
+def _is_time_or_context_error(e: Exception) -> bool:
+    msg = str(e).lower()
+    return any(marker in msg for marker in _TIME_OR_CONTEXT_ERROR_MARKERS)
 
 
 def _user_message_needs_tools(user_text: str) -> bool:

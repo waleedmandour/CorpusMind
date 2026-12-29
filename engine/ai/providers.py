@@ -1118,6 +1118,73 @@ def sanitize_tools_for_compat(tools: list[dict[str, Any]]) -> list[dict[str, Any
     return sanitized
 
 
+# --------------------------------------------------------------------------- #
+# v2.0.14-rc5: the local-model TIME budget (Windows/CPU field report)
+# --------------------------------------------------------------------------- #
+#
+# Field report (rc4): grounded turns died as
+#     HTTP 502: Model call failed: [ollama] chat request failed: ReadTimeout:
+# on Windows boxes running small (1.7B) models on CPU. rc4 fixed the SIZE
+# budget ("shrink, never throw") but not the TIME budget, and the two are
+# coupled: bigger allowed prompts + CPU inference changed the math. A
+# grounded turn's prompt costs 40-150 s of CPU prefill, the model's cold
+# load adds 30-120 s to the first call, and decoding num_predict=2048 adds
+# 80-250 s more — while the native tools path still ran on the RAW 60 s
+# per-call timeout (only the tool-less plain path extended it). Result:
+# every tool-selection call timed out, only tool-less turns survived, and
+# the user experienced exactly that as "the assistant only reads metadata".
+#
+# The TIME-budget fix set (mirroring the size budget's "shrink, never
+# throw" — here: "stretch and degrade, never die"):
+#   1. ONE local read-timeout helper honoured by EVERY Ollama chat path
+#      (native tools, plain, /v1 compat) instead of only the plain path.
+#   2. Friendly ReadTimeout errors on the tools paths (they surfaced a
+#      bare "ReadTimeout: " because httpx timeouts stringify empty).
+#   3. Cold-model warm-up (assistant-level, once per turn) decouples the
+#      model-load time from the real call's read window (see
+#      OllamaProvider.ensure_model_loaded).
+#   4. CPU-inference clamp: when /api/ps shows the model is resident in
+#      system RAM rather than VRAM, num_ctx is capped at 8192 — prefill
+#      time grows with the window and 16k on an iGPU/CPU laptop is minutes.
+#      The env override always wins.
+#   5. Small-model decode cap: models up to ~3B parameters decode slowly;
+#      their num_predict is capped at 1024 (a 1.7B answer is rarely 2048
+#      tokens, and 2048 CPU-decoded tokens cannot fit the window anyway).
+
+_LOCAL_CHAT_READ_TIMEOUT_S_DEFAULT = 120.0
+
+# ≤ ~3B parameters counts as "small" for the decode cap. Deterministic
+# constants, not magic: a 3B model decodes at roughly 10-25 tok/s on CPU,
+# so even 1024 tokens can take a minute — 2048 cannot fit any sane window.
+_SMALL_MODEL_MAX_PARAMS = 4_000_000_000
+_SMALL_MODEL_NAME_RE = re.compile(r"(?:^|[:.\-])(\d+(?:\.\d+)?)b(?=$|[:.\-])")
+
+
+def local_chat_read_timeout_s() -> float:
+    """The single source of truth for the LOCAL model read timeout.
+
+    Env: ``CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S`` (the plain-path var since
+    v2.0.8 B12 — now honoured by every Ollama chat path). A malformed or
+    non-positive value keeps the default; the assistant imports this same
+    function so its per-round timeout and the provider's wire timeout can
+    never drift apart."""
+    raw = os.environ.get("CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S", "").strip()
+    if not raw:
+        return _LOCAL_CHAT_READ_TIMEOUT_S_DEFAULT
+    try:
+        val = float(raw)
+    except ValueError:
+        return _LOCAL_CHAT_READ_TIMEOUT_S_DEFAULT
+    return val if val > 0 else _LOCAL_CHAT_READ_TIMEOUT_S_DEFAULT
+
+
+def _local_chat_timeout(timeout: float | None) -> httpx.Timeout:
+    """Split Timeout for a local model call: a short connect window plus a
+    generous read window. Cold load, CPU prefill and decode all count as
+    "read" because /api/chat answers NOTHING until it is done."""
+    return httpx.Timeout(max(timeout or 60.0, local_chat_read_timeout_s()), connect=5.0)
+
+
 class OllamaProvider(ModelProvider):
     """
     Ollama provider using the NATIVE /api/chat endpoint.
@@ -1149,12 +1216,17 @@ class OllamaProvider(ModelProvider):
         self._tags_cache: list[dict[str, Any]] | None = None
         self._tags_cache_at: float = 0.0
 
-        # v2.0.14-rc4: context-window resolution caches. _ctx_limit_cache holds
-        # the model's TRAINED context (read from /api/show, 5 min TTL) so the
-        # auto-tuned num_ctx never exceeds what the model was trained for;
-        # _last_ctx_profile powers change-only logging (one line per profile
-        # change, not one per request).
-        self._ctx_limit_cache: dict[str, tuple[float, int | None]] = {}
+        # v2.0.14-rc4/5: context-window + time-budget resolution caches.
+        # _model_info_cache merges what the single /api/show probe yields
+        # (trained context + parameter count, 5 min TTL) so the auto-tuned
+        # num_ctx never exceeds what the model was trained for AND small
+        # models get their decode cap with NO extra request;
+        # _cpu_probe_cache/_warm_check_cache back the CPU clamp and the
+        # cold-start warm-up; _last_ctx_profile powers change-only logging
+        # (one line per profile change, not one per request).
+        self._model_info_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._cpu_probe_cache: dict[str, tuple[float, bool]] = {}
+        self._warm_check_cache: dict[str, tuple[float, bool]] = {}
         self._last_ctx_profile: str = ""
 
         # httpx client with proxy bypass for loopback traffic
@@ -1192,34 +1264,134 @@ class OllamaProvider(ModelProvider):
     # CHANGES, so support can see "num_ctx=16384 (auto: RAM 32 GB)" in the
     # engine log without per-request noise.
 
-    async def _trained_context_limit(self, model_name: str) -> int | None:
-        """The model's trained context length from /api/show (5 min TTL).
+    async def _model_info(self, model_name: str) -> dict[str, Any]:
+        """One cached /api/show probe shared by every per-model decision.
 
-        Ollama reports architecture-specific keys (``llama.context_length``,
-        ``qwen2.context_length``, ...) with the same meaning; the minimum
-        wins. Best-effort: any failure → None → no clamping.
-        """
-        cached = self._ctx_limit_cache.get(model_name)
+        v2.0.14-rc5: _trained_context_limit and small-model detection both
+        need model_info — one request (5 min TTL) feeds both, so the added
+        small-model check costs NO extra round-trip. Best-effort: any
+        failure → {} (no clamping, name-regex fallback for size)."""
+        cached = self._model_info_cache.get(model_name)
         if cached is not None and time.monotonic() - cached[0] < 300.0:
             return cached[1]
-        limit: int | None = None
+        info: dict[str, Any] = {}
         try:
             r = await self._client.post("/api/show", json={"model": model_name}, timeout=3.0)
             r.raise_for_status()
-            model_info = (r.json() or {}).get("model_info") or {}
-            values = [
-                int(v)
-                for k, v in model_info.items()
-                if k.endswith("context_length") and isinstance(v, (int, float)) and v > 0
-            ]
-            limit = min(values) if values else None
+            info = (r.json() or {}).get("model_info") or {}
         except Exception as e:  # probe is optional — never break a chat turn
             log.debug("ollama_context_probe_failed", model=model_name, error=str(e))
-        self._ctx_limit_cache[model_name] = (time.monotonic(), limit)
-        return limit
+        self._model_info_cache[model_name] = (time.monotonic(), info)
+        return info
+
+    async def _trained_context_limit(self, model_name: str) -> int | None:
+        """The model's trained context length (from the shared /api/show
+        probe, 5 min TTL).
+
+        Ollama reports architecture-specific keys (``llama.context_length``,
+        ``qwen2.context_length``, ...) with the same meaning; the minimum
+        wins. Best-effort: probe failure → None → no clamping.
+        """
+        model_info = await self._model_info(model_name)
+        values = [
+            int(v)
+            for k, v in model_info.items()
+            if k.endswith("context_length") and isinstance(v, (int, float)) and v > 0
+        ]
+        return min(values) if values else None
+
+    async def _is_small_model(self, model_name: str) -> bool:
+        """Best-effort small-model detection (≤ ~3B parameters).
+
+        ``general.parameter_count`` from the shared /api/show probe when the
+        server exposes it; a name-regex fallback (…:1.5b, :1.7b, :3b …)
+        otherwise. Small models decode slowly, so their num_predict is
+        capped — 2048 CPU-decoded tokens cannot fit the read window anyway.
+        """
+        model_info = await self._model_info(model_name)
+        params: int | None = None
+        for k, v in model_info.items():
+            if k.endswith("parameter_count") and isinstance(v, (int, float)) and v > 0:
+                params = int(v)
+                break
+        if params is not None:
+            return params <= _SMALL_MODEL_MAX_PARAMS
+        return bool(_SMALL_MODEL_NAME_RE.search(model_name or ""))
+
+    async def _is_cpu_inference(self, model_name: str) -> bool:
+        """True when /api/ps shows the model resident mostly in SYSTEM RAM.
+
+        Ollama reports ``size`` and ``size_vram`` per loaded model; a model
+        whose VRAM share is tiny is running on CPU or an iGPU — on those
+        hosts prefill time grows with the context window and a 16k window
+        costs minutes per call. Cached 60 s; any failure → False (no
+        clamp)."""
+        cached = self._cpu_probe_cache.get(model_name)
+        if cached is not None and time.monotonic() - cached[0] < 60.0:
+            return cached[1]
+        is_cpu = False
+        try:
+            r = await self._client.get("/api/ps", timeout=3.0)
+            r.raise_for_status()
+            for m in (r.json() or {}).get("models") or []:
+                if model_name_matches(m.get("name", ""), model_name):
+                    size = float(m.get("size") or 0)
+                    vram = float(m.get("size_vram") or 0)
+                    is_cpu = size > 0 and vram < 0.25 * size
+                    break
+        except Exception as e:
+            log.debug("ollama_cpu_probe_failed", model=model_name, error=str(e))
+        self._cpu_probe_cache[model_name] = (time.monotonic(), is_cpu)
+        return is_cpu
+
+    async def ensure_model_loaded(self, model: str | None = None) -> None:
+        """Best-effort cold-start warm-up (assistant calls it once per turn).
+
+        The FIRST call after Ollama (re)starts loads the model into memory —
+        30-120 s on Windows boxes with slow disks — and that load time used
+        to count against the real call's read window, so a cold grounded
+        turn died as ReadTimeout before it even started generating. When
+        /api/ps says the model is not resident (cheap GET, 60 s cache), a
+        4-token /api/generate ping pays ONLY the load time; the real call
+        then spends its whole read window on prefill + decode. Failures are
+        logged and swallowed — the real call proceeds regardless.
+        """
+        model_name = model or self.default_model
+        if not model_name:
+            return
+        cached = self._warm_check_cache.get(model_name)
+        now = time.monotonic()
+        if cached is not None and now - cached[0] < 60.0:
+            return
+        try:
+            r = await self._client.get("/api/ps", timeout=3.0)
+            r.raise_for_status()
+            loaded = any(
+                model_name_matches(m.get("name", ""), model_name)
+                for m in (r.json() or {}).get("models") or []
+            )
+            self._warm_check_cache[model_name] = (now, loaded)
+            if loaded:
+                return
+            ping = await self._client.post(
+                "/api/generate",
+                json={
+                    "model": model_name,
+                    "prompt": "OK",
+                    "stream": False,
+                    "options": {"num_predict": 4},
+                    "keep_alive": os.environ.get("CORPUSMIND_OLLAMA_KEEP_ALIVE", "5m"),
+                },
+                timeout=_local_chat_timeout(None),
+            )
+            ping.raise_for_status()
+            log.info("ollama_model_warmed_up", model=model_name)
+            self._warm_check_cache[model_name] = (time.monotonic(), True)
+        except Exception as e:  # warm-up is strictly optional
+            log.debug("ollama_warmup_skipped", model=model_name, error=str(e))
 
     async def _resolve_num_ctx(self, model_name: str | None = None) -> tuple[int, str]:
-        """(num_ctx, profile) — env override > RAM ladder > trained clamp."""
+        """(num_ctx, profile) — env > RAM ladder > trained clamp > CPU cap."""
         override = env_num_ctx_override()
         if override is not None:
             return override, f"num_ctx={override} (env CORPUSMIND_OLLAMA_NUM_CTX)"
@@ -1232,6 +1404,14 @@ class OllamaProvider(ModelProvider):
         if trained is not None and num_ctx > trained:
             num_ctx = trained
             profile += f" → clamped to model context {trained}"
+        # v2.0.14-rc5: CPU-inference clamp. /api/ps tells us where the model
+        # actually runs; a CPU/iGPU-resident model pays LINEARLY more prefill
+        # for a bigger window, and the rc4 field report (Windows, CPU, 1.7B)
+        # timed out exactly here. 8192 keeps every grounded prompt viable on
+        # CPU. The env override above bypasses this by design.
+        if num_ctx > 8192 and await self._is_cpu_inference(model_name):
+            num_ctx = 8192
+            profile += " → CPU-inference cap 8192"
         return num_ctx, profile
 
     async def context_budget(self, model: str | None = None, num_predict: int = 2048) -> int:
@@ -1289,6 +1469,14 @@ class OllamaProvider(ModelProvider):
         num_ctx, ctx_profile = await self._resolve_num_ctx(model_name)
         self._log_ctx_profile(ctx_profile)
 
+        # v2.0.14-rc5: small-model decode cap — a ≤3B model decodes at
+        # 10-25 tok/s on CPU, so num_predict=2048 cannot fit the read
+        # window; its answers rarely need 2048 tokens anyway. Computed here
+        # (not inside the payload literal) so the async probe stays legal.
+        num_predict = max_tokens or (1024 if is_qwen3 else 2048)
+        if await self._is_small_model(model_name):
+            num_predict = min(num_predict, 1024)
+
         # Build /api/chat request body. NOTE: "messages" is rebuilt per
         # attempt below — the shrink-retry paths mutate the wire list when
         # the server reports a context-overflow 400.
@@ -1308,7 +1496,7 @@ class OllamaProvider(ModelProvider):
                 # v2.0.14-rc4: num_ctx is now RESOLVED (env > RAM ladder >
                 # model's trained context) instead of a fixed 8192 — see
                 # _resolve_num_ctx.
-                "num_predict": max_tokens or (1024 if is_qwen3 else 2048),
+                "num_predict": num_predict,
                 "num_ctx": num_ctx,
             },
         }
@@ -1357,7 +1545,12 @@ class OllamaProvider(ModelProvider):
                 payload["messages"] = [_build_ollama_message(m) for m in wire]
                 try:
                     r = await post_with_resilience(
-                        self._client, "/api/chat", json=payload, timeout=timeout,
+                        self._client, "/api/chat", json=payload,
+                        # v2.0.14-rc5: the tools path now honours the local
+                        # read timeout (it used to run on the raw 60 s kwarg
+                        # — the exact ReadTimeout the Windows/CPU field
+                        # report hit).
+                        timeout=_local_chat_timeout(timeout),
                         label="ollama:chat_tools", retry_read_timeout=False,
                     )
                     r.raise_for_status()
@@ -1391,6 +1584,20 @@ class OllamaProvider(ModelProvider):
                             max_tokens=max_tokens, num_ctx=num_ctx,
                         )
                     raise
+                except httpx.TimeoutException as e:
+                    # v2.0.14-rc5: httpx timeouts stringify EMPTY, so this
+                    # used to surface as "chat request failed: ReadTimeout: "
+                    # — no number, no advice. The plain path has had the
+                    # friendly wording since B12; the tools path (the
+                    # SLOWEST call, and the one the field report actually
+                    # hit) now matches it.
+                    _s = local_chat_read_timeout_s()
+                    raise ModelProviderError(
+                        f"[ollama] the model did not respond within {_s:.0f}s (read timeout) "
+                        "while selecting tools for this turn. Raise "
+                        "CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S, use a smaller model, "
+                        "or lower the context window (CORPUSMIND_OLLAMA_NUM_CTX)."
+                    ) from e
                 except httpx.HTTPError as e:
                     raise ModelProviderError(
                         f"[ollama] chat request failed: {type(e).__name__}: {e}"
@@ -1450,18 +1657,22 @@ class OllamaProvider(ModelProvider):
                 # v2.0.8 (B12): LOCAL chat does NOT retry read timeouts — ONE
                 # longer configurable attempt (CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S,
                 # default 120 s) instead of 3x60 s, then a clear error.
-                _local_read = float(os.environ.get("CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S", "120"))
-                _eff_timeout = httpx.Timeout(max(timeout or 60.0, _local_read), connect=5.0)
+                _eff_timeout = _local_chat_timeout(timeout)
                 r = await post_with_resilience(
                     self._client, "/api/chat", json=payload, timeout=_eff_timeout,
                     label="ollama:chat", retry_read_timeout=False,
                 )
                 r.raise_for_status()
                 break  # success — r is the final response
-            except httpx.ReadTimeout as e:
-                _cfg_read = os.environ.get("CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S", "120")
+            except httpx.TimeoutException as e:
+                # v2.0.14-rc5: same helper-sourced value as the wire timeout
+                # above, so the message can never quote a different budget
+                # than the one actually enforced. Also catches ConnectTimeout
+                # and other TimeoutException subclasses (they used to fall
+                # to the generic branch with an empty message).
+                _s = local_chat_read_timeout_s()
                 raise ModelProviderError(
-                    f"[ollama] the model did not respond within {_cfg_read}s (read timeout). "
+                    f"[ollama] the model did not respond within {_s:.0f}s (read timeout). "
                     "Raise CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S, use a smaller model, "
                     "or lower num_ctx (CORPUSMIND_OLLAMA_NUM_CTX)."
                 ) from e
@@ -1618,7 +1829,10 @@ class OllamaProvider(ModelProvider):
                     self._client,
                     "/v1/chat/completions",
                     json=payload,
-                    timeout=timeout,
+                    # v2.0.14-rc5: same local read timeout as the native
+                    # paths — /v1 tool rounds were also capped at the raw
+                    # 60 s kwarg on slow hosts.
+                    timeout=_local_chat_timeout(timeout),
                     label="ollama:chat_tools",
                 )
                 if r.status_code == 400:
@@ -1664,11 +1878,20 @@ class OllamaProvider(ModelProvider):
                             self._client,
                             "/v1/chat/completions",
                             json=retry_payload,
-                            timeout=timeout,
+                            timeout=_local_chat_timeout(timeout),
                             label="ollama:chat_tools_fallback",
                         )
                 break
             r.raise_for_status()
+        except httpx.TimeoutException as e:
+            # v2.0.14-rc5: friendly wording on the /v1 path too (empty-string
+            # httpx message otherwise).
+            _s = local_chat_read_timeout_s()
+            raise ModelProviderError(
+                f"[ollama] the model did not respond within {_s:.0f}s (read timeout) "
+                "on the /v1 tool path. Raise CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S, "
+                "use a smaller model, or lower num_ctx (CORPUSMIND_OLLAMA_NUM_CTX)."
+            ) from e
         except httpx.HTTPError as e:
             server_body = ""
             resp = getattr(e, "response", None)

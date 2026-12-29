@@ -23,11 +23,18 @@ log = get_logger(__name__)
 router = APIRouter()
 
 # v1.2.14 (P2.3): overall wall-clock deadline for a chat turn. The
-# assistant chains up to 4 LLM calls (60s each via P2.5) + 3 tool calls
-# (45s each via P2.4) = 375s worst case; the 180s budget caps that and
-# returns a 504 with an actionable message instead of an indefinite
-# "Thinking…" spinner. Env-overridable for classroom deployments.
-_CHAT_TIMEOUT_S = float(os.environ.get("CORPUSMIND_CHAT_TIMEOUT_S", "180"))
+# assistant chains up to 4 LLM calls + 3 tool calls (45s each via P2.4);
+# the deadline returns a 504 with an actionable message instead of an
+# indefinite "Thinking…" spinner. Env-overridable for classroom deployments.
+# v2.0.14-rc5: 180 → 420. The old 180 s predated the rc4 context-window
+# work: with the window resolved from the user's RAM (8k-16k) a CPU-only
+# Windows box legitimately spends 60-120 s prefilling ONE grounded call,
+# so two calls could not fit under 180 s and the deadline cancelled turns
+# that were going to succeed. 420 s = cold model load (~120 s worst) +
+# two grounded calls at the local read timeout (120 s each) + tool time,
+# with headroom. On GPU machines nothing changes (calls return in
+# seconds; the deadline is only a cap).
+_CHAT_TIMEOUT_S = float(os.environ.get("CORPUSMIND_CHAT_TIMEOUT_S", "420"))
 
 
 class ChatRequest(BaseModel):
