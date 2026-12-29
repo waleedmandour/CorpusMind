@@ -49,6 +49,7 @@ from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.corpora import resolve_subcorpus_document_ids
+from app import __version__
 from app.logging import get_logger
 from stats.cql import (
     CqlDeadlineExceededError,
@@ -657,7 +658,13 @@ async def export_methods_pdf(cid: str, session: AsyncSession = Depends(get_sessi
         Paragraph("Methods Section (auto-drafted)", h1),
         Spacer(1, 12),
         Paragraph(
-            f"The analysis was conducted using <b>CorpusMind</b> v0.1.16. "
+            # v2.0.14-rc4: the version must be the RUNNING engine's version,
+            # not a hardcoded literal — the methods paragraph exists to be
+            # cited in manuscripts, so a stale string here is a
+            # reproducibility defect (the rc4 review caught it reporting
+            # "v0.1.16", a July-era version). __version__ is kept in
+            # lockstep with pyproject/package.json/tauri.conf.json.
+            f"The analysis was conducted using <b>CorpusMind</b> v{__version__}. "
             f"The corpus &ldquo;{c.name}&rdquo; ({c.language}) contained "
             f"{stats.get('document_count', 0)} documents, "
             f"{stats.get('token_count', 0)} tokens, and "

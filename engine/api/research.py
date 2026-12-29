@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import __version__
 from app.logging import get_logger
 from stats.service import compute_frequency, search_concordance
 from storage.models import (
@@ -231,7 +232,10 @@ async def ai_disclosure(pid: str, session: AsyncSession = Depends(get_session)) 
         "unverified": total_turns - verified_turns - rejected_turns,
         "tools_called": sorted(tools_called),
         "disclosure_text": (
-            f"AI assistance was used in this analysis via CorpusMind v0.1.17. "
+            # v2.0.14-rc4: same fix as the methods PDF — the disclosure text
+            # is written for direct citation, so the version must come from
+            # the running engine (app.__version__), never a hardcoded literal.
+            f"AI assistance was used in this analysis via CorpusMind v{__version__}. "
             f"Provider(s): {', '.join(sorted(providers)) or 'none'}. "
             f"Model(s): {', '.join(sorted(models)) or 'none'}. "
             f"Total AI turns: {total_turns} ({grounded_turns} grounded, {ungrounded} ungrounded). "
