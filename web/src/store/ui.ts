@@ -9,6 +9,11 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+// v2.0.14-rc3: switching the analysis screen must drop the results snapshot
+// the assistant would otherwise quote (see setActiveNav below). app.ts does
+// not import ui.ts, so this cross-store reference is acyclic.
+import { useApp } from "@/store/app";
+
 type Theme = "light" | "dark" | "system";
 type Dir = "ltr" | "rtl";
 type Lang = "en" | "ar";
@@ -117,7 +122,19 @@ export const useUI = create<UIState>()(
       },
       setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
       setFloatingAssistantOpen: (open) => set({ floatingAssistantOpen: open }),
-      setActiveNav: (activeNav) => set({ activeNav }),
+      // v2.0.14-rc3: when the user moves to a DIFFERENT screen the previous
+      // screen's numbers are no longer on screen — drop the results snapshot
+      // (stale numbers must never reach the assistant as "Results on
+      // screen"). Opening the assistant itself is explicitly exempt: the
+      // snapshot is exactly what the assistant should see there. The same
+      // applies to the floating assistant, which never touches activeNav.
+      setActiveNav: (activeNav) => {
+        const prev = get().activeNav;
+        if (prev !== activeNav && activeNav !== "assistant") {
+          useApp.setState({ panelContext: null });
+        }
+        set({ activeNav });
+      },
       setOnboardingComplete: (onboardingComplete) => set({ onboardingComplete }),
       setOnboardingOpen: (onboardingOpen) => set({ onboardingOpen }),
       toggleGroup: (groupId) =>

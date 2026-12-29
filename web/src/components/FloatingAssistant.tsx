@@ -21,6 +21,7 @@ import { api, isTauriRuntime, type ChatTurnResponse, type QuerySuggestion } from
 import { useApp } from "@/store/app";
 import { useUI } from "@/store/ui";
 import { t } from "@/lib/i18n";
+import { describeReads } from "@/lib/toolLabels";
 
 /** Human label per sidebar nav id (falls back to the raw id).
  * v1.2.0: nav ids use hyphens ("corpus-target", "learner-caf") while i18n
@@ -38,6 +39,8 @@ interface Msg {
   content: string;
   grounded?: boolean;
   toolCalls?: number;
+  /** v2.0.14-rc3: WHAT the assistant read ("Dispersion of 'dragon'"). */
+  reads?: string[];
   error?: boolean;
 }
 
@@ -150,7 +153,14 @@ export function FloatingAssistant() {
         node: analysisNode ?? undefined,
         analysis_params: analysisParams ?? undefined,
         panel_context: panelContext
-          ? { feature: panelContext.feature, corpus_id: panelContext.corpusId, params: panelContext.params }
+          ? {
+              feature: panelContext.feature,
+              corpus_id: panelContext.corpusId,
+              params: panelContext.params,
+              // v2.0.14-rc3: the numbers actually on screen (shared
+              // usePanelResults hook) — injected as "Results on screen" data.
+              results: panelContext.results ?? undefined,
+            }
           : undefined,
       }, signal);
       setConversationId(resp.conversation_id);
@@ -161,6 +171,7 @@ export function FloatingAssistant() {
           content: resp.content,
           grounded: resp.grounded,
           toolCalls: resp.tool_calls?.length ?? 0,
+          reads: describeReads(resp.tool_calls),
         },
       ]);
     } catch (e) {
@@ -220,6 +231,10 @@ export function FloatingAssistant() {
           <div className="ai-drawer-context">
             {t(lang, "ai_context_viewing")}: <strong>{navLabel(activeNav, lang)}</strong>
             {activeCorpusId ? ` · ${t(lang, "ai_corpus_attached")}` : ` · ${t(lang, "ai_no_corpus")}`}
+            {/* v2.0.14-rc3: the assistant sees the numbers on screen. */}
+            {panelContext?.results && (
+              <>{" · "}{t(lang, "ai_results_on_screen")}: <strong>{panelContext.feature}</strong></>
+            )}
           </div>
 
           <div className="ai-drawer-thread" ref={threadRef}>
@@ -237,6 +252,9 @@ export function FloatingAssistant() {
                   )}
                 </div>
                 <div className="ai-drawer-msg-body">{m.content}</div>
+                {m.role === "assistant" && m.reads && m.reads.length > 0 && (
+                  <div className="ai-reads">{m.reads.join(" · ")}</div>
+                )}
               </article>
             ))}
             {pending && (

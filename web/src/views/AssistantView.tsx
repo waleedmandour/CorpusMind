@@ -16,6 +16,7 @@ import { api, isTauriRuntime, type ChatTurnResponse, type EvidenceItem, type MCQ
 import { useApp } from "@/store/app";
 import { useUI } from "@/store/ui";
 import { t } from "@/lib/i18n";
+import { describeReads } from "@/lib/toolLabels";
 
 interface Message {
   role: "user" | "assistant";
@@ -143,7 +144,14 @@ export function AssistantView() {
         node: analysisNode ?? undefined,
         analysis_params: analysisParams ?? undefined,
         panel_context: panelContext
-          ? { feature: panelContext.feature, corpus_id: panelContext.corpusId, params: panelContext.params }
+          ? {
+              feature: panelContext.feature,
+              corpus_id: panelContext.corpusId,
+              params: panelContext.params,
+              // v2.0.14-rc3: the numbers actually on screen (shared
+              // usePanelResults hook) — injected as "Results on screen" data.
+              results: panelContext.results ?? undefined,
+            }
           : undefined,
       }, abortRef.current.signal);
     },
@@ -546,6 +554,9 @@ export function AssistantView() {
                   {m.tool_calls && m.tool_calls.length > 0 && (
                     <details className="tool-calls">
                       <summary>{m.tool_calls.length} tool call(s)</summary>
+                      {/* v2.0.14-rc3: show WHAT was read ("Dispersion of 'dragon'"),
+                          not just how many tools ran. */}
+                      <div className="ai-reads">{describeReads(m.tool_calls).join(" · ")}</div>
                       <pre>{JSON.stringify(m.tool_calls, null, 2)}</pre>
                     </details>
                   )}

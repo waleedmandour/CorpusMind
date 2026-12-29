@@ -714,7 +714,21 @@ export interface ChatRequest {
   analysis_params?: Record<string, unknown> | null;
   /** v2.0.10 (Part 3): transient analysis-panel context (feature/corpus/
    *  params) — fills tool arguments the contract allows from the panel. */
-  panel_context?: { feature: string; corpus_id: string | null; params: Record<string, unknown> } | null;
+  panel_context?: {
+    feature: string;
+    corpus_id: string | null;
+    params: Record<string, unknown>;
+    /** v2.0.14-rc3: the numbers actually on screen (shared usePanelResults
+     *  hook) — injected into the prompt as "Results on screen" (DATA). */
+    results?: {
+      params: Record<string, unknown>;
+      scope?: Record<string, unknown>;
+      totals?: Record<string, unknown>;
+      displayed_rows: Array<Record<string, string | number | boolean | null>>;
+      total_rows: number;
+      rows_label?: string;
+    } | null;
+  } | null;
   message: string;
   provider?: "ollama" | "lmstudio" | "cloud";
   model?: string | null;

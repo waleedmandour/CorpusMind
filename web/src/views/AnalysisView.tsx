@@ -12,7 +12,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import SubcorpusSelector from "@/components/SubcorpusSelector";
 import clsx from "clsx";
 
-import { api, exportWithFeedback, type ExportFormat, type ReferenceCorpusEntry, type POSAnalysisResult, type SemanticAnalysisResult, type DiscourseCategory, type SentenceTreeToken, type DepConcordanceRow } from "@/lib/api";
+import { api, exportWithFeedback, type ExportFormat, type ReferenceCorpusEntry, type POSAnalysisResult, type KeynessResult, type KeynessRow, type SemanticAnalysisResult, type DiscourseCategory, type SentenceTreeToken, type DepConcordanceRow } from "@/lib/api";
 import { useApp } from "@/store/app";
 import { useUI, type NavTarget } from "@/store/ui";
 import { t, type TranslationKey } from "@/lib/i18n";
@@ -27,6 +27,7 @@ import { TaxonomyRadar, RADAR_MIN_AXES, RADAR_MAX_AXES } from "@/components/Taxo
 // views (Arabic Tools export, CQL concordance export) use the exact same
 // serialization path instead of growing divergent copies.
 import { useExportStatus, downloadJsonResult } from "@/lib/resultExport";
+import { usePanelResults, buildResultsSnapshot } from "@/hooks/usePanelResults";
 
 type Tab =
   | "frequency" | "collocation" | "keyness" | "dispersion"
@@ -173,7 +174,6 @@ export function AnalysisView() {
 function FrequencyPanel({ cid }: { cid: string }) {
   const lang = useUI((s) => s.lang);
   const [unit, setUnit] = useState<"word" | "lemma" | "pos" | "root" | "pattern">("word");
-  const setPanelContext = useApp((s) => s.setPanelContext);
   const [minFreq, setMinFreq] = useState(1);
   const [stopwordListId, setStopwordListId] = useState<string | null>(null);
   // v1.2.0: Arabic normalization (alef/ya/ta-marbuta unification + dediac) before aggregation.
@@ -187,14 +187,23 @@ function FrequencyPanel({ cid }: { cid: string }) {
     queryKey: ["frequency", cid, unit, minFreq, stopwordListId, normalizeArabic],
     queryFn: () => api.frequency(cid, unit, minFreq, 200, false, stopwordListId, normalizeArabic),
   });
-  // v2.0.10 (Part 3): publish the transient panel context for the
-  // assistant (feature + corpus + current settings; message-typed values win).
-  useEffect(() => {
-    setPanelContext({ feature: "frequency", corpusId: cid, params: { unit, min_freq: minFreq, stopword_list_id: stopwordListId, normalize_arabic: normalizeArabic } });
-  }, [cid, unit, minFreq, stopwordListId, normalizeArabic, setPanelContext]);
 
 
-  const exportStatus = useExportStatus();
+  const exportStatus = useExportStatus();  // v2.0.14-rc3: publish the on-screen numbers for the assistant (feature,
+  // exact settings, scope, totals, displayed rows — capped at 50 with the
+  // full count). Published once data loads, never on submit alone.
+  const freqData = result.data;
+  const freqParams = { unit, min_freq: minFreq, stopword_list_id: stopwordListId, normalize_arabic: normalizeArabic };
+  usePanelResults("frequency", cid, freqParams, buildResultsSnapshot({
+    params: freqParams,
+    scope: { corpus_id: cid },
+    totals: freqData ? { total_tokens: freqData.total_tokens, total_types: freqData.total_types } : null,
+    rows: freqData?.rows.map((r) => ({ item: r.item, freq: r.freq, per_million: r.per_million, percent: r.percent, range: r.range, range_percent: r.range_percent })),
+    totalRows: freqData?.rows.length ?? null,
+    rowsLabel: "frequency rows",
+  }));
+
+
 
   const onExport = async (fmt: ExportFormat | "svg" | "png") => {
     // v2.0.8 (A4): export the list the user actually sees — the screen's
@@ -346,7 +355,28 @@ function CollocationPanel({ cid }: { cid: string }) {
     enabled: !!submitted,
   });
 
-  const onSearch = () => {
+  const onSearch = () => {  // v2.0.14-rc3: the displayed collocation rows ride along to the
+  // assistant as "Results on screen" (data, not instructions).
+  const collParams = submitted ? {
+    node: submitted.n, level: submitted.l, window: submitted.w,
+    span_left: submitted.sl, span_right: submitted.sr, min_freq: submitted.mf,
+    stopword_list_id: submitted.sw, pos_exclude: submitted.pe, normalize_arabic: submitted.nm,
+  } : null;
+  usePanelResults("collocations", cid, collParams, buildResultsSnapshot({
+    params: collParams ?? {},
+    scope: { corpus_id: cid, node: result.data?.node ?? submitted?.n ?? null },
+    totals: result.data ? { collocates: result.data.rows.length, span_left: result.data.span_left, span_right: result.data.span_right, min_freq: result.data.min_freq } : null,
+    rows: result.data?.rows.map((r) => {
+      const row: Record<string, string | number | boolean | null> = { collocate: r.collocate, O: r.O, fx: r.fx, fy: r.fy, N: r.N };
+      const rr = r as unknown as Record<string, unknown>;
+      for (const k of measureKeys) row[k] = (rr[k] as string | number | boolean | null) ?? null;
+      return row;
+    }),
+    totalRows: result.data?.rows.length ?? null,
+    rowsLabel: "collocate rows",
+  }));
+
+
     if (!node.trim()) return;
     setSubmitted({
       n: node.trim(), l: level, w: window, mf: minFreq,
@@ -522,7 +552,6 @@ function CollocationPanel({ cid }: { cid: string }) {
 function KeynessPanel({ cid }: { cid: string }) {
   const lang = useUI((s) => s.lang);
   const referenceCorpusId = useApp((s) => s.referenceCorpusId);
-  const setPanelContext = useApp((s) => s.setPanelContext);
   const setReferenceCorpus = useApp((s) => s.setReferenceCorpus);
   const selectedReferenceName = useApp((s) => s.selectedReferenceName);
   const [minFreq, setMinFreq] = useState(5);
@@ -563,14 +592,40 @@ function KeynessPanel({ cid }: { cid: string }) {
     },
     enabled: !!referenceCorpusId || !!selectedReferenceName,
   });
-  // v2.0.10 (Part 3): publish the transient panel context for the
-  // assistant (feature + corpus + current settings; message-typed values win).
-  useEffect(() => {
-    setPanelContext({ feature: "keyness", corpusId: cid, params: { reference_corpus_id: referenceCorpusId } });
-  }, [cid, referenceCorpusId, setPanelContext]);
 
 
-  const exportStatus = useExportStatus();
+  const exportStatus = useExportStatus();  // v2.0.14-rc3: publish the keyness rows actually displayed (positive +
+  // negative lists, raw measures) for the assistant.
+  const keynessData = result.data as KeynessResult | undefined;
+  const keynessParams = {
+    reference_corpus_id: referenceCorpusId,
+    reference_list: selectedReferenceName,
+    min_freq: minFreq,
+    stopword_list_id: stopwordListId,
+    normalize_arabic: normalizeArabic,
+  };
+  const keynessRow = (r: KeynessRow, set: string) => ({
+    set, term: r.term, f1: r.f1, f2: r.f2, log_likelihood: r.log_likelihood,
+    chi_square: r.chi_square, log_ratio: r.log_ratio, pct_diff: r.pct_diff,
+    simple_maths: r.simple_maths, odds_ratio: r.odds_ratio,
+  });
+  usePanelResults("keyness", cid, keynessParams, buildResultsSnapshot({
+    params: keynessParams,
+    scope: { corpus_id: cid, target_tokens: keynessData?.N1 ?? null, reference_tokens: keynessData?.N2 ?? null },
+    totals: keynessData ? {
+      target_tokens: keynessData.N1, reference_tokens: keynessData.N2,
+      positive_keywords: keynessData.positive_keywords.length,
+      negative_keywords: keynessData.negative_keywords.length,
+    } : null,
+    rows: [
+      ...(keynessData?.positive_keywords ?? []).map((r) => keynessRow(r, "positive (over-used in target)")),
+      ...(keynessData?.negative_keywords ?? []).map((r) => keynessRow(r, "negative (over-used in reference)")),
+    ],
+    totalRows: (keynessData?.positive_keywords.length ?? 0) + (keynessData?.negative_keywords.length ?? 0),
+    rowsLabel: "keyness rows",
+  }));
+
+
 
   // Issue #3: Surface min_corpus_tokens as a non-blocking warning. The target
   // corpus's token count is already available from its stats (populated by the
@@ -723,19 +778,31 @@ function KeynessPanel({ cid }: { cid: string }) {
 function DispersionPanel({ cid }: { cid: string }) {
   const [term, setTerm] = useState("");
   const [submitted, setSubmitted] = useState<string | null>(null);
-  const setPanelContext = useApp((s) => s.setPanelContext);
   const result = useQuery({
     queryKey: ["dispersion", cid, submitted],
     queryFn: () => api.dispersion(cid, submitted!, "word"),
     enabled: !!submitted,
   });
-  // v2.0.10 (Part 3): publish the transient panel context for the
-  // assistant (feature + corpus + current settings; message-typed values win).
-  useEffect(() => {
-    setPanelContext({ feature: "dispersion", corpusId: cid, params: { term: submitted } });
-  }, [cid, submitted, setPanelContext]);
 
-  const exportStatus = useExportStatus();
+  const exportStatus = useExportStatus();  // v2.0.14-rc3: publish the dispersion summary + per-document bars.
+  const dispData = result.data;
+  const dispParams = { term: submitted, level: "word" };
+  usePanelResults("dispersion", cid, dispParams, buildResultsSnapshot({
+    params: dispParams,
+    scope: { corpus_id: cid },
+    totals: dispData ? {
+      juillands_d: dispData.juillands_d, gries_dp: dispData.gries_dp,
+      gries_dp_norm: dispData.gries_dp_norm, range: dispData.range,
+      range_percent: dispData.range_percent,
+    } : null,
+    rows: dispData?.per_part_freqs.map((f, i) => ({
+      part: `Doc ${i + 1}`, freq: f, part_size: dispData.part_sizes?.[i] ?? null,
+    })),
+    totalRows: dispData?.per_part_freqs.length ?? null,
+    rowsLabel: "document parts",
+  }));
+
+
 
   return (
     <div className="panel-content">
@@ -870,20 +937,26 @@ function fmt(v: number | null): string {
 
 function NGramsPanel({ cid }: { cid: string }) {
   const [n, setN] = useState(2);
-  const setPanelContext = useApp((s) => s.setPanelContext);
   const [minFreq, setMinFreq] = useState(2);
   const [minRange, setMinRange] = useState(1);
   const result = useQuery({
     queryKey: ["ngrams", cid, n, minFreq, minRange],
     queryFn: () => api.ngrams(cid, n, minFreq, minRange, 200),
   });
-  // v2.0.10 (Part 3): publish the transient panel context for the
-  // assistant (feature + corpus + current settings; message-typed values win).
-  useEffect(() => {
-    setPanelContext({ feature: "ngrams", corpusId: cid, params: { n, min_freq: minFreq, min_range: minRange } });
-  }, [cid, n, minFreq, minRange, setPanelContext]);
 
-  const exportStatus = useExportStatus();
+  const exportStatus = useExportStatus();  // v2.0.14-rc3: publish the displayed n-gram rows.
+  const ngramData = result.data;
+  const ngramParams = { n, min_freq: minFreq, min_range: minRange };
+  usePanelResults("ngrams", cid, ngramParams, buildResultsSnapshot({
+    params: ngramParams,
+    scope: { corpus_id: cid },
+    totals: ngramData ? { ngrams: ngramData.rows.length } : null,
+    rows: ngramData?.rows.map((r) => ({ ngram: r.ngram, freq: r.freq, per_million: r.per_million, range: r.range, range_percent: r.range_percent })),
+    totalRows: ngramData?.rows.length ?? null,
+    rowsLabel: "n-gram rows",
+  }));
+
+
 
   return (
     <div className="panel-content">
@@ -944,16 +1017,10 @@ const TAGSETS_NEW_LANGS = ["upos"];
 function POSPanel({ cid }: { cid: string }) {
   const [n, setN] = useState(1);
   const [tagsetOverride, setTagsetOverride] = useState<string | null>(null);
-  const setPanelContext = useApp((s) => s.setPanelContext);
   const corpusQ = useQuery({
     queryKey: ["corpus", cid],
     queryFn: () => api.getCorpus(cid),
   });
-  // v2.0.11 hotfix: publish the transient panel context for the
-  // assistant (feature + corpus + current settings).
-  useEffect(() => {
-    setPanelContext({ feature: "pos", corpusId: cid, params: { n } });
-  }, [cid, n, setPanelContext]);
 
   const language = corpusQ.data?.language || "en";
   // Default = the per-corpus choice saved in Your Corpus (pipeline_recipe)
@@ -979,6 +1046,28 @@ function POSPanel({ cid }: { cid: string }) {
         : api.posAnalysis(cid, n, 2, 100, effectiveTagset),
   });
   const exportStatus = useExportStatus();
+  // v2.0.14-rc3: publish the displayed distribution rows. The panel is dual
+  // mode — POS tagsets ({pos, freq, percent}) and USAS semantics
+  // ({tag, label, freq, percent}) — so the snapshot branches on isSemantic.
+  const posData = result.data as POSAnalysisResult | undefined;
+  const semData = result.data as SemanticAnalysisResult | undefined;
+  const posParams = { n, tagset: effectiveTagset, semantic: isSemantic };
+  const posTotals = isSemantic
+    ? (semData ? { matched_tokens: semData.matched_tokens, total_tokens: semData.total_tokens, unmatched_percent: semData.unmatched_percent } : null)
+    : (posData ? { total_tokens: posData.total_tokens, categories: posData.distribution.length } : null);
+  const posRows = isSemantic
+    ? semData?.distribution.map((r) => ({ tag: r.tag, label: r.label, freq: r.freq, percent: r.percent }))
+    : posData?.distribution.map((r) => ({ pos: r.pos, freq: r.freq, percent: r.percent }));
+  usePanelResults(isSemantic ? "semantic" : "pos", cid, posParams, buildResultsSnapshot({
+    params: posParams,
+    scope: { corpus_id: cid, tagset: effectiveTagset },
+    totals: posTotals,
+    rows: posRows,
+    totalRows: posRows?.length ?? null,
+    rowsLabel: isSemantic ? "USAS semantic categories" : "POS categories",
+  }));
+
+
   const tagsetOptions = language === "ar"
     ? TAGSETS_AR
     : ["ur", "hi", "fa"].includes(language)
@@ -1069,18 +1158,24 @@ const GRAMMAR_PATTERNS = ["passive_voice", "modal", "negation", "relative_clause
 function GrammarPanel({ cid }: { cid: string }) {
   const lang = useUI((s) => s.lang);
   const [selected, setSelected] = useState<string[]>(GRAMMAR_PATTERNS as unknown as string[]);
-  const setPanelContext = useApp((s) => s.setPanelContext);
   const result = useQuery({
     queryKey: ["grammar", cid, selected],
     queryFn: () => api.grammar(cid, selected, 20),
   });
-  // v2.0.11 hotfix: publish the transient panel context for the
-  // assistant (feature + corpus + current settings).
-  useEffect(() => {
-    setPanelContext({ feature: "grammar", corpusId: cid, params: { patterns: selected } });
-  }, [cid, selected, setPanelContext]);
 
-  const exportStatus = useExportStatus();
+  const exportStatus = useExportStatus();  // v2.0.14-rc3: publish the displayed pattern counts.
+  const grammarData = result.data;
+  const grammarParams = { patterns: selected };
+  usePanelResults("grammar", cid, grammarParams, buildResultsSnapshot({
+    params: grammarParams,
+    scope: { corpus_id: cid },
+    totals: grammarData ? { matches: Object.values(grammarData.counts).reduce((a, b) => a + b, 0) } : null,
+    rows: grammarData ? Object.entries(grammarData.counts).map(([pattern, count]) => ({ pattern, count })) : null,
+    totalRows: grammarData ? Object.keys(grammarData.counts).length : null,
+    rowsLabel: "grammar patterns",
+  }));
+
+
 
   const toggle = (p: string) => {
     setSelected((prev) => prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]);
@@ -1260,18 +1355,12 @@ function DependencyTreeSVG({ tokens }: { tokens: SentenceTreeToken[] }) {
 function DependencyPanel({ cid }: { cid: string }) {
   const lang = useUI((s) => s.lang);
   const [relation, setRelation] = useState("nsubj");
-  const setPanelContext = useApp((s) => s.setPanelContext);
   const [valencyLemma, setValencyLemma] = useState("");
   const [valencyQuery, setValencyQuery] = useState("");
   const result = useQuery({
     queryKey: ["dep", cid, relation],
     queryFn: () => api.dependencies(cid, relation, 100),
   });
-  // v2.0.11 hotfix: publish the transient panel context for the
-  // assistant (feature + corpus + current settings).
-  useEffect(() => {
-    setPanelContext({ feature: "dependency", corpusId: cid, params: { relation } });
-  }, [cid, relation, setPanelContext]);
 
 
   // v1.2.7 (§2): relation profile grouped by grammatical function
@@ -1337,7 +1426,19 @@ function DependencyPanel({ cid }: { cid: string }) {
   const concArrow = (key: "source" | "node" | "relation" | "head") =>
     concSort?.key === key ? (concSort.dir === 1 ? " ▲" : " ▼") : "";
 
-  const exportStatus = useExportStatus();
+  const exportStatus = useExportStatus();  // v2.0.14-rc3: publish the displayed dependency-pair rows.
+  const depData = result.data;
+  const depParams = { relation };
+  usePanelResults("dependency", cid, depParams, buildResultsSnapshot({
+    params: depParams,
+    scope: { corpus_id: cid },
+    totals: depData ? { pairs: depData.rows.length } : null,
+    rows: depData?.rows.map((r) => ({ governor: r.governor, dependent: r.dependent, freq: r.freq })),
+    totalRows: depData?.rows.length ?? null,
+    rowsLabel: "dependency pairs",
+  }));
+
+
 
   return (
     <div className="panel-content">
@@ -1812,6 +1913,22 @@ function DiscoursePanel({ cid }: { cid: string }) {
   const arrow = (key: DiscourseSortKey) => (key === sortKey ? (sortDir === 1 ? " ▲" : " ▼") : "");
   const hasCompare = !!result.data?.compare_corpus_id;
   const anyCochran = rows.some((r) => r.info.cochran_warning);
+  // v2.0.14-rc3: publish the displayed discourse categories.
+  const discourseData = result.data;
+  const discourseParams = { taxonomy, compare_corpus_id: compareId || null };
+  usePanelResults("discourse", cid, discourseParams, buildResultsSnapshot({
+    params: discourseParams,
+    scope: { corpus_id: cid, taxonomy_key: discourseData?.taxonomy_key ?? null },
+    totals: discourseData ? { categories: Object.keys(discourseData.categories ?? {}).length } : null,
+    rows: rows.map((r) => ({
+      category: r.cat, freq: r.info.freq, per_million: r.info.per_million ?? null,
+      dp: r.info.dp ?? null, log_likelihood: r.info.log_likelihood ?? null,
+      log_ratio: r.info.log_ratio ?? null, pct_diff: r.info.pct_diff ?? null,
+      simple_maths: r.info.simple_maths ?? null,
+    })),
+    totalRows: rows.length,
+    rowsLabel: "discourse categories",
+  }));
 
   const columns: Array<{ key: DiscourseSortKey; labelKey: TranslationKey; titleKey?: TranslationKey; numeric: boolean }> = [
     { key: "category", labelKey: "discourse_col_category", numeric: false },
@@ -2205,6 +2322,20 @@ function VocabPanel({ cid }: { cid: string }) {
     queryKey: ["vocab", cid],
     queryFn: () => api.vocabProfile(cid, 1, 100),
   });
+  // v2.0.14-rc3: publish the displayed frequency bands (+ AWL/rare counts).
+  const vocabData = result.data;
+  usePanelResults("vocab", cid, { min_freq: 1 }, buildResultsSnapshot({
+    params: { min_freq: 1 },
+    scope: { corpus_id: cid },
+    totals: vocabData ? {
+      total_tokens: vocabData.total_tokens, total_types: vocabData.total_types,
+      academic_words: vocabData.academic_words.length, rare_words: vocabData.rare_words.length,
+    } : null,
+    rows: vocabData?.bands.map((b) => ({ band: b.band, freq: b.freq, percent: b.percent })),
+    totalRows: vocabData?.bands.length ?? null,
+    rowsLabel: "frequency bands",
+  }));
+
   const exportStatus = useExportStatus();
 
   return (
@@ -2275,6 +2406,23 @@ function SentimentPanel({ cid }: { cid: string }) {
   const exportStatus = useExportStatus();
   const d = result.data;
   const emoLabel = (e: string) => t(lang, `emo_${e}` as TranslationKey);
+  // v2.0.14-rc3: publish the sentiment summary the screen shows.
+  const sentParams = {};
+  usePanelResults("sentiment", cid, sentParams, buildResultsSnapshot({
+    params: sentParams,
+    scope: { corpus_id: cid, method: d?.method ?? null, language: d?.language ?? null },
+    totals: d ? {
+      total_sentences: d.total_sentences, avg_score: d.avg_score,
+      positive: d.positive, neutral: d.neutral, negative: d.negative,
+    } : null,
+    rows: d ? [
+      { segment: "positive", sentences: d.positive },
+      { segment: "neutral", sentences: d.neutral },
+      { segment: "negative", sentences: d.negative },
+    ] : null,
+    totalRows: 3,
+    rowsLabel: "sentiment segments",
+  }));
 
   return (
     <div className="panel-content">
@@ -2436,7 +2584,21 @@ function MetaphorPanel({ cid }: { cid: string }) {
     queryKey: ["metaphor", cid],
     queryFn: () => api.metaphorCandidates(cid, 50),
   });
-  const exportStatus = useExportStatus();
+  const exportStatus = useExportStatus();  // v2.0.14-rc3: publish the displayed metaphor candidates.
+  const metaParams = {};
+  usePanelResults("metaphor", cid, metaParams, buildResultsSnapshot({
+    params: metaParams,
+    scope: { corpus_id: cid, pipeline: result.data?.pipeline ?? null },
+    totals: result.data ? { candidates: result.data.candidates.length, verified: result.data.verified_count } : null,
+    rows: result.data?.candidates.map((c) => ({
+      word: c.word, lemma: c.lemma, pos: c.pos, subject: c.subject,
+      sentence: c.sentence, reason: c.reason,
+    })),
+    totalRows: result.data?.candidates.length ?? null,
+    rowsLabel: "metaphor candidates",
+  }));
+
+
 
   return (
     <div className="panel-content">
@@ -2493,7 +2655,22 @@ function DocumentStatsPanel({ cid }: { cid: string }) {
     queryKey: ["document-stats", cid],
     queryFn: () => api.documentStats(cid),
   });
-  const exportStatus = useExportStatus();
+  const exportStatus = useExportStatus();  // v2.0.14-rc3: publish the displayed per-document statistics.
+  const docStatsData = result.data;
+  usePanelResults("document_stats", cid, {}, buildResultsSnapshot({
+    params: {},
+    scope: { corpus_id: cid },
+    totals: docStatsData ? { documents: docStatsData.items.length } : null,
+    rows: docStatsData?.items.map((d) => ({
+      filename: d.filename, language: d.language ?? "?", tokens: d.tokens,
+      types: d.types, sentences: d.sentences, ttr: d.ttr,
+      avg_sentence_length: d.avg_sentence_length, lix: d.lix, rix: d.rix,
+    })),
+    totalRows: docStatsData?.items.length ?? null,
+    rowsLabel: "document statistics rows",
+  }));
+
+
 
   const onExport = async (fmt: ExportFormat | "svg" | "png") => {
     if (!result.data) return;
@@ -2552,7 +2729,21 @@ function ReadabilityPanelView({ cid }: { cid: string }) {
     queryKey: ["readability", cid],
     queryFn: () => api.readability(cid),
   });
-  const exportStatus = useExportStatus();
+  const exportStatus = useExportStatus();  // v2.0.14-rc3: publish the displayed readability metrics.
+  const readData = result.data;
+  usePanelResults("readability", cid, {}, buildResultsSnapshot({
+    params: {},
+    scope: { corpus_id: cid },
+    totals: readData ? Object.fromEntries(
+      Object.entries(readData).filter(([, v]) => typeof v === "number")) : null,
+    rows: readData ? Object.entries(readData).map(([metric, value]) => ({
+      metric, value: typeof value === "number" ? value : String(value),
+    })) : null,
+    totalRows: readData ? Object.keys(readData).length : null,
+    rowsLabel: "readability metrics",
+  }));
+
+
 
   const onExport = async (_fmt: ExportFormat | "svg" | "png") => {
     if (!result.data) return;
@@ -2624,7 +2815,22 @@ function GroupFrequencyPanel({ cid }: { cid: string }) {
   const data = result.data;
   const groupNames = data?.groups.map((g) => g.name) ?? [];
 
-  const onExport = async (_fmt: ExportFormat | "svg" | "png") => {
+  const onExport = async (_fmt: ExportFormat | "svg" | "png") => {  // v2.0.14-rc3: publish the displayed group-comparison rows.
+  const gfParams = submitted ? { meta_field: submitted.f, min_freq: submitted.mf } : null;
+  usePanelResults("group_frequency", cid, gfParams, buildResultsSnapshot({
+    params: gfParams ?? {},
+    scope: { corpus_id: cid, groups: groupNames },
+    totals: data ? { rows: data.rows.length, groups: groupNames.length } : null,
+    rows: data?.rows.map((row) => {
+      const r: Record<string, string | number | boolean | null> = { item: row.item, total: row.total };
+      for (const g of groupNames) r[`${g} / pm`] = row.groups[g]?.per_million ?? 0;
+      return r;
+    }),
+    totalRows: data?.rows.length ?? null,
+    rowsLabel: "group-comparison rows",
+  }));
+
+
     if (!data) return;
     await exportWithFeedback(
       async () => {
@@ -2888,6 +3094,25 @@ function VectorKwicPanel({ cid }: { cid: string }) {
   };
 
   const data = runMutation.data;
+  // v2.0.14-rc3: publish the displayed semantic-KWIC lines. Must sit above
+  // the early corpus guard — hooks cannot follow a conditional return.
+  const vkParams = {
+    query: query.trim() || null, node: node.trim() || null, window,
+    top_k: topK, min_similarity: minSim, normalize_arabic: normalizeArabic,
+    model: embedModel,
+  };
+  usePanelResults("vector_kwic", cid, vkParams, buildResultsSnapshot({
+    params: vkParams,
+    scope: { corpus_id: cid, mode: data?.mode ?? null, model: data?.model ?? embedModel },
+    totals: data ? { scanned: data.scanned, lines: data.lines.length } : null,
+    rows: data?.lines.map((l) => ({
+      line_id: l.line_id, document: l.document_filename,
+      left: l.left, node: l.node, right: l.right, similarity: l.similarity,
+    })),
+    totalRows: data?.lines.length ?? null,
+    rowsLabel: "semantic KWIC lines",
+  }));
+
 
   // Defensive guard (same pattern as the other panels); AnalysisView normally
   // blocks this panel until a corpus is active.

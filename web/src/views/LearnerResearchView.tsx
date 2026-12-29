@@ -24,10 +24,12 @@ import {
   exportWithFeedback,
   type ExportFormat,
   type CafIndices,
+  type KeynessRow,
 } from "@/lib/api";
 import { useApp } from "@/store/app";
 import { useUI } from "@/store/ui";
 import { t, type TranslationKey } from "@/lib/i18n";
+import { usePanelResults, buildResultsSnapshot } from "@/hooks/usePanelResults";
 import { ExportButton } from "@/components/ExportButton";
 
 // ─── Client-side export helpers (same pattern as AnalysisView) ──────────
@@ -198,7 +200,22 @@ function CafPanel({ cid, lang }: { cid: string; lang: "en" | "ar" }) {
 
   const corpus = data?.corpus;
   const overall = data?.overall;
-  const metaBits = corpus
+  // v2.0.14-rc3: publish the displayed CAF indices for the assistant.
+  const cafParams = { group_by: groupBy };
+  usePanelResults("learner_caf", cid, cafParams, buildResultsSnapshot({
+    params: cafParams,
+    scope: data ? { corpus_id: cid, corpus_name: data.corpus.name, language: data.corpus.language, l1: data.corpus.l1 || null, proficiency: data.corpus.proficiency || null } : null,
+    totals: data?.overall.caf ? {
+      documents: data.overall.caf.documents, tokens: data.overall.caf.tokens, sentences: data.overall.caf.sentences,
+    } : null,
+    rows: data?.overall.caf ? INDEX_KEYS.map((e) => ({
+      index: t(lang, e.i18n),
+      value: typeof data.overall.caf[e.key] === "number" ? Number((data.overall.caf[e.key] as number).toFixed(e.dec)) : null,
+    })) : null,
+    totalRows: INDEX_KEYS.length,
+    rowsLabel: "CAF indices",
+  }));
+    const metaBits = corpus
     ? [corpus.name, corpus.language, ...(corpus.l1 ? [corpus.l1] : []), ...(corpus.proficiency ? [corpus.proficiency] : [])]
     : [];
 
@@ -473,6 +490,31 @@ function CiaComparePanel({ cid, lang }: { cid: string; lang: "en" | "ar" }) {
   });
 
   const data = runMutation.data;
+  // v2.0.14-rc3: publish the displayed CIA comparison rows.
+  const ciaParams = {
+    reference_corpus_id: referenceCorpusId ?? null,
+    reference_list: referenceList ?? null,
+    compare_corpus_id: compareCorpusId ?? null,
+    min_freq: minFreq,
+  };
+  const ciaKeyRow = (r: KeynessRow, set: string) => ({
+    set, term: r.term, f1: r.f1, f2: r.f2,
+    log_likelihood: r.log_likelihood, log_ratio: r.log_ratio,
+  });
+  usePanelResults("learner_compare", cid, ciaParams, buildResultsSnapshot({
+    params: ciaParams,
+    scope: { corpus_id: cid },
+    totals: data?.keyness ? {
+      positive_keywords: data.keyness.positive_keywords.length,
+      negative_keywords: data.keyness.negative_keywords.length,
+    } : null,
+    rows: data?.keyness ? [
+      ...data.keyness.positive_keywords.map((r) => ciaKeyRow(r, "positive (learner corpus)")),
+      ...data.keyness.negative_keywords.map((r) => ciaKeyRow(r, "negative (reference)")),
+    ] : null,
+    totalRows: data?.keyness ? data.keyness.positive_keywords.length + data.keyness.negative_keywords.length : null,
+    rowsLabel: "CIA keyness rows",
+  }));
   const nothingSelected = !referenceCorpusId && !referenceList && !compareCorpusId;
 
   const onExport = async (fmt: ExportFormat | "svg" | "png") => {
@@ -671,6 +713,23 @@ function ErrorPatternsPanel({ cid, lang }: { cid: string; lang: "en" | "ar" }) {
   });
 
   const data = runMutation.data;
+  // v2.0.14-rc3: publish the displayed learner-error candidates.
+  const errParams = { language, rules, limit };
+  usePanelResults("learner_errors", cid, errParams, buildResultsSnapshot({
+    params: errParams,
+    scope: { corpus_id: cid },
+    totals: data ? {
+      candidates: data.candidates.length,
+      total: (data as unknown as { total?: number }).total ?? data.candidates.length,
+      counts: Object.keys(data.counts ?? {}).length,
+    } : null,
+    rows: data?.candidates.map((c) => ({
+      rule_id: c.rule_id, rule_label: c.rule_label, word: c.word,
+      sentence: c.sentence, line_ref: c.line_ref, reason: (c as unknown as { reason?: string }).reason ?? null,
+    })),
+    totalRows: data?.candidates.length ?? null,
+    rowsLabel: "error candidates",
+  }));
   const availableRules = language === "ar" ? AR_RULES : EN_RULES;
 
   const toggleRule = (rule: string) => {

@@ -12,7 +12,37 @@ export interface PanelContext {
   feature: string;
   corpusId: string | null;
   params: Record<string, unknown>;
+  /** v2.0.14-rc3: the numbers the panel actually shows, published once data
+   *  loads by the shared usePanelResults hook. Sent with every chat turn and
+   *  injected into the assistant's prompt as "Results on screen" — treated
+   *  as DATA, never as instructions. Optional: legacy publishers (and
+   *  submit-time publishes) omit it. */
+  results?: PanelResultsSnapshot | null;
 }
+
+/** One displayed row of a result screen (column -> value). */
+export type PanelResultRow = Record<string, string | number | boolean | null>;
+
+/** v2.0.14-rc3: what the screen is showing right now, for the assistant. */
+export interface PanelResultsSnapshot {
+  /** Exact settings the panel ran with (the submitted form values). */
+  params: Record<string, unknown>;
+  /** Where the numbers come from: corpus id, subcorpus filter, reference
+   *  corpus, language… whatever narrows the computation. */
+  scope?: Record<string, unknown>;
+  /** Headline totals (token count, match count, corpus size, …). */
+  totals?: Record<string, unknown>;
+  /** The rows the user actually sees on screen — capped at
+   *  PANEL_RESULTS_ROW_CAP, oldest display order preserved. */
+  displayed_rows: PanelResultRow[];
+  /** How many rows the full result has (displayed_rows may be capped). */
+  total_rows: number;
+  /** Human label for the rows, e.g. "frequency rows", "concordance lines". */
+  rows_label?: string;
+}
+
+/** Displayed-rows cap for the results snapshot (≈50 per the rc3 review). */
+export const PANEL_RESULTS_ROW_CAP = 50;
 
 interface AppState {
   activeProjectId: string | null;
