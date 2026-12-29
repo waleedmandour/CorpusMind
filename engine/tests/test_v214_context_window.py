@@ -219,7 +219,7 @@ def test_fit_never_mutates_the_input() -> None:
 # Provider shrink-retry (MockTransport, the test_ollama_tool_compat pattern)
 # --------------------------------------------------------------------------- #
 
-def _settings_for_ollama() -> "Settings":
+def _settings_for_ollama() -> Settings:
     from app.settings import Settings
 
     return Settings(
