@@ -234,7 +234,10 @@ class _ScriptedProvider:
     async def list_models(self) -> list[str]:
         return [self.default_model]
 
-    async def chat(self, messages: Any, model: Any = None, temperature: float = 0.2, tools: Any = None, timeout: float | None = None) -> Any:
+    async def chat(self, messages: Any, model: Any = None, temperature: float = 0.2, tools: Any = None, timeout: float | None = None, **kwargs: Any) -> Any:
+        # **kwargs: v2.0.14-rc5 — the assistant passes provider-level extras
+        # (max_tokens on tool-selection passes) to ANY duck-typed provider;
+        # a strict signature here fails the whole turn, not just the stub.
         from ai.providers import ChatResponse
 
         if any(m.role == "tool" for m in messages):
