@@ -603,7 +603,7 @@ class Assistant:
                         # assistant turn are not), still verified —
                         # _collect_tool_result_messages collects it by marker.
                         messages.append(Message(role="system", content=sample_block))
-                except Exception as e:  # noqa: BLE001 — sampling is best-effort
+                except Exception as e:
                     tool_calls.append({
                         "name": "search_concordance",
                         "args": {"query": item, "limit": 15},

@@ -21,13 +21,13 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Awaitable, Callable
 from typing import Any, cast
 
 import pytest
 
 from ai.providers import ChatResponse as ProviderChatResponse
 from ai.providers import ModelProvider
-
 
 # --------------------------------------------------------------------------- #
 # Helpers — block rendering, term resolution, interpretation intent
@@ -65,7 +65,7 @@ def test_block_renders_feature_settings_totals_rows() -> None:
 
 
 def test_block_capped_at_50_rows() -> None:
-    from ai.assistant import _results_on_screen_block, _PANEL_RESULTS_ROW_CAP
+    from ai.assistant import _results_on_screen_block
 
     pc = {
         "feature": "frequency",
@@ -150,7 +150,7 @@ def _swap_execute_tool(mod: Any, fake: Any) -> Any:
 class _ScriptedProvider:
     name = "ollama"
 
-    def __init__(self, answers: list[str], tool_calls: list[list[dict]] | None = None):
+    def __init__(self, answers: list[str], tool_calls: list[list[dict[str, Any]]] | None = None) -> None:
         self.answers = answers
         self.tool_calls = tool_calls or []
         self._n = 0
@@ -176,11 +176,11 @@ class _ScriptedProvider:
                 {"function": {"name": c["name"], "arguments": json.dumps(c["args"])}}
                 for c in calls
             ]}}]}
-        content = self.answers[self._n - 1] if self._n - 1 < len(self.answers) else ""
+        content = self.answers[min(self._n - 1, len(self.answers) - 1)]
         return ProviderChatResponse(content=content, model="m", provider=self.name, raw=raw)
 
 
-def _conv_provider_kwargs():
+def _conv_provider_kwargs() -> tuple[Any, Callable[[], Awaitable[None]]]:
     os.environ.setdefault("CORPUSMIND_DB_URL", "sqlite+aiosqlite:///:memory:")
     os.environ.setdefault("CORPUSMIND_DATA_DIR", "/tmp/cm-test-v214")
     from app.settings import get_settings
@@ -203,6 +203,7 @@ async def test_prompt_carries_results_on_screen_on_a_toolless_turn() -> None:
         from storage.models import Conversation
 
         sm = _ss._sessionmaker
+        assert sm is not None
         async with sm() as s:
             convo = Conversation(provider="ollama", model="m")
             s.add(convo)
@@ -233,7 +234,7 @@ async def test_interpretation_request_samples_concordance() -> None:
     provider = _ScriptedProvider([
         "The dispersion of 'government' is moderate (DP-norm 0.38); lines show it clusters in news.",
     ])
-    seen_calls: list[tuple[str, dict]] = []
+    seen_calls: list[tuple[str, dict[str, Any]]] = []
 
     async def _fake_execute_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         seen_calls.append((name, args))
@@ -252,6 +253,7 @@ async def test_interpretation_request_samples_concordance() -> None:
         from storage.models import Conversation
 
         sm = _ss._sessionmaker
+        assert sm is not None
         async with sm() as s:
             convo = Conversation(provider="ollama", model="m")
             s.add(convo)
@@ -284,7 +286,7 @@ async def test_interpretation_request_samples_concordance() -> None:
 async def test_user_typed_term_wins_over_snapshot() -> None:
     app, dispose_db = _conv_provider_kwargs()
     provider = _ScriptedProvider(["OK — climate lines below."])
-    seen_calls: list[tuple[str, dict]] = []
+    seen_calls: list[tuple[str, dict[str, Any]]] = []
 
     async def _fake_execute_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         seen_calls.append((name, args))
@@ -295,6 +297,7 @@ async def test_user_typed_term_wins_over_snapshot() -> None:
         from storage.models import Conversation
 
         sm = _ss._sessionmaker
+        assert sm is not None
         async with sm() as s:
             convo = Conversation(provider="ollama", model="m")
             s.add(convo)
@@ -326,7 +329,7 @@ async def test_model_invented_term_replaced_by_snapshot_term() -> None:
         ["The on-screen dispersion numbers show a mid-range spread."],
         tool_calls=[[{"name": "get_dispersion", "args": {"term": "economy"}}]],
     )
-    seen_calls: list[tuple[str, dict]] = []
+    seen_calls: list[tuple[str, dict[str, Any]]] = []
 
     async def _fake_execute_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         seen_calls.append((name, args))
@@ -339,6 +342,7 @@ async def test_model_invented_term_replaced_by_snapshot_term() -> None:
         from storage.models import Conversation
 
         sm = _ss._sessionmaker
+        assert sm is not None
         async with sm() as s:
             convo = Conversation(provider="ollama", model="m")
             s.add(convo)
@@ -354,6 +358,7 @@ async def test_model_invented_term_replaced_by_snapshot_term() -> None:
             turn = await asst.answer(convo_id, "Interpret these dispersion results")
         finally:
             _swap_execute_tool(assistant_mod, orig)
+        assert turn.content, "the model still answered after the enforcement"
         disp = [a for n, a in seen_calls if n == "get_dispersion"]
         assert disp and disp[0].get("term") == "government", \
             "the model-invented term is replaced by the on-screen one"
@@ -373,6 +378,7 @@ async def test_grounded_badge_only_when_snapshot_data_is_used() -> None:
             from storage.models import Conversation
 
             sm = _ss._sessionmaker
+            assert sm is not None
             async with sm() as s:
                 convo = Conversation(provider="ollama", model="m")
                 s.add(convo)
