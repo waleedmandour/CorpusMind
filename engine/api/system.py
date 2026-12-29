@@ -371,6 +371,18 @@ async def list_providers(request: Request) -> dict:
             "base_url": getattr(p, "base_url", "") if name != "cloud" else settings.cloud_base_url,
             "default_model": getattr(p, "default_model", ""),
         }
+        # v2.0.14-rc4: surface the resolved context window for the Ollama
+        # provider — num_ctx is auto-tuned to the machine's RAM and clamped
+        # to the model's trained context (see ai/context_window.py), and the
+        # Settings UI / support logs can show exactly what was chosen and
+        # why (env override wins over the auto ladder).
+        if name == "ollama" and healthy:
+            profile_resolver = getattr(p, "context_profile", None)
+            if profile_resolver is not None:
+                try:
+                    entry["context_window"] = await profile_resolver()
+                except Exception as e:  # introspection must not break the listing
+                    entry["context_window_error"] = str(e)
         # v1.2.14-8 (r8, P0-3b): surface WHY a provider is down (connection
         # refused vs HTTP 401/403 vs …) instead of a bare red chip.
         if not healthy:

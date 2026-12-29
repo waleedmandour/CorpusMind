@@ -285,6 +285,21 @@ async def chat(
                 detail="Could not connect to the AI model. Please make sure "
                 "Ollama or LM Studio is running and a model is loaded.",
             ) from e
+        # v2.0.14-rc4: the turn was already shrunk (top rows, older turns,
+        # panel block) before this point — a residual context-overflow error
+        # means even the trimmed prompt does not fit, so the advice must be
+        # concrete (new conversation / bigger-context model / env override)
+        # instead of the raw server body.
+        if "context length" in error_msg.lower() or "prompt is longer" in error_msg.lower():
+            raise HTTPException(
+                status_code=502,
+                detail="The assistant turn is still larger than the model's context "
+                "window even after automatic trimming. Start a NEW conversation, or "
+                "switch to a model with a larger context (Settings > Model Providers). "
+                "Power users: raise CORPUSMIND_OLLAMA_NUM_CTX (the context window is "
+                "otherwise auto-tuned to this machine's RAM).",
+                headers={"X-Error-Class": "context_overflow"},
+            ) from e
         else:
             raise HTTPException(status_code=502, detail=f"Model call failed: {error_msg}") from e
 

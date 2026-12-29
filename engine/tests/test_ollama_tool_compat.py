@@ -202,6 +202,13 @@ async def test_compat_400_retries_without_tools():
     calls: list[dict[str, Any]] = []
 
     def handler(req: httpx.Request) -> httpx.Response:
+        # v2.0.14-rc4: chat() probes /api/show for the model's trained
+        # context before the request — answer it (it is not a chat call and
+        # must not count towards the retry-call assertions).
+        if req.url.path.endswith("/api/show"):
+            return httpx.Response(
+                200, json={"model_info": {"llama.context_length": 131072}}
+            )
         body = json.loads(req.content.decode("utf-8"))
         calls.append(body)
         if "tools" in body:

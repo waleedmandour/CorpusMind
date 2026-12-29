@@ -23,6 +23,10 @@ from typing import Any, Literal
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from ai.context_window import (
+    DEFAULT_PROMPT_BUDGET_TOKENS,
+    fit_messages_to_budget,
+)
 from ai.providers import Message, ModelProvider, OllamaProvider
 from ai.tools import execute_tool, schemas_for_llm
 from app.logging import get_logger
@@ -53,6 +57,42 @@ _LOCAL_PROVIDER_NAMES = {"ollama", "lmstudio"}
 _CLOUD_TOOL_ROUND_TIMEOUT_S = float(
     os.environ.get("CORPUSMIND_CLOUD_CHAT_TIMEOUT_S", "240")
 )
+
+# v2.0.14-rc4: bound the replayed history BEFORE any fitting. Long research
+# sessions used to replay EVERY stored turn into the prompt; combined with
+# the Results-on-screen block and tool results, the prompt outgrew the
+# model's context window and every grounded turn died as HTTP 502 (see
+# ai/context_window.py for the full post-mortem). The adaptive fitter does
+# the per-turn work; this static cap just keeps pathological histories
+# (hundreds of stored turns) from ever reaching the fitter.
+_MAX_REPLAYED_TURNS = 20
+
+
+async def _resolve_prompt_budget(provider: ModelProvider, model: str | None) -> int:
+    """Prompt-token budget for the pre-send fitter.
+
+    OllamaProvider resolves it from the user's hardware (RAM ladder, model
+    trained context, env override — see ai/context_window.py); every other
+    provider (LM Studio / cloud / test doubles) gets the conservative
+    cross-provider default. Best-effort by contract: any failure answers the
+    default, never breaks a turn.
+    """
+    resolver = getattr(provider, "context_budget", None)
+    if resolver is None:
+        return DEFAULT_PROMPT_BUDGET_TOKENS
+    try:
+        result = resolver(model)
+        if hasattr(result, "__await__"):
+            result = await result
+        budget = int(result)
+    except TypeError:
+        # MagicMock-style test double: resolver(model) returned a sync mock
+        # that is neither awaitable nor int()-able.
+        return DEFAULT_PROMPT_BUDGET_TOKENS
+    except Exception as e:  # budget resolution must never break a turn
+        log.warning("assistant_prompt_budget_resolution_failed", error=str(e))
+        return DEFAULT_PROMPT_BUDGET_TOKENS
+    return budget if budget > 0 else DEFAULT_PROMPT_BUDGET_TOKENS
 
 
 @dataclass
@@ -410,8 +450,29 @@ class Assistant:
             messages: list[Message] = [
                 Message(role="system", content=self.SYSTEM_PROMPT + corpus_hint)
             ]
-            # Replay prior turns
-            for t in convo.turns:
+            # Replay prior turns — v2.0.14-rc4: BOUNDED. The full history used
+            # to be replayed verbatim; long research sessions plus the
+            # Results-on-screen block overflowed every model's context window
+            # (the rc4 field report's 502). Keep the most recent
+            # _MAX_REPLAYED_TURNS messages, ordered by idx, and tell the model
+            # honestly when older turns were omitted. The adaptive fitter
+            # (below) shrinks further when even this does not fit.
+            prior_turns = sorted(
+                (t for t in convo.turns), key=lambda t: getattr(t, "idx", 0) or 0
+            )
+            omitted_turns = max(0, len(prior_turns) - _MAX_REPLAYED_TURNS)
+            if omitted_turns:
+                prior_turns = prior_turns[-_MAX_REPLAYED_TURNS:]
+                messages[0] = Message(
+                    role="system",
+                    content=(
+                        messages[0].content
+                        + f"\n\nNOTE: {omitted_turns} earlier conversation turn(s) were "
+                        "omitted from this prompt to fit the model's context window. "
+                        "Do not claim to remember them; work with what is here."
+                    ),
+                )
+            for t in prior_turns:
                 if t.role == "user":
                     messages.append(Message(role="user", content=t.content))
                 elif t.role == "assistant":
@@ -489,6 +550,34 @@ class Assistant:
                     + "concordance sample of the main items instead of relying on numbers alone."
                 ),
             )
+
+        # v2.0.14-rc4: fit the prompt to the model's context window BEFORE
+        # every model call. The fitter (ai/context_window.py) degrades
+        # deterministically — tool results shrink to their top rows, the
+        # Results-on-screen/snapshot appendices trim from the tail, the
+        # oldest turns drop with an omission note — so corpus analysis
+        # turns NEVER die as "prompt is longer than the context length"
+        # (the rc3 field report's HTTP 502). The last user message and the
+        # fresh evidence are always protected.
+        budget = await _resolve_prompt_budget(self.provider, self.model)
+        fit_dropped: list[int] = []
+
+        async def _chat(prompt: list[Message], **kwargs: Any) -> Any:
+            """provider.chat with a guaranteed-fit prompt. Records dropped
+            turns for the honest trim note in the final answer."""
+            fitted, rep = fit_messages_to_budget(prompt, budget)
+            if rep.changed:
+                log.info(
+                    "assistant_prompt_fitted",
+                    budget=budget,
+                    est_before=rep.estimated_before,
+                    est_after=rep.estimated_after,
+                    trimmed=rep.trimmed_messages,
+                    dropped=rep.dropped_turns,
+                )
+            if rep.dropped_turns:
+                fit_dropped.append(rep.dropped_turns)
+            return await self.provider.chat(fitted, **kwargs)
 
         started = time.perf_counter()
         tool_calls: list[dict[str, Any]] = []
@@ -627,7 +716,7 @@ class Assistant:
             # support); the provider default stays on the v2.0.9 /v1 wire
             # contract. Duck-typed providers (test stubs) don't know the
             # kwarg — only pass it to OllamaProvider.
-            first = await self.provider.chat(
+            first = await _chat(
                 messages,
                 model=self.model,
                 temperature=0.2,
@@ -637,7 +726,7 @@ class Assistant:
             )
         else:
             # No tools → OllamaProvider uses the more reliable native /api/chat
-            first = await self.provider.chat(
+            first = await _chat(
                 messages,
                 model=self.model,
                 temperature=0.2,
@@ -682,7 +771,7 @@ class Assistant:
                         ),
                     )
                 )
-                final = await self.provider.chat(
+                final = await _chat(
                     messages, model=self.model, temperature=0.2,
                     timeout=self._tool_round_timeout(),
                 )
@@ -700,7 +789,7 @@ class Assistant:
                     # model failure after successful auto-runs returns the
                     # tool tables instead of an error.
                     try:
-                        final = await self.provider.chat(
+                        final = await _chat(
                             messages, model=self.model, temperature=0.2,
                             timeout=self._tool_round_timeout(),
                         )
@@ -730,7 +819,7 @@ class Assistant:
                         ),
                     )
                 )
-                final = await self.provider.chat(
+                final = await _chat(
                     messages, model=self.model, temperature=0.2,
                     timeout=self._tool_round_timeout(),
                 )
@@ -853,7 +942,7 @@ class Assistant:
                 if rounds >= _MAX_TOOL_ROUNDS or not model_supports_tools:
                     break  # fall through to the no-tools synthesis pass
                 try:
-                    nxt = await self.provider.chat(
+                    nxt = await _chat(
                         messages,
                         model=self.model,
                         temperature=0.2,
@@ -890,7 +979,7 @@ class Assistant:
                 # model-written. An error message would throw away real
                 # computed data.
                 try:
-                    final = await self.provider.chat(
+                    final = await _chat(
                         messages, model=self.model, temperature=0.2,
                         timeout=self._tool_round_timeout(),
                     )
@@ -923,7 +1012,7 @@ class Assistant:
                     " unverifiable claims). Do not paraphrase quoted lines."
                 )))
                 try:
-                    corrective = await self.provider.chat(
+                    corrective = await _chat(
                         messages, model=self.model, temperature=0.2,
                         timeout=self._tool_round_timeout(),
                     )
@@ -946,6 +1035,17 @@ class Assistant:
                         "must be treated as unconfirmed: "
                         + "; ".join(issues[:5])
                     )
+
+        # v2.0.14-rc4: when the fitter dropped older turns to fit the model's
+        # context window, say so — the user must never wonder why the model
+        # "forgot" the earlier conversation. (Tool-data trimming needs no
+        # note: the trimmed payloads carry their own "[trimmed …]" markers.)
+        if fit_dropped and content:
+            content = (
+                content
+                + "\n\n_(Earlier conversation was trimmed to fit the model's "
+                "context window; recent turns and the on-screen results were kept.)_"
+            )
 
         elapsed = int((time.perf_counter() - started) * 1000)
 
@@ -1915,6 +2015,13 @@ def _user_message_needs_tools(user_text: str) -> bool:
 # --------------------------------------------------------------------------- #
 
 _PANEL_RESULTS_ROW_CAP = 50
+# v2.0.14-rc4: the panel block re-renders at fewer rows until it fits this
+# char ceiling (≈2.5k estimated tokens) — wide KWIC contexts used to blow
+# the whole context window on their own. The last user message, the base
+# instructions and the fresh tool evidence are protected by the fitter; the
+# panel DATA is the flexible part, so it is what degrades first.
+_RESULTS_BLOCK_MAX_CHARS = 10000
+_RESULTS_ROW_LADDER = (50, 25, 12, 6)
 
 _INTERPRET_EN = (
     "interpret", "interpretation", "what do these results", "what do the results",
@@ -1987,40 +2094,59 @@ def _main_items_from_results(results: dict[str, Any]) -> list[str]:
 def _results_on_screen_block(panel_context: dict[str, Any] | None) -> str:
     """Render the panel's results snapshot for the system prompt. Empty when
     the panel published no results (settings-only contexts from legacy
-    clients inject nothing)."""
+    clients inject nothing).
+
+    v2.0.14-rc4: ADAPTIVE — a 50-row KWIC table with wide contexts can reach
+    30-40k chars, which alone overflows a small model's context window (the
+    rc3 field report's 502). The block renders at 50 rows, then re-renders
+    at 25 → 12 → 6 until it fits _RESULTS_BLOCK_MAX_CHARS; the "showing N of
+    M" line always carries the full count, and the fit_messages_to_budget
+    safety net trims further if the whole prompt is still over budget.
+    """
     pc = panel_context or {}
     results = pc.get("results")
     if not isinstance(results, dict):
         return ""
     rows = [r for r in (results.get("displayed_rows") or []) if isinstance(r, dict)]
-    rows = rows[:_PANEL_RESULTS_ROW_CAP]
     total_rows = results.get("total_rows")
-    lines: list[str] = []
-    lines.append(f"Feature: {pc.get('feature') or 'unknown'}")
-    params = results.get("params")
-    if isinstance(params, dict) and params:
-        lines.append("Exact settings: " + json.dumps(params, ensure_ascii=False, default=str))
-    scope = results.get("scope")
-    if isinstance(scope, dict) and scope:
-        lines.append("Scope: " + json.dumps(scope, ensure_ascii=False, default=str))
-    totals = results.get("totals")
-    if isinstance(totals, dict) and totals:
-        lines.append("Totals: " + json.dumps(totals, ensure_ascii=False, default=str))
-    if rows:
-        table = _rows_to_markdown(rows, max_rows=_PANEL_RESULTS_ROW_CAP)
-        label = str(results.get("rows_label") or "rows")
-        if table:
-            if isinstance(total_rows, int) and total_rows > len(rows):
-                lines.append(
-                    f"Displayed {label} (showing {len(rows)} of {total_rows} — "
-                    "the rest are not on screen):"
-                )
-            else:
-                lines.append(f"Displayed {label} (all {len(rows)} on screen):")
-            lines.append(table)
-    elif isinstance(total_rows, int):
-        lines.append(f"The panel reports {total_rows} {results.get('rows_label') or 'rows'} in total, but none are displayed on screen right now.")
-    return "\n".join(lines)
+
+    def _render(max_rows: int) -> str:
+        shown = rows[:max_rows]
+        lines: list[str] = []
+        lines.append(f"Feature: {pc.get('feature') or 'unknown'}")
+        params = results.get("params")
+        if isinstance(params, dict) and params:
+            lines.append("Exact settings: " + json.dumps(params, ensure_ascii=False, default=str))
+        scope = results.get("scope")
+        if isinstance(scope, dict) and scope:
+            lines.append("Scope: " + json.dumps(scope, ensure_ascii=False, default=str))
+        totals = results.get("totals")
+        if isinstance(totals, dict) and totals:
+            lines.append("Totals: " + json.dumps(totals, ensure_ascii=False, default=str))
+        if shown:
+            table = _rows_to_markdown(shown, max_rows=max_rows)
+            label = str(results.get("rows_label") or "rows")
+            if table:
+                if isinstance(total_rows, int) and total_rows > len(shown):
+                    lines.append(
+                        f"Displayed {label} (showing {len(shown)} of {total_rows} — "
+                        "the rest are not on screen):"
+                    )
+                else:
+                    lines.append(f"Displayed {label} (all {len(shown)} on screen):")
+                lines.append(table)
+        elif isinstance(total_rows, int):
+            lines.append(
+                f"The panel reports {total_rows} {results.get('rows_label') or 'rows'} "
+                "in total, but none are displayed on screen right now."
+            )
+        return "\n".join(lines)
+
+    for max_rows in _RESULTS_ROW_LADDER:
+        block = _render(max_rows)
+        if len(block) <= _RESULTS_BLOCK_MAX_CHARS:
+            return block
+    return block
 
 
 def _answer_uses_snapshot(content: str, snapshot_block: str) -> bool:

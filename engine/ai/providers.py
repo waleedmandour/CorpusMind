@@ -34,6 +34,15 @@ from typing import Any, Literal
 
 import httpx
 
+from ai.context_window import (
+    DEFAULT_PROMPT_BUDGET_TOKENS,
+    detect_ram_gb,
+    env_num_ctx_override,
+    fit_messages_to_budget,
+    looks_like_context_length_error,
+    prompt_budget,
+    recommended_num_ctx,
+)
 from ai.resilience import post_with_resilience, stream_with_resilience
 from app.logging import get_logger
 from app.settings import DEFAULT_GEMINI_MODEL, Settings
@@ -790,6 +799,31 @@ class _OpenAICompatibleProvider(ModelProvider):
                 label=f"{self.name}:chat",
                 retry_read_timeout=self.retry_read_timeouts,
             )
+            # v2.0.14-rc4: LM Studio / cloud gateways answer 400 when the
+            # prompt exceeds the loaded model's serving context. Shrink the
+            # prompt (top rows, oldest turns) and retry ONCE before
+            # surfacing the error — corpus data degrades, the turn survives.
+            if r.status_code == 400 and looks_like_context_length_error(
+                400, r.text[:400]
+            ):
+                shrunk, rep = fit_messages_to_budget(
+                    wire_messages, DEFAULT_PROMPT_BUDGET_TOKENS // 2
+                )
+                log.warning(
+                    "openai_compat_context_overflow_shrunk_retry",
+                    provider=self.name,
+                    dropped_turns=rep.dropped_turns,
+                    trimmed_messages=rep.trimmed_messages,
+                )
+                payload["messages"] = [_build_openai_message(m) for m in shrunk]
+                r = await post_with_resilience(
+                    self._client,
+                    "/v1/chat/completions",
+                    json=payload,
+                    timeout=timeout,
+                    label=f"{self.name}:chat",
+                    retry_read_timeout=False,
+                )
             r.raise_for_status()
         except httpx.HTTPError as e:
             # v1.2.10: same empty-stringify guard as the Ollama chat path —
@@ -1115,6 +1149,14 @@ class OllamaProvider(ModelProvider):
         self._tags_cache: list[dict[str, Any]] | None = None
         self._tags_cache_at: float = 0.0
 
+        # v2.0.14-rc4: context-window resolution caches. _ctx_limit_cache holds
+        # the model's TRAINED context (read from /api/show, 5 min TTL) so the
+        # auto-tuned num_ctx never exceeds what the model was trained for;
+        # _last_ctx_profile powers change-only logging (one line per profile
+        # change, not one per request).
+        self._ctx_limit_cache: dict[str, tuple[float, int | None]] = {}
+        self._last_ctx_profile: str = ""
+
         # httpx client with proxy bypass for loopback traffic
         self._client = httpx.AsyncClient(
             base_url=self.base_url,
@@ -1134,6 +1176,92 @@ class OllamaProvider(ModelProvider):
         """Check if the model is a Qwen3 (thinking) model."""
         m = (model or self.default_model).lower()
         return "qwen3" in m
+
+    # ------------------------------------------------------------------ #
+    # v2.0.14-rc4: context-window resolution (hardware- and model-aware)
+    # ------------------------------------------------------------------ #
+    #
+    # The rc3 default — num_ctx=8192 read from a single env var — ignored
+    # two facts: (1) how much RAM the user's desktop actually has (the KV
+    # cache grows linearly with num_ctx; 16k context on a 4 GB machine
+    # OOMs the model), and (2) what the model was TRAINED for (asking
+    # num_ctx=16384 from a 4096-trained model degrades output for no
+    # benefit). Resolution order:
+    #     CORPUSMIND_OLLAMA_NUM_CTX env  >  RAM ladder  >  trained clamp
+    # and every chat/stream request logs the resolved profile once when it
+    # CHANGES, so support can see "num_ctx=16384 (auto: RAM 32 GB)" in the
+    # engine log without per-request noise.
+
+    async def _trained_context_limit(self, model_name: str) -> int | None:
+        """The model's trained context length from /api/show (5 min TTL).
+
+        Ollama reports architecture-specific keys (``llama.context_length``,
+        ``qwen2.context_length``, ...) with the same meaning; the minimum
+        wins. Best-effort: any failure → None → no clamping.
+        """
+        cached = self._ctx_limit_cache.get(model_name)
+        if cached is not None and time.monotonic() - cached[0] < 300.0:
+            return cached[1]
+        limit: int | None = None
+        try:
+            r = await self._client.post("/api/show", json={"model": model_name}, timeout=3.0)
+            r.raise_for_status()
+            model_info = (r.json() or {}).get("model_info") or {}
+            values = [
+                int(v)
+                for k, v in model_info.items()
+                if k.endswith("context_length") and isinstance(v, (int, float)) and v > 0
+            ]
+            limit = min(values) if values else None
+        except Exception as e:  # probe is optional — never break a chat turn
+            log.debug("ollama_context_probe_failed", model=model_name, error=str(e))
+        self._ctx_limit_cache[model_name] = (time.monotonic(), limit)
+        return limit
+
+    async def _resolve_num_ctx(self, model_name: str | None = None) -> tuple[int, str]:
+        """(num_ctx, profile) — env override > RAM ladder > trained clamp."""
+        override = env_num_ctx_override()
+        if override is not None:
+            return override, f"num_ctx={override} (env CORPUSMIND_OLLAMA_NUM_CTX)"
+        model_name = model_name or self.default_model
+        ram_gb = detect_ram_gb()
+        num_ctx = recommended_num_ctx(ram_gb)
+        ram_label = f"{ram_gb:.0f} GB RAM" if ram_gb else "RAM unknown"
+        profile = f"num_ctx={num_ctx} (auto: {ram_label})"
+        trained = await self._trained_context_limit(model_name)
+        if trained is not None and num_ctx > trained:
+            num_ctx = trained
+            profile += f" → clamped to model context {trained}"
+        return num_ctx, profile
+
+    async def context_budget(self, model: str | None = None, num_predict: int = 2048) -> int:
+        """Prompt-token budget for the assistant's pre-send fitting: how many
+        tokens the INPUT may consume given the resolved context window."""
+        num_ctx, _ = await self._resolve_num_ctx(model or self.default_model)
+        return prompt_budget(num_ctx, num_predict)
+
+    async def context_profile(self, model: str | None = None) -> dict[str, Any]:
+        """Introspection for GET /system/providers — the resolved context
+        window and where it came from, so the UI/logs can show what was
+        auto-tuned on THIS desktop."""
+        model_name = model or self.default_model
+        num_ctx, profile = await self._resolve_num_ctx(model_name)
+        trained = await self._trained_context_limit(model_name)
+        return {
+            "num_ctx": num_ctx,
+            "prompt_budget_tokens": prompt_budget(num_ctx),
+            "num_predict_default": 2048,
+            "ram_gb": detect_ram_gb(),
+            "model_context_limit": trained,
+            "source": "env" if env_num_ctx_override() is not None else "auto",
+            "profile": profile,
+        }
+
+    def _log_ctx_profile(self, profile: str) -> None:
+        """Log the context profile when it CHANGES (not per request)."""
+        if profile and profile != self._last_ctx_profile:
+            self._last_ctx_profile = profile
+            log.info("ollama_context_profile", profile=profile)
 
     # --- chat (native /api/chat) ---
     async def chat(
@@ -1155,7 +1283,15 @@ class OllamaProvider(ModelProvider):
         model_name = model or self.default_model
         is_qwen3 = self._is_qwen3(model_name)
 
-        # Build /api/chat request body
+        # v2.0.14-rc4: resolve the context window from the user's hardware
+        # (RAM ladder) and the model's trained context, with the env override
+        # still winning. Logged when it CHANGES, not per request.
+        num_ctx, ctx_profile = await self._resolve_num_ctx(model_name)
+        self._log_ctx_profile(ctx_profile)
+
+        # Build /api/chat request body. NOTE: "messages" is rebuilt per
+        # attempt below — the shrink-retry paths mutate the wire list when
+        # the server reports a context-overflow 400.
         payload: dict[str, Any] = {
             "model": model_name,
             "messages": [_build_ollama_message(m) for m in messages],
@@ -1168,11 +1304,12 @@ class OllamaProvider(ModelProvider):
                 # getting truncated at 512, degrading to the single-claim
                 # fallback in the defensive parser.
                 # v2.0.8 (B10): default raised 512→2048 — grounded answers
-                # were routinely cut at 512. num_ctx configurable (default
-                # 8192; lower via CORPUSMIND_OLLAMA_NUM_CTX in low-RAM /
-                # Student Mode classrooms).
+                # were routinely cut at 512.
+                # v2.0.14-rc4: num_ctx is now RESOLVED (env > RAM ladder >
+                # model's trained context) instead of a fixed 8192 — see
+                # _resolve_num_ctx.
                 "num_predict": max_tokens or (1024 if is_qwen3 else 2048),
-                "num_ctx": int(os.environ.get("CORPUSMIND_OLLAMA_NUM_CTX", "8192")),
+                "num_ctx": num_ctx,
             },
         }
         # v2.0.8 (B10): keep_alive is a TOP-LEVEL /api/chat field — inside
@@ -1205,26 +1342,59 @@ class OllamaProvider(ModelProvider):
             # Same defense-in-depth as the /v1 fallback: strip the
             # non-portable JSON-Schema keywords older Ollama releases 400 on.
             payload["tools"] = sanitize_tools_for_compat(tools)
-            try:
-                r = await post_with_resilience(
-                    self._client, "/api/chat", json=payload, timeout=timeout,
-                    label="ollama:chat_tools", retry_read_timeout=False,
-                )
-                r.raise_for_status()
-            except httpx.HTTPStatusError as e:
-                status_code = getattr(getattr(e, "response", None), "status_code", 0)
-                if status_code in (400, 404, 422):
-                    log.info("ollama_tools_native_rejected_falling_back_to_v1", status=status_code)
-                    return await self._chat_openai_compat(
-                        messages, model=model_name, temperature=temperature,
-                        tools=tools, timeout=timeout, json_mode=json_mode,
-                        max_tokens=max_tokens,
+            # v2.0.14-rc4: a context-overflow 400 is NOT a tool-schema
+            # problem — the rc3 code fell back to /v1 with the SAME
+            # oversized messages, and /v1 cannot set num_ctx at all, so the
+            # prompt failed AGAIN on the server's (smaller) default context
+            # and the turn died as HTTP 502. Now: on a context-length 400
+            # the prompt is SHRUNK (top rows of tool data, oldest turns
+            # dropped) and retried on the native path — which CAN honour
+            # num_ctx — before any /v1 fallback is considered.
+            wire = list(messages)
+            shrink_budget = prompt_budget(num_ctx)
+            shrink_attempt = 0
+            while True:
+                payload["messages"] = [_build_ollama_message(m) for m in wire]
+                try:
+                    r = await post_with_resilience(
+                        self._client, "/api/chat", json=payload, timeout=timeout,
+                        label="ollama:chat_tools", retry_read_timeout=False,
                     )
-                raise
-            except httpx.HTTPError as e:
-                raise ModelProviderError(
-                    f"[ollama] chat request failed: {type(e).__name__}: {e}"
-                ) from e
+                    r.raise_for_status()
+                    break  # success — r is the final response
+                except httpx.HTTPStatusError as e:
+                    resp = getattr(e, "response", None)
+                    status_code = getattr(resp, "status_code", 0)
+                    body = ""
+                    try:
+                        body = resp.text[:400] if resp is not None else ""
+                    except Exception:
+                        body = ""
+                    if looks_like_context_length_error(status_code, body) and shrink_attempt < 2:
+                        shrink_attempt += 1
+                        wire, rep = fit_messages_to_budget(
+                            wire, shrink_budget // (2**shrink_attempt)
+                        )
+                        log.warning(
+                            "ollama_native_context_overflow_shrunk_retry",
+                            attempt=shrink_attempt,
+                            budget=shrink_budget // (2**shrink_attempt),
+                            dropped_turns=rep.dropped_turns,
+                            trimmed_messages=rep.trimmed_messages,
+                        )
+                        continue
+                    if status_code in (400, 404, 422):
+                        log.info("ollama_tools_native_rejected_falling_back_to_v1", status=status_code)
+                        return await self._chat_openai_compat(
+                            messages, model=model_name, temperature=temperature,
+                            tools=tools, timeout=timeout, json_mode=json_mode,
+                            max_tokens=max_tokens, num_ctx=num_ctx,
+                        )
+                    raise
+                except httpx.HTTPError as e:
+                    raise ModelProviderError(
+                        f"[ollama] chat request failed: {type(e).__name__}: {e}"
+                    ) from e
             raw_text = r.text
             try:
                 data = json.loads(raw_text)
@@ -1256,44 +1426,77 @@ class OllamaProvider(ModelProvider):
                 timeout=timeout,
                 json_mode=json_mode,
                 max_tokens=max_tokens,
+                num_ctx=num_ctx,
             )
 
-        try:
-            log.info(
-                "ollama_chat_request",
-                model=model_name,
-                messages=len(messages),
-                qwen3=is_qwen3,
-                json_mode=json_mode,
-            )
+        # Plain (tool-less) path — same shrink-retry protection: the
+        # synthesis pass after big tool results can exceed the context too.
+        wire = list(messages)
+        shrink_budget = prompt_budget(num_ctx)
+        shrink_attempt = 0
+        while True:
+            payload["messages"] = [_build_ollama_message(m) for m in wire]
+            try:
+                log.info(
+                    "ollama_chat_request",
+                    model=model_name,
+                    messages=len(wire),
+                    qwen3=is_qwen3,
+                    json_mode=json_mode,
+                )
 
-            # v2.0.1: transient-failure retry (Ollama restarting under RAM
-            # pressure, keep-alive drops) — see ai/resilience.py.
-            # v2.0.8 (B12): LOCAL chat does NOT retry read timeouts — ONE
-            # longer configurable attempt (CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S,
-            # default 120 s) instead of 3x60 s, then a clear error.
-            _local_read = float(os.environ.get("CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S", "120"))
-            _eff_timeout = httpx.Timeout(max(timeout or 60.0, _local_read), connect=5.0)
-            r = await post_with_resilience(
-                self._client, "/api/chat", json=payload, timeout=_eff_timeout,
-                label="ollama:chat", retry_read_timeout=False,
-            )
-            r.raise_for_status()
-        except httpx.ReadTimeout as e:
-            _cfg_read = os.environ.get("CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S", "120")
-            raise ModelProviderError(
-                f"[ollama] the model did not respond within {_cfg_read}s (read timeout). "
-                "Raise CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S, use a smaller model, "
-                "or lower num_ctx (CORPUSMIND_OLLAMA_NUM_CTX)."
-            ) from e
-        except httpx.HTTPError as e:
-            # v1.2.10: include the exception type - httpx timeouts stringify
-            # to an EMPTY message (the exact bug class the v1.2.3 embed fix
-            # describes), so "[ollama] chat request failed: " used to be all
-            # a user saw on a cold-start read timeout.
-            raise ModelProviderError(
-                f"[ollama] chat request failed: {type(e).__name__}: {e}"
-            ) from e
+                # v2.0.1: transient-failure retry (Ollama restarting under RAM
+                # pressure, keep-alive drops) — see ai/resilience.py.
+                # v2.0.8 (B12): LOCAL chat does NOT retry read timeouts — ONE
+                # longer configurable attempt (CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S,
+                # default 120 s) instead of 3x60 s, then a clear error.
+                _local_read = float(os.environ.get("CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S", "120"))
+                _eff_timeout = httpx.Timeout(max(timeout or 60.0, _local_read), connect=5.0)
+                r = await post_with_resilience(
+                    self._client, "/api/chat", json=payload, timeout=_eff_timeout,
+                    label="ollama:chat", retry_read_timeout=False,
+                )
+                r.raise_for_status()
+                break  # success — r is the final response
+            except httpx.ReadTimeout as e:
+                _cfg_read = os.environ.get("CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S", "120")
+                raise ModelProviderError(
+                    f"[ollama] the model did not respond within {_cfg_read}s (read timeout). "
+                    "Raise CORPUSMIND_LOCAL_CHAT_READ_TIMEOUT_S, use a smaller model, "
+                    "or lower num_ctx (CORPUSMIND_OLLAMA_NUM_CTX)."
+                ) from e
+            except httpx.HTTPError as e:
+                # v1.2.10: include the exception type - httpx timeouts stringify
+                # to an EMPTY message (the exact bug class the v1.2.3 embed fix
+                # describes), so "[ollama] chat request failed: " used to be all
+                # a user saw on a cold-start read timeout.
+                # v2.0.14-rc4: a context-overflow 400 shrinks the prompt (top
+                # rows of tool data, oldest turns dropped) and retries instead
+                # of surfacing the 400 — corpus data is the point, so degrade
+                # the payload, never the turn.
+                resp = getattr(e, "response", None)
+                status_code = getattr(resp, "status_code", 0)
+                body = ""
+                try:
+                    body = resp.text[:400] if resp is not None else ""
+                except Exception:
+                    body = ""
+                if looks_like_context_length_error(status_code, body) and shrink_attempt < 2:
+                    shrink_attempt += 1
+                    wire, rep = fit_messages_to_budget(
+                        wire, shrink_budget // (2**shrink_attempt)
+                    )
+                    log.warning(
+                        "ollama_context_overflow_shrunk_retry",
+                        attempt=shrink_attempt,
+                        budget=shrink_budget // (2**shrink_attempt),
+                        dropped_turns=rep.dropped_turns,
+                        trimmed_messages=rep.trimmed_messages,
+                    )
+                    continue
+                raise ModelProviderError(
+                    f"[ollama] chat request failed: {type(e).__name__}: {e}"
+                ) from e
 
         # Capture raw response text BEFORE parsing (for debugging)
         raw_text = r.text
@@ -1351,6 +1554,7 @@ class OllamaProvider(ModelProvider):
         timeout: float | None,
         json_mode: bool = False,
         max_tokens: int | None = None,
+        num_ctx: int | None = None,
     ) -> ChatResponse:
         """Fallback to /v1/chat/completions for tool-calling (Ollama supports both).
 
@@ -1361,6 +1565,15 @@ class OllamaProvider(ModelProvider):
              when they only want to make tool calls)
           4. Didn't include the 'name' field for tool messages → Ollama
              rejected tool-result messages with 400 Bad Request
+
+        v2.0.14-rc4: /v1 CANNOT set options.num_ctx (Ollama's OpenAI-compat
+        endpoint ignores it — the serving context is the model default, often
+        as small as 2048-4096). A context-overflow 400 therefore needs a
+        SHRUNK prompt, not the same messages without tools: the old retry
+        dropped the tool payload but kept the oversized conversation, 400'd
+        again, and the turn surfaced as HTTP 502. Overflow now shrinks first
+        (top rows, oldest turns) and retries WITH tools; the legacy no-tools
+        retry stays as the last resort for genuine schema rejections.
         """
         payload: dict[str, Any] = {
             "model": model,
@@ -1388,48 +1601,73 @@ class OllamaProvider(ModelProvider):
         )
 
         tools_fallback_used = False
+        wire = list(messages)
+        # Shrink budget: the native-path window when known, else the
+        # conservative cross-provider default (Ollama's /v1 serving context
+        # is whatever OLLAMA_CONTEXT_LENGTH/model default is — unknowable
+        # from here, so stay small).
+        shrink_budget = prompt_budget(num_ctx) if num_ctx else DEFAULT_PROMPT_BUDGET_TOKENS
+        shrink_attempt = 0
         try:
             # v2.0.1: transient-failure retry — see ai/resilience.py. The
             # 400-with-tools fallback below is untouched: 400 is a permanent
             # status, so post_with_resilience returns it as-is for inspection.
-            r = await post_with_resilience(
-                self._client,
-                "/v1/chat/completions",
-                json=payload,
-                timeout=timeout,
-                label="ollama:chat_tools",
-            )
-            if r.status_code == 400 and wire_tools:
-                # v1.2.0 no-tools fallback: some models (or older servers)
-                # reject ANY tool payload with 400 — e.g. models whose
-                # template lacks tool support. Retry ONCE without tools so
-                # the user gets an answer instead of "HTTP 502: Model call
-                # failed". The turn is then un-grounded by design; the hint
-                # tells the model to say so instead of hallucinating runs.
-                server_body = r.text[:300]
-                log.warning(
-                    "ollama_tools_rejected_retrying_without_tools",
-                    model=model,
-                    server_body=server_body,
-                )
-                tools_fallback_used = True
-                fallback_messages = [
-                    *messages,
-                    Message(role="system", content=_TOOL_FALLBACK_HINT),
-                ]
-                retry_payload = {
-                    **payload,
-                    "messages": [_build_openai_message(m) for m in fallback_messages],
-                }
-                retry_payload.pop("tools", None)
-                retry_payload.pop("response_format", None)
+            while True:
+                payload["messages"] = [_build_openai_message(m) for m in wire]
                 r = await post_with_resilience(
                     self._client,
                     "/v1/chat/completions",
-                    json=retry_payload,
+                    json=payload,
                     timeout=timeout,
-                    label="ollama:chat_tools_fallback",
+                    label="ollama:chat_tools",
                 )
+                if r.status_code == 400:
+                    server_body = r.text[:300]
+                    # v2.0.14-rc4: overflow → shrink → retry WITH tools.
+                    if looks_like_context_length_error(400, server_body) and shrink_attempt < 2:
+                        shrink_attempt += 1
+                        wire, rep = fit_messages_to_budget(
+                            wire, shrink_budget // (2**shrink_attempt)
+                        )
+                        log.warning(
+                            "ollama_v1_context_overflow_shrunk_retry",
+                            attempt=shrink_attempt,
+                            budget=shrink_budget // (2**shrink_attempt),
+                            dropped_turns=rep.dropped_turns,
+                            trimmed_messages=rep.trimmed_messages,
+                        )
+                        continue
+                    if wire_tools:
+                        # v1.2.0 no-tools fallback: some models (or older servers)
+                        # reject ANY tool payload with 400 — e.g. models whose
+                        # template lacks tool support. Retry ONCE without tools so
+                        # the user gets an answer instead of "HTTP 502: Model call
+                        # failed". The turn is then un-grounded by design; the hint
+                        # tells the model to say so instead of hallucinating runs.
+                        log.warning(
+                            "ollama_tools_rejected_retrying_without_tools",
+                            model=model,
+                            server_body=server_body,
+                        )
+                        tools_fallback_used = True
+                        fallback_messages = [
+                            *wire,
+                            Message(role="system", content=_TOOL_FALLBACK_HINT),
+                        ]
+                        retry_payload = {
+                            **payload,
+                            "messages": [_build_openai_message(m) for m in fallback_messages],
+                        }
+                        retry_payload.pop("tools", None)
+                        retry_payload.pop("response_format", None)
+                        r = await post_with_resilience(
+                            self._client,
+                            "/v1/chat/completions",
+                            json=retry_payload,
+                            timeout=timeout,
+                            label="ollama:chat_tools_fallback",
+                        )
+                break
             r.raise_for_status()
         except httpx.HTTPError as e:
             server_body = ""
@@ -1481,6 +1719,10 @@ class OllamaProvider(ModelProvider):
         timeout: float | None = None,
     ) -> AsyncIterator[str]:
         model_name = model or self.default_model
+        # v2.0.14-rc4: same resolved context window as chat() — the streaming
+        # path used to run at the model's small serving default.
+        num_ctx, ctx_profile = await self._resolve_num_ctx(model_name)
+        self._log_ctx_profile(ctx_profile)
         payload = {
             "model": model_name,
             "messages": [_build_ollama_message(m) for m in messages],
@@ -1489,6 +1731,7 @@ class OllamaProvider(ModelProvider):
             "options": {
                 "temperature": temperature,
                 "num_predict": 1024 if self._is_qwen3(model_name) else 512,
+                "num_ctx": num_ctx,
             },
         }
         try:

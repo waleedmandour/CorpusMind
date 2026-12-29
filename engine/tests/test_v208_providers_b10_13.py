@@ -65,7 +65,11 @@ async def test_b10_tools_go_to_native_api_chat_with_options() -> None:
     assert isinstance(payload, dict)
     assert "tools" in payload
     assert payload["keep_alive"] == "5m" and "keep_alive" not in payload["options"]
-    assert payload["options"]["num_ctx"] == 8192
+    # v2.0.14-rc4: num_ctx is RESOLVED (env override > RAM ladder > model
+    # trained context), no longer a fixed 8192 — assert the resolved value.
+    from ai.context_window import detect_ram_gb, recommended_num_ctx
+
+    assert payload["options"]["num_ctx"] == recommended_num_ctx(detect_ram_gb())
     assert payload["options"]["num_predict"] == 2048
 
 
@@ -91,7 +95,11 @@ async def test_b10_v1_fallback_when_native_rejects_tools() -> None:
         p._client = orig
         await orig.aclose()
     assert resp.content == "via-v1"
-    assert calls == ["/api/chat", "/v1/chat/completions"], "/v1 stays the fallback"
+    # v2.0.14-rc4: chat() now resolves num_ctx first, which probes /api/show
+    # for the model's trained context (best-effort); then the native attempt
+    # falls back to /v1 for a NON-context rejection ("template does not
+    # support tools" — not an overflow, so no shrink-retry).
+    assert calls == ["/api/show", "/api/chat", "/v1/chat/completions"], "the /api/show probe precedes, /v1 stays the fallback"
 @pytest.mark.asyncio
 async def test_b10_native_tools_is_opt_in() -> None:
     """v2.0.9 compat (review 0.1): by DEFAULT tools run on the OpenAI-compat
@@ -115,7 +123,8 @@ async def test_b10_native_tools_is_opt_in() -> None:
         p._client = orig
         await orig.aclose()
     assert resp.content == "Tools were unavailable, but here is my answer."
-    assert calls == ["/v1/chat/completions", "/v1/chat/completions"], "no native attempt by default"
+    # v2.0.14-rc4: the /api/show context probe precedes the two /v1 calls.
+    assert calls == ["/api/show", "/v1/chat/completions", "/v1/chat/completions"], "no native attempt by default"
 
 
 @pytest.mark.asyncio
