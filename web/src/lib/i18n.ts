@@ -52,6 +52,22 @@ export const translations = {
     nav_metaphor: "Metaphor",
     nav_arabic_tools: "Arabic Tools",
 
+    // v2.0.14-rc4: Method Report promoted from the Keyness toolbar to a
+    // dedicated sidebar entry + view (field report: the feature was
+    // effectively invisible where it lived).
+    nav_methods_report: "Method Report",
+    mr_intro: "Auto-drafts a Methods section for your manuscript from the pipeline recipe recorded for the active corpus — ready to paste into a paper so peer reviewers can verify your exact tools, model versions, and formulas.",
+    mr_no_corpus: "Select a corpus first — the Method Report describes the pipeline recipe recorded for one specific corpus.",
+    mr_export_btn: "Export Methods PDF",
+    mr_includes_title: "What the PDF contains",
+    mr_sec_methods: "Methods Section — corpus name, language, size, tokenizer, annotation model, and every version pinned per corpus, reported under the running app version",
+    mr_sec_stats: "Statistical measures — formulas and citations for collocation, keyness, dispersion, and STTR",
+    mr_sec_repro: "Reproducibility — the exact pipeline recipe recorded for this corpus",
+    mr_sec_ai: "AI Usage Disclosure — what the AI Assistant interpreted versus what deterministic code computed, and how to report it",
+    mr_sec_human: "Human Verification — how the audit trail records accepted and rejected AI interpretations",
+    mr_version_note: "The PDF always reports the running engine version:",
+    mr_keyness_note: "The same export stays available in the Keyness view toolbar.",
+
     // Arabic Tools panel (v1.2.11 hang fix: elapsed indicator + cancel)
     ar_analyzing_elapsed: "Analyzing… {n}s",
     ar_cancel: "Cancel",
@@ -1377,6 +1393,20 @@ export const translations = {
     nav_sentiment: "التحليل العاطفي",
     nav_metaphor: "الاستعارة",
     nav_arabic_tools: "أدوات العربية",
+
+    // v2.0.14-rc4: Method Report — same keys as the English block above.
+    nav_methods_report: "تقرير المنهجية",
+    mr_intro: "يصوغ تلقائيًا فقرة «المنهجية» لبحثك من وصفة خط المعالجة المسجَّلة للذخيرة النشطة — جاهزة للصق في ورقة علمية ليتمكّن المحكّمون من التحقق من أدواتك وإصدارات نماذجك وصيغك الإحصائية بدقة.",
+    mr_no_corpus: "اختر ذخيرة لغوية أولًا — يصف تقرير المنهجية وصفة خط المعالجة المسجَّلة لذخيرة بعينها.",
+    mr_export_btn: "تصدير PDF المنهجية",
+    mr_includes_title: "ما الذي يتضمنه ملف PDF",
+    mr_sec_methods: "قسم المنهجية — اسم الذخيرة ولغتها وحجمها والمُقسِّم ونموذج الوسم وجميع الإصدارات المثبَّتة لكل ذخيرة، ويُذكر إصدار التطبيق العامل",
+    mr_sec_stats: "المقاييس الإحصائية — الصيغ ومراجعها للمتلازمات وأهمية الكلمات والتشتت ونسبة الأنواع المعيارية (STTR)",
+    mr_sec_repro: "إعادة الإنتاج — وصفة خط المعالجة المسجَّلة بدقة لهذه الذخيرة",
+    mr_sec_ai: "إفصاح استخدام الذكاء الاصطناعي — ما فسّره المساعد الذكي مقابل ما حسبته الدوال الحتمية، وكيفية الإبلاغ عن ذلك",
+    mr_sec_human: "التحقق البشري — كيف يسجّل سجل التدقيق التفسيرات المقبولة والمرفوضة للذكاء الاصطناعي",
+    mr_version_note: "يذكر ملف PDF دائمًا إصدار المحرك العامل:",
+    mr_keyness_note: "يظل التصدير نفسه متاحًا أيضًا من شريط أدوات أهمية الكلمات.",
 
     // Arabic Tools panel (v1.2.11 hang fix: elapsed indicator + cancel)
     ar_analyzing_elapsed: "جارٍ التحليل… {n} ث",

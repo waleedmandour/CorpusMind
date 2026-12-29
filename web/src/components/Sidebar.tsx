@@ -51,6 +51,10 @@ const NAV_GROUPS: NavGroup[] = [
     labelKey: "nav_overview",
     items: [
       { id: "home", labelKey: "nav_home", icon: "\u2302" },
+      // v2.0.14-rc4: Method Report promoted out of the Keyness toolbar
+      // (field report: nobody found it there). Opens the dedicated
+      // MethodsReportView for the active corpus.
+      { id: "methods-report", labelKey: "nav_methods_report", icon: "\u2261" },
     ],
   },
   {

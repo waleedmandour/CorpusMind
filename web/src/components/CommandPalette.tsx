@@ -36,6 +36,8 @@ export function CommandPalette() {
       { id: "nav.home", label: go(t(lang, "nav_home")), run: () => ui.setActiveNav("home") },
       { id: "nav.corpus-target", label: go(t(lang, "nav_corpus_target")), run: () => ui.setActiveNav("corpus-target") },
       { id: "nav.corpus-reference", label: go(t(lang, "nav_corpus_reference")), run: () => ui.setActiveNav("corpus-reference") },
+      // v2.0.14-rc4: Method Report got its own sidebar surface.
+      { id: "nav.methods-report", label: go(t(lang, "nav_methods_report")), run: () => ui.setActiveNav("methods-report") },
       { id: "nav.concordance", label: go(t(lang, "nav_concordance")), run: () => ui.setActiveNav("concordance" as any) },
       { id: "nav.frequency", label: go(t(lang, "nav_frequency")), run: () => ui.setActiveNav("frequency" as any) },
       { id: "nav.collocation", label: go(t(lang, "nav_collocation")), run: () => ui.setActiveNav("collocation" as any) },

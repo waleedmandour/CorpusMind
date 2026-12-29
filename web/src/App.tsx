@@ -27,6 +27,7 @@ import { AnalysisView } from "@/views/AnalysisView";
 import { ArabicView } from "@/views/ArabicView";
 import { SettingsView } from "@/views/SettingsView";
 import { LearnerResearchView } from "@/views/LearnerResearchView";
+import { MethodsReportView } from "@/views/MethodsReportView";
 import { UserGuideView } from "@/views/UserGuideView";
 import { applyHtmlAttrs, useUI } from "@/store/ui";
 import { useApp } from "@/store/app";
@@ -173,6 +174,7 @@ export default function App() {
         <Sidebar />
         <main className="app-main" id="main-content" role="main">
           {activeNav === "home" && <HomeView />}
+          {activeNav === "methods-report" && <MethodsReportView />}
           {activeNav === "corpus-target" && <CorpusSelectionView mode="target" />}
           {activeNav === "corpus-reference" && <CorpusSelectionView mode="reference" />}
           {activeNav === "concordance" && <ConcordancerView />}

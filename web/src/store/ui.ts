@@ -22,7 +22,7 @@ type Lang = "en" | "ar";
 // vision workbench; the engine vision endpoints stay). Added "vector-kwic"
 // (semantic KWIC, bge-m3) and the three Learner Research tools.
 export type NavTarget =
-  | "home" | "corpus-target" | "corpus-reference" | "concordance" | "frequency" | "collocation"
+  | "home" | "methods-report" | "corpus-target" | "corpus-reference" | "concordance" | "frequency" | "collocation"
   | "keyness" | "dispersion" | "ngrams" | "pos" | "grammar" | "dependency"
   | "discourse" | "vocab" | "sentiment" | "metaphor"
   | "vector-kwic"
