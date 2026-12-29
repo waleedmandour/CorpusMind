@@ -355,26 +355,7 @@ function CollocationPanel({ cid }: { cid: string }) {
     enabled: !!submitted,
   });
 
-  const onSearch = () => {  // v2.0.14-rc3: the displayed collocation rows ride along to the
-  // assistant as "Results on screen" (data, not instructions).
-  const collParams = submitted ? {
-    node: submitted.n, level: submitted.l, window: submitted.w,
-    span_left: submitted.sl, span_right: submitted.sr, min_freq: submitted.mf,
-    stopword_list_id: submitted.sw, pos_exclude: submitted.pe, normalize_arabic: submitted.nm,
-  } : null;
-  usePanelResults("collocations", cid, collParams, buildResultsSnapshot({
-    params: collParams ?? {},
-    scope: { corpus_id: cid, node: result.data?.node ?? submitted?.n ?? null },
-    totals: result.data ? { collocates: result.data.rows.length, span_left: result.data.span_left, span_right: result.data.span_right, min_freq: result.data.min_freq } : null,
-    rows: result.data?.rows.map((r) => {
-      const row: Record<string, string | number | boolean | null> = { collocate: r.collocate, O: r.O, fx: r.fx, fy: r.fy, N: r.N };
-      const rr = r as unknown as Record<string, unknown>;
-      for (const k of measureKeys) row[k] = (rr[k] as string | number | boolean | null) ?? null;
-      return row;
-    }),
-    totalRows: result.data?.rows.length ?? null,
-    rowsLabel: "collocate rows",
-  }));
+  const onSearch = () => {
 
 
     if (!node.trim()) return;
@@ -428,6 +409,27 @@ function CollocationPanel({ cid }: { cid: string }) {
     ? Object.keys(result.data.rows[0]).filter((k) =>
         !["collocate", "O", "fx", "fy", "N"].includes(k))
     : [];
+  // v2.0.14-rc3: the displayed collocation rows ride along to the
+  // assistant as "Results on screen" (data, not instructions).
+  const collParams = submitted ? {
+    node: submitted.n, level: submitted.l, window: submitted.w,
+    span_left: submitted.sl, span_right: submitted.sr, min_freq: submitted.mf,
+    stopword_list_id: submitted.sw, pos_exclude: submitted.pe, normalize_arabic: submitted.nm,
+  } : null;
+  usePanelResults("collocations", cid, collParams, buildResultsSnapshot({
+    params: collParams ?? {},
+    scope: { corpus_id: cid, node: result.data?.node ?? submitted?.n ?? null },
+    totals: result.data ? { collocates: result.data.rows.length, span_left: result.data.span_left, span_right: result.data.span_right, min_freq: result.data.min_freq } : null,
+    rows: result.data?.rows.map((r) => {
+      const row: Record<string, string | number | boolean | null> = { collocate: r.collocate, O: r.O, fx: r.fx, fy: r.fy, N: r.N };
+      const rr = r as unknown as Record<string, unknown>;
+      for (const k of measureKeys) row[k] = (rr[k] as string | number | boolean | null) ?? null;
+      return row;
+    }),
+    totalRows: result.data?.rows.length ?? null,
+    rowsLabel: "collocate rows",
+  }));
+
 
   return (
     <div className="panel-content">
@@ -2814,8 +2816,7 @@ function GroupFrequencyPanel({ cid }: { cid: string }) {
 
   const data = result.data;
   const groupNames = data?.groups.map((g) => g.name) ?? [];
-
-  const onExport = async (_fmt: ExportFormat | "svg" | "png") => {  // v2.0.14-rc3: publish the displayed group-comparison rows.
+  // v2.0.14-rc3: publish the displayed group-comparison rows.
   const gfParams = submitted ? { meta_field: submitted.f, min_freq: submitted.mf } : null;
   usePanelResults("group_frequency", cid, gfParams, buildResultsSnapshot({
     params: gfParams ?? {},
@@ -2829,6 +2830,9 @@ function GroupFrequencyPanel({ cid }: { cid: string }) {
     totalRows: data?.rows.length ?? null,
     rowsLabel: "group-comparison rows",
   }));
+
+
+  const onExport = async (_fmt: ExportFormat | "svg" | "png") => {
 
 
     if (!data) return;
