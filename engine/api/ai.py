@@ -19,7 +19,7 @@ from ai import Assistant
 from ai.providers import ModelProvider
 from ai.tools import list_tools
 from app.logging import get_logger
-from storage.models import Conversation
+from storage.models import Conversation, Corpus
 from storage.session import get_session
 
 log = get_logger(__name__)
@@ -71,8 +71,8 @@ class ChatResponse(BaseModel):
     turn_id: int | None = None
     content: str
     grounded: bool
-    tool_calls: list[dict]
-    evidence: list[dict]
+    tool_calls: list[dict[str, Any]]
+    evidence: list[dict[str, Any]]
     elapsed_ms: int
     provider: str
     model: str
@@ -80,7 +80,7 @@ class ChatResponse(BaseModel):
     confidence: float = 1.0
     confidence_reasoning: str = ""
     needs_validation: bool = False
-    mcqs: list[dict] = []
+    mcqs: list[dict[str, Any]] = []
     # v1.2.14-8 (r8, P0-2): honest enrichment flags. partial=True means the
     # overall deadline fired AFTER the answer was persisted and recovered
     # here instead of a bare 504; confidence_assessed=False means the
@@ -93,7 +93,7 @@ class ChatResponse(BaseModel):
 @router.post("/chat", response_model=ChatResponse)
 async def chat(
     req: ChatRequest, request: Request, session: AsyncSession = Depends(get_session)
-) -> ChatResponse:
+) -> ChatResponse | JSONResponse:
     # v2.0.14-rc6: the provider/student/model preflight is shared with the
     # SSE twin below — one source of truth for provider resolution, the
     # student-model redirect, auto-selection and the health gate.
@@ -170,7 +170,7 @@ async def chat(
                     evidence=progress.get("evidence", []),
                     elapsed_ms=progress.get("elapsed_ms", 0),
                     provider=req.provider,
-                    model=req.model or getattr(provider, "default_model", ""),
+                    model=req.model or str(getattr(provider, "default_model", "")),
                     confidence=1.0,
                     confidence_reasoning="",
                     needs_validation=False,
@@ -242,7 +242,7 @@ async def chat(
         evidence=[{"kind": e.kind, "ref": e.ref, "snippet": e.snippet} for e in turn.evidence],
         elapsed_ms=turn.elapsed_ms,
         provider=req.provider,
-        model=req.model or getattr(provider, "default_model", ""),
+        model=req.model or str(getattr(provider, "default_model", "")),
         confidence=turn.confidence,
         confidence_reasoning=turn.confidence_reasoning,
         needs_validation=turn.needs_validation,
@@ -433,7 +433,7 @@ async def chat_stream(
             evidence=progress.get("evidence", []),
             elapsed_ms=progress.get("elapsed_ms", 0),
             provider=req.provider,
-            model=req.model or getattr(provider, "default_model", ""),
+            model=req.model or str(getattr(provider, "default_model", "")),
             confidence=1.0,
             confidence_reasoning="",
             needs_validation=False,
@@ -478,7 +478,7 @@ async def chat_stream(
                         ],
                         elapsed_ms=turn.elapsed_ms,
                         provider=req.provider,
-                        model=req.model or getattr(provider, "default_model", ""),
+                        model=req.model or str(getattr(provider, "default_model", "")),
                         confidence=turn.confidence,
                         confidence_reasoning=turn.confidence_reasoning,
                         needs_validation=turn.needs_validation,
@@ -569,7 +569,7 @@ async def chat_stream(
 
 
 @router.get("/conversations")
-async def list_conversations(session: AsyncSession = Depends(get_session)) -> list[dict]:
+async def list_conversations(session: AsyncSession = Depends(get_session)) -> list[dict[str, Any]]:
     stmt = (
         select(Conversation)
         .options(selectinload(Conversation.turns))
@@ -591,7 +591,7 @@ async def list_conversations(session: AsyncSession = Depends(get_session)) -> li
 
 
 @router.get("/conversations/{cid}")
-async def get_conversation(cid: str, session: AsyncSession = Depends(get_session)) -> dict:
+async def get_conversation(cid: str, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     stmt = (
         select(Conversation).options(selectinload(Conversation.turns)).where(Conversation.id == cid)
     )
@@ -624,12 +624,12 @@ async def get_conversation(cid: str, session: AsyncSession = Depends(get_session
 
 
 @router.get("/tools")
-async def tools() -> dict:
+async def tools() -> dict[str, Any]:
     return {"tools": list_tools()}
 
 
 @router.delete("/conversations/{cid}")
-async def delete_conversation(cid: str, session: AsyncSession = Depends(get_session)) -> dict:
+async def delete_conversation(cid: str, session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     convo = await session.get(Conversation, cid)
     if not convo:
         raise HTTPException(404, "Conversation not found")
@@ -650,7 +650,7 @@ class DynamicSuggestionsRequest(BaseModel):
     # to Arabic labels for these languages (honest degradation); dynamic LLM
     # suggestions are generated in the requested language.
     language: str = Field("en", pattern="^(en|ar|ur|hi|fa)$")
-    recent_analysis: dict | None = Field(
+    recent_analysis: dict[str, Any] | None = Field(
         None,
         description="Optional: the user's most recent analysis result, for context-aware suggestions",
     )
@@ -661,7 +661,7 @@ async def get_query_suggestions(
     language: str = Query("en", pattern="^(en|ar|ur|hi|fa)$"),
     corpus_id: str | None = Query(None),
     shell: str = Query("main", pattern="^(main|lens)$"),
-) -> dict:
+) -> dict[str, Any]:
     """Return the pre-fabricated query catalogue, always visible in the UI.
 
     Each suggestion has ``available`` set based on whether the user's
@@ -676,7 +676,7 @@ async def get_query_suggestions(
     """
     from ai.query_suggestions import has_reference_for_language, list_prefabricated
 
-    suggestions: list[dict] = []
+    suggestions: list[dict[str, Any]] = []
     if shell == "lens":
         from ai.query_suggestions import list_vision_prefabricated
         suggestions.extend(list_vision_prefabricated(language=language))
@@ -690,7 +690,7 @@ async def get_query_suggestions(
     ref_available = False
     if corpus_id:
         try:
-            c = await session_get_corpus(corpus_id)  # type: ignore[name-defined]
+            c = await session_get_corpus(corpus_id)
             if c is not None:
                 ref_available = has_reference_for_language(c.language or "en")
         except Exception:
@@ -717,7 +717,7 @@ async def get_dynamic_suggestions(
     req: DynamicSuggestionsRequest,
     request: Request,
     session: AsyncSession = Depends(get_session),
-) -> dict:
+) -> dict[str, Any]:
     """Generate LLM-powered follow-up research questions.
 
     Returns a merged list: pre-fabricated first (always), then dynamic.
@@ -734,7 +734,7 @@ async def get_dynamic_suggestions(
     out = list_prefabricated(language=req.language)
 
     # Dynamic (best-effort)
-    dynamic: list[dict] = []
+    dynamic: list[dict[str, Any]] = []
     try:
         provider = request.app.state.providers.get(req.provider)
         if provider is not None:
@@ -783,7 +783,7 @@ async def get_dynamic_suggestions(
 
 # Helper for the query-suggestions endpoint — avoids a circular import
 # by getting a fresh session only when needed.
-async def session_get_corpus(corpus_id: str):
+async def session_get_corpus(corpus_id: str) -> Corpus | None:
     from storage.models import Corpus
     from storage.session import session_scope
 
