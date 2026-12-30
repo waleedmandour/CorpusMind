@@ -37,6 +37,17 @@ use std::os::windows::process::CommandExt;
 // v2.0.3: HashMap instead of the old Vec + linear scan. Validation is
 // O(1) per path now; the Vec scanned every entry per file, so a
 // 20,000-file corpus paid O(n²) per upload (minutes in debug builds).
+//
+// v2.0.14: expiry GC keeps future-stamped entries instead of purging
+// them. The GC used to treat `duration_since` errors (entry stamped
+// AFTER `now`) as expired — but the only writer stamps `now`, so a
+// future stamp can only mean the wall clock stepped backwards (NTP
+// correction) between register and validate. One such step on a CI
+// runner or desktop purged freshly registered picks at the next GC
+// pass and uploads failed with "not recently picked" (observed as the
+// flaky `registered_temp_file_validates` failure on 2026-12-29).
+// Keeping them costs at most TTL + skew of extra lifetime; once the
+// clock re-passes the stamp the normal TTL countdown resumes.
 static PICKED_PATHS: OnceLock<Mutex<HashMap<PathBuf, SystemTime>>> = OnceLock::new();
 const PICK_TTL: Duration = Duration::from_secs(600); // 10 minutes
 
@@ -63,8 +74,9 @@ fn registry_key(path: &std::path::Path) -> PathBuf {
 fn register_picked(paths: &[String]) {
     let now = SystemTime::now();
     let mut lock = picked_paths().lock().expect("PICKED_PATHS mutex poisoned");
-    // Garbage-collect expired entries on every write.
-    lock.retain(|_, picked_at| now.duration_since(*picked_at).map(|d| d < PICK_TTL).unwrap_or(false));
+    // Garbage-collect expired entries on every write. A future-stamped
+    // entry (duration_since errors) is KEPT — see the v2.0.14 note above.
+    lock.retain(|_, picked_at| now.duration_since(*picked_at).map(|d| d < PICK_TTL).unwrap_or(true));
     for p in paths {
         lock.insert(registry_key(std::path::Path::new(p)), now);
     }
@@ -73,8 +85,9 @@ fn register_picked(paths: &[String]) {
 fn is_path_picked(path: &std::path::Path) -> bool {
     let now = SystemTime::now();
     let mut lock = picked_paths().lock().expect("PICKED_PATHS mutex poisoned");
-    // Garbage-collect expired entries on every read.
-    lock.retain(|_, picked_at| now.duration_since(*picked_at).map(|d| d < PICK_TTL).unwrap_or(false));
+    // Garbage-collect expired entries on every read. A future-stamped
+    // entry (duration_since errors) is KEPT — see the v2.0.14 note above.
+    lock.retain(|_, picked_at| now.duration_since(*picked_at).map(|d| d < PICK_TTL).unwrap_or(true));
     lock.contains_key(&registry_key(path))
 }
 
