@@ -6,7 +6,7 @@ import asyncio
 import json
 import os
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ai import Assistant
+from ai.providers import ModelProvider
 from ai.tools import list_tools
 from app.logging import get_logger
 from storage.models import Conversation
@@ -251,7 +252,7 @@ async def chat(
     )
 
 
-async def _prepare_chat_provider(req: ChatRequest, request: Request):
+async def _prepare_chat_provider(req: ChatRequest, request: Request) -> ModelProvider:
     """Shared /chat + /chat/stream preflight (v2.0.14-rc6).
 
     Resolves the provider, applies the Student-Mode model redirect,
@@ -352,7 +353,7 @@ async def _prepare_chat_provider(req: ChatRequest, request: Request):
             detail=f"No model is available on the '{req.provider}' provider. "
             "Pick a model in Settings > Model Providers and try again.",
         )
-    return provider
+    return cast(ModelProvider, provider)
 
 
 def _student_audit(request: Request, **kwargs: Any) -> None:

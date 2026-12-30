@@ -29,6 +29,7 @@ from __future__ import annotations
 import json
 import os
 import uuid
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import httpx
@@ -88,7 +89,7 @@ def _swap(provider: OllamaProvider, transport: httpx.MockTransport) -> httpx.Asy
 def _streamed_chat_handler(
     calls: list[httpx.Request],
     chunks: list[dict[str, Any]],
-):
+) -> Callable[[httpx.Request], httpx.Response]:
     """Answer /api/show + /api/chat with a STREAMED NDJSON body (the shape
     Ollama's /api/chat actually produces when stream:true). The body is an
     ASYNC byte iterator — httpx rejects sync streams on stream=True sends."""
@@ -116,7 +117,7 @@ def _streamed_chat_handler(
             )
         lines = [json.dumps(c).encode() + b"\n" for c in chunks]
 
-        async def aiter():
+        async def aiter() -> AsyncIterator[bytes]:
             for line in lines:
                 yield line
 
@@ -142,7 +143,7 @@ async def test_streamed_plain_chat_forwards_deltas_and_joins_content() -> None:
     calls: list[httpx.Request] = []
     parts: list[str] = []
     p = OllamaProvider(_settings_for_ollama())
-    chunks = [
+    chunks: list[dict[str, Any]] = [
         {"message": {"role": "assistant", "content": "The corpus"}},
         {"message": {"content": " shows heavy"}},
         {"message": {"content": " nominal style."}},
@@ -174,7 +175,7 @@ async def test_streamed_plain_chat_forwards_deltas_and_joins_content() -> None:
 async def test_stream_cb_none_keeps_nonstreamed_wire() -> None:
     calls: list[httpx.Request] = []
     p = OllamaProvider(_settings_for_ollama())
-    chunks = [
+    chunks: list[dict[str, Any]] = [
         {"message": {"content": "plain reply"}},
         {"message": {"content": ""}, "done": True},
     ]
@@ -200,7 +201,7 @@ async def test_streamed_tools_chat_reassembles_tool_call_fragments() -> None:
     calls: list[httpx.Request] = []
     parts: list[str] = []
     p = OllamaProvider(_settings_for_ollama())
-    chunks = [
+    chunks: list[dict[str, Any]] = [
         {"message": {"role": "assistant", "content": ""}},
         {"message": {"tool_calls": [
             {"function": {"name": "get_frequency", "arguments": '{"corpus_id"'}}
@@ -239,7 +240,7 @@ async def test_streamed_tools_chat_two_sequential_calls() -> None:
     first group's arguments are complete JSON (multi-tool rounds)."""
     calls: list[httpx.Request] = []
     p = OllamaProvider(_settings_for_ollama())
-    chunks = [
+    chunks: list[dict[str, Any]] = [
         {"message": {"tool_calls": [
             {"function": {"name": "get_frequency", "arguments": '{"word": "cat"}'}}
         ]}},
@@ -306,7 +307,7 @@ async def test_streamed_tools_read_timeout_wording_matches_path() -> None:
 async def test_stream_consumer_failure_does_not_kill_the_turn() -> None:
     calls: list[httpx.Request] = []
     p = OllamaProvider(_settings_for_ollama())
-    chunks = [
+    chunks: list[dict[str, Any]] = [
         {"message": {"content": "chunk one "}},
         {"message": {"content": "chunk two"}},
         {"message": {"content": ""}, "done": True},
@@ -357,7 +358,15 @@ class _ScriptedOllamalessProvider:
     async def context_budget(self, model: str | None = None, num_predict: int = 2048) -> int:
         return 6000
 
-    async def chat(self, messages, model=None, temperature=0.2, tools=None, timeout=None, **kwargs):
+    async def chat(
+        self,
+        messages: Any,
+        model: Any = None,
+        temperature: float = 0.2,
+        tools: Any = None,
+        timeout: Any = None,
+        **kwargs: Any,
+    ) -> ProviderChatResponse:
         self.kwargs_seen.append(kwargs)
         return ProviderChatResponse(
             content="The corpus shows heavy nominal style.",
@@ -393,7 +402,7 @@ async def test_assistant_emits_stages_and_deltas_on_no_tools_turn() -> None:
         ]
         lines = [json.dumps(c).encode() + b"\n" for c in chunks]
 
-        async def aiter():
+        async def aiter() -> AsyncIterator[bytes]:
             for line in lines:
                 yield line
 
@@ -440,7 +449,15 @@ async def test_assistant_stream_start_resets_between_calls() -> None:
     events: list[dict[str, Any]] = []
 
     class _ToolCallingStub(_ScriptedOllamalessProvider):
-        async def chat(self, messages, model=None, temperature=0.2, tools=None, timeout=None, **kwargs):
+        async def chat(
+            self,
+            messages: Any,
+            model: Any = None,
+            temperature: float = 0.2,
+            tools: Any = None,
+            timeout: Any = None,
+            **kwargs: Any,
+        ) -> ProviderChatResponse:
             if tools and len(messages) == 2:
                 return ProviderChatResponse(
                     content="",
@@ -463,7 +480,7 @@ async def test_assistant_stream_start_resets_between_calls() -> None:
     async with session_scope() as s:
         s.add(Conversation(id=convo_id, provider="ollama", model="llama3.2"))
 
-    a = Assistant(_ToolCallingStub(), model="llama3.2", corpus_id="whatever")
+    a = Assistant(_ToolCallingStub(), model="llama3.2", corpus_id="whatever")  # type: ignore[arg-type]
 
     async def emit(evt: dict[str, Any]) -> None:
         events.append(evt)
@@ -489,7 +506,7 @@ async def test_assistant_emit_failure_never_breaks_the_turn() -> None:
     async with session_scope() as s:
         s.add(Conversation(id=convo_id, provider="ollama", model="llama3.2"))
 
-    a = Assistant(_ScriptedOllamalessProvider(), model="llama3.2")
+    a = Assistant(_ScriptedOllamalessProvider(), model="llama3.2")  # type: ignore[arg-type]
     turn = await a.answer(convo_id, "Thanks!", emit=exploding_emit)
     assert turn.content == "The corpus shows heavy nominal style."
 
@@ -505,7 +522,7 @@ async def test_assistant_never_passes_stream_cb_to_duck_typed_providers() -> Non
         s.add(Conversation(id=convo_id, provider="ollama", model="llama3.2"))
 
     p = _ScriptedOllamalessProvider()
-    a = Assistant(p, model="llama3.2")
+    a = Assistant(p, model="llama3.2")  # type: ignore[arg-type]
 
     async def emit(evt: dict[str, Any]) -> None:
         return None
@@ -528,7 +545,7 @@ async def test_chat_stream_endpoint_emits_stage_and_final_events() -> None:
         def __init__(self, provider: Any) -> None:
             self._provider = provider
 
-        def get(self, name: str | None = None):
+        def get(self, name: str | None = None) -> Any:
             if (name or "ollama").lower() == "ollama":
                 return self._provider
             raise ModelProviderError(f"Unknown model provider: {name}")
@@ -546,7 +563,7 @@ async def test_chat_stream_endpoint_emits_stage_and_final_events() -> None:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
             async with app.router.lifespan_context(app):
                 monkey_patch_state = getattr(app.state, "providers", None)
-                app.state.providers = _StubRegistry(provider)  # type: ignore[assignment]
+                app.state.providers = _StubRegistry(provider)
                 try:
                     r = await ac.post(
                         "/api/v1/ai/chat/stream",
@@ -586,14 +603,22 @@ async def test_chat_stream_endpoint_surfaces_errors_as_events() -> None:
     from httpx import ASGITransport, AsyncClient
 
     class _FailingProvider(_ScriptedOllamalessProvider):
-        async def chat(self, messages, model=None, temperature=0.2, tools=None, timeout=None, **kwargs):
+        async def chat(
+            self,
+            messages: Any,
+            model: Any = None,
+            temperature: float = 0.2,
+            tools: Any = None,
+            timeout: Any = None,
+            **kwargs: Any,
+        ) -> ProviderChatResponse:
             raise ModelProviderError("[ollama] chat request failed: boom")
 
     class _StubRegistry:
         def __init__(self, provider: Any) -> None:
             self._provider = provider
 
-        def get(self, name: str | None = None):
+        def get(self, name: str | None = None) -> Any:
             if (name or "ollama").lower() == "ollama":
                 return self._provider
             raise ModelProviderError(f"Unknown model provider: {name}")
@@ -609,7 +634,7 @@ async def test_chat_stream_endpoint_surfaces_errors_as_events() -> None:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
             async with app.router.lifespan_context(app):
                 saved = getattr(app.state, "providers", None)
-                app.state.providers = _StubRegistry(_FailingProvider())  # type: ignore[assignment]
+                app.state.providers = _StubRegistry(_FailingProvider())
                 try:
                     r = await ac.post(
                         "/api/v1/ai/chat/stream",
