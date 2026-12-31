@@ -86,7 +86,7 @@ PREFABRICATED_QUERIES: list[QueryTemplate] = [
         label_en="Top 10 most frequent words",
         label_ar="أكثر 10 كلمات تكراراً",
         query_en="What are the top 10 most frequent words in this corpus?",
-        query_ar="ما هي أكثر 10 كلمات تكراراً في هذه الذخيرة اللغوية؟",
+        query_ar="ما هي أكثر 10 كلمات تكراراً في هذه المدونة؟",
         description="Identify the dominant lexical content of the corpus.",
     ),
     QueryTemplate(
@@ -102,9 +102,9 @@ PREFABRICATED_QUERIES: list[QueryTemplate] = [
         id="freq-vs-reference",
         category="frequency",
         label_en="Compare top-100 here vs. a reference",
-        label_ar="قارن أفضل 100 كلمة هنا بالذخيرة المرجعية",
+        label_ar="قارن أفضل 100 كلمة هنا بالمدونة المرجعية",
         query_en="How does the top-100 frequency list in this corpus compare to general written English? Which words are over-represented?",
-        query_ar="كيف تقارن قائمة أفضل 100 كلمة تكراراً في هذه الذخيرة بالإنجليزية المكتوبة العامة؟ ما الكلمات المفرطة التمثيل؟",
+        query_ar="كيف تقارن قائمة أفضل 100 كلمة تكراراً في هذه المدونة بالإنجليزية المكتوبة العامة؟ ما الكلمات المفرطة التمثيل؟",
         requires_reference=True,
     ),
 
@@ -135,7 +135,7 @@ PREFABRICATED_QUERIES: list[QueryTemplate] = [
         label_en="Top positive keywords vs. reference",
         label_ar="أهم الكلمات المفتاحية الإيجابية مقابل المرجع",
         query_en="What are the top 20 positive keywords in this corpus compared to the reference, with both log-likelihood and Log Ratio reported?",
-        query_ar="ما هي أهم 20 كلمة مفتاحية إيجابية في هذه الذخيرة مقارنة بالمرجع، مع الإبلاغ عن الاحتمالية اللوغاريتمية و Log Ratio؟",
+        query_ar="ما هي أهم 20 كلمة مفتاحية إيجابية في هذه المدونة مقارنة بالمرجع، مع الإبلاغ عن الاحتمالية اللوغاريتمية و Log Ratio؟",
         requires_reference=True,
         description="Identify words that distinguish this corpus from the reference.",
     ),
@@ -145,7 +145,7 @@ PREFABRICATED_QUERIES: list[QueryTemplate] = [
         label_en="Top negative keywords (under-represented)",
         label_ar="أهم الكلمات المفتاحية السلبية (ناقصة التمثيل)",
         query_en="What are the top 20 negative keywords - words significantly under-represented in this corpus compared to the reference?",
-        query_ar="ما هي أهم 20 كلمة مفتاحية سلبية - كلمات ناقصة التمثيل بشكل معنوي في هذه الذخيرة مقارنة بالمرجع؟",
+        query_ar="ما هي أهم 20 كلمة مفتاحية سلبية - كلمات ناقصة التمثيل بشكل معنوي في هذه المدونة مقارنة بالمرجع؟",
         requires_reference=True,
         description="Identify what this corpus avoids relative to the reference.",
     ),
@@ -175,7 +175,7 @@ PREFABRICATED_QUERIES: list[QueryTemplate] = [
         label_en="How evenly is 'the' distributed?",
         label_ar="ما مدى تساوي توزيع 'the'؟",
         query_en="How evenly is 'the' distributed across the documents in this corpus? Report Juilland's D and Gries' DP.",
-        query_ar="ما مدى تساوي توزيع 'the' عبر الوثائق في هذه الذخيرة؟ أبلغ عن Juilland's D و Gries' DP.",
+        query_ar="ما مدى تساوي توزيع 'the' عبر الوثائق في هذه المدونة؟ أبلغ عن Juilland's D و Gries' DP.",
     ),
 
     # --- N-grams ---
@@ -185,7 +185,7 @@ PREFABRICATED_QUERIES: list[QueryTemplate] = [
         label_en="Top 20 most frequent bigrams",
         label_ar="أفضل 20 ثنائية لفظية متكررة",
         query_en="What are the top 20 most frequent 2-word sequences (bigrams) in this corpus, excluding bigrams that span sentence boundaries?",
-        query_ar="ما هي أفضل 20 تسلسل ثنائي الكلمات (bigrams) تكراراً في هذه الذخيرة، باستثناء تلك التي تعبر حدود الجمل؟",
+        query_ar="ما هي أفضل 20 تسلسل ثنائي الكلمات (bigrams) تكراراً في هذه المدونة، باستثناء تلك التي تعبر حدود الجمل؟",
     ),
 
     # --- POS ---
@@ -195,7 +195,7 @@ PREFABRICATED_QUERIES: list[QueryTemplate] = [
         label_en="Overall POS distribution",
         label_ar="التوزيع الصرفي العام",
         query_en="What is the overall POS tag distribution in this corpus? Show percentages for each UPOS category.",
-        query_ar="ما هو التوزيع الصرفي العام في هذه الذخيرة؟ اعرض النسب المئوية لكل فئة UPOS.",
+        query_ar="ما هو التوزيع الصرفي العام في هذه المدونة؟ اعرض النسب المئوية لكل فئة UPOS.",
     ),
 
     # --- Compare ---
@@ -203,9 +203,9 @@ PREFABRICATED_QUERIES: list[QueryTemplate] = [
         id="compare-two-corpora",
         category="compare",
         label_en="Compare this corpus to another",
-        label_ar="قارن هذه الذخيرة بأخرى",
+        label_ar="قارن هذه المدونة بأخرى",
         query_en="Compare this corpus against the reference corpus side-by-side for the word '{node}'. How do the contexts differ?",
-        query_ar="قارن هذه الذخيرة بالذخيرة المرجعية جنباً إلى جنب لكلمة '{node}'. كيف تختلف السياقات؟",
+        query_ar="قارن هذه المدونة بالمدونة المرجعية جنباً إلى جنب لكلمة '{node}'. كيف تختلف السياقات؟",
         requires_reference=True,
     ),
 
@@ -214,9 +214,9 @@ PREFABRICATED_QUERIES: list[QueryTemplate] = [
         id="method-summary",
         category="methodology",
         label_en="Summarise the corpus for my Methods section",
-        label_ar="لخّص الذخيرة لقسم المنهجية",
+        label_ar="لخّص المدونة لقسم المنهجية",
         query_en="Summarise this corpus for my Methods section: number of tokens, types, documents, TTR, and the annotation pipeline used.",
-        query_ar="لخّص هذه الذخيرة لقسم المنهجية: عدد الرموز، الأنواع، الوثائق، TTR، وخط المعالجة اللغوية المستخدم.",
+        query_ar="لخّص هذه المدونة لقسم المنهجية: عدد الرموز، الأنواع، الوثائق، TTR، وخط المعالجة اللغوية المستخدم.",
         requires_corpus=True,
     ),
 
@@ -225,9 +225,9 @@ PREFABRICATED_QUERIES: list[QueryTemplate] = [
         id="explore-unusual",
         category="explore",
         label_en="What's unusual about this corpus?",
-        label_ar="ما الذي غير معتاد في هذه الذخيرة؟",
+        label_ar="ما الذي غير معتاد في هذه المدونة؟",
         query_en="Based on the frequency and keyness results, what is unusual or noteworthy about this corpus compared to typical written text?",
-        query_ar="بناءً على نتائج التكرار وأهمية الكلمات، ما الذي غير معتاد أو جدير بالملاحظة في هذه الذخيرة مقارنة بالنص المكتوب النموذجي؟",
+        query_ar="بناءً على نتائج التكرار وأهمية الكلمات، ما الذي غير معتاد أو جدير بالملاحظة في هذه المدونة مقارنة بالنص المكتوب النموذجي؟",
         requires_reference=True,
     ),
 ]

@@ -113,7 +113,7 @@ export function AnalysisView() {
     if (mapped) setTab(mapped);
   }, [activeNav]);
 
-  if (!cid) return <div className="empty-state">Select a corpus to analyze. Go to <strong>Corpora Selection → Your Corpus</strong> in the sidebar to create a corpus and upload texts.</div>;
+  if (!cid) return <div className="empty-state">{t(lang, "analysis_select_corpus")}</div>;
 
   const onCard = (c: ToolCard) => {
     if (c.id === null) {
@@ -2653,6 +2653,7 @@ function MetaphorPanel({ cid }: { cid: string }) {
 // ── v1.0.1: per-document statistics ──────────────────────────────────────
 
 function DocumentStatsPanel({ cid }: { cid: string }) {
+  const lang = useUI((s) => s.lang);
   const result = useQuery({
     queryKey: ["document-stats", cid],
     queryFn: () => api.documentStats(cid),
@@ -2689,6 +2690,7 @@ function DocumentStatsPanel({ cid }: { cid: string }) {
 
   return (
     <div className="panel-content">
+      <h3>{t(lang, "nav_documents")}</h3>
       <div className="toolbar">
         <ExportButton onExport={onExport} disabled={!result.data?.items?.length} />
       </div>
@@ -2727,6 +2729,7 @@ async function downloadTable(rows: (string | number)[][], headers: string[], _fm
 // ── v1.0.1: corpus readability ───────────────────────────────────────────
 
 function ReadabilityPanelView({ cid }: { cid: string }) {
+  const lang = useUI((s) => s.lang);
   const result = useQuery({
     queryKey: ["readability", cid],
     queryFn: () => api.readability(cid),
@@ -2763,6 +2766,7 @@ function ReadabilityPanelView({ cid }: { cid: string }) {
   const d = result.data;
   return (
     <div className="panel-content">
+      <h3>{t(lang, "nav_readability")}</h3>
       <div className="toolbar">
         <ExportButton onExport={onExport} disabled={!d} />
       </div>
@@ -2803,6 +2807,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 // ── v1.0.1: frequency pivot by metadata variable ─────────────────────────
 
 function GroupFrequencyPanel({ cid }: { cid: string }) {
+  const lang = useUI((s) => s.lang);
   const [metaField, setMetaField] = useState("genre");
   const [minFreq, setMinFreq] = useState(1);
   const [submitted, setSubmitted] = useState<{ f: string; mf: number } | null>(null);
@@ -2857,16 +2862,17 @@ function GroupFrequencyPanel({ cid }: { cid: string }) {
 
   return (
     <div className="panel-content">
+      <h3>{t(lang, "nav_compare_groups")}</h3>
       <div className="toolbar">
-        <label title="Document metadata field to group by (e.g. genre, year, register)">
-          Metadata field
+        <label title={t(lang, "groups_meta_hint")}>
+          {t(lang, "groups_meta_field")}
           <input type="text" value={metaField} onChange={(e) => setMetaField(e.target.value)} style={{ width: 120 }} />
         </label>
-        <label>Min freq
+        <label>{t(lang, "analysis_min_freq")}
           <input type="number" min={1} value={minFreq} onChange={(e) => setMinFreq(Number(e.target.value))} />
         </label>
         <button onClick={() => setSubmitted({ f: metaField.trim(), mf: minFreq })}
-                disabled={!metaField.trim()}>Compare</button>
+                disabled={!metaField.trim()}>{t(lang, "groups_compare")}</button>
         <ExportButton onExport={onExport} disabled={!data} />
       </div>
       {exportStatus.el}

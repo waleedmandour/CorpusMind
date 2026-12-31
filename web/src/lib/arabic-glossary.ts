@@ -42,22 +42,24 @@ export const ACADEMIC_GLOSSARY: GlossaryEntry[] = [
   // -----------------------------------------------------------------
   {
     en: "corpus",
-    ar: "دخيرة لغوية",
-    alt: ["مدونة لغوية", "مكنز لغوي"],
-    note: "دخيرة لغوية is preferred per KACST; مدونة is also widely used in Arabic NLP literature but is ambiguous with 'blog'.",
+    ar: "مدونة",
+    alt: ["ذخيرة لغوية", "مكنز لغوي"],
+    note: "مدونة is the CorpusMind project term (v2.0.14 decision, used across the whole UI). It is also widely used in Arabic NLP literature; ذخيرة لغوية appears in KACST sources, and مدونة's 'blog' homonymy is disambiguated by context in this app.",
   },
   {
     en: "corpus linguistics",
-    ar: "لغويات الدخائر",
-    alt: ["علم الدخائر اللغوية", "لغويات المدونة"],
+    ar: "لغويات المدونات",
+    alt: ["لغويات الدخائر", "علم الدخائر اللغوية"],
   },
   {
     en: "reference corpus",
-    ar: "الدخيرة المرجعية",
+    ar: "المدونة المرجعية",
+    alt: ["الذخيرة المرجعية"],
   },
   {
     en: "target corpus",
-    ar: "الدخيرة الهدف",
+    ar: "المدونة الهدف",
+    alt: ["الذخيرة الهدف"],
   },
   {
     en: "concordance",

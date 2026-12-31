@@ -328,6 +328,7 @@ function CorpusListPanel({ mode }: { mode: CorpusMode }) {
 // ─── Corpus Stats Dashboard (Sketch Engine-inspired) ──────────────
 
 function CorpusStatsDashboard({ cid }: { cid: string }) {
+  const lang = useUI((s) => s.lang);
   const corpus = useQuery({
     queryKey: ["corpus", cid],
     queryFn: () => api.getCorpus(cid),
@@ -345,36 +346,36 @@ function CorpusStatsDashboard({ cid }: { cid: string }) {
 
   return (
     <div className="corpus-stats-dashboard">
-      <h3 className="dashboard-title">Corpus Statistics</h3>
+      <h3 className="dashboard-title">{t(lang, "corpus_stats")}</h3>
       <div className="stats-grid">
         <div className="stat-tile">
           <span className="stat-value">{tokens.toLocaleString()}</span>
-          <span className="stat-label">Tokens</span>
+          <span className="stat-label">{t(lang, "corpus_tokens")}</span>
         </div>
         <div className="stat-tile">
           <span className="stat-value">{types.toLocaleString()}</span>
-          <span className="stat-label">Types</span>
+          <span className="stat-label">{t(lang, "corpus_types")}</span>
         </div>
         <div className="stat-tile">
           <span className="stat-value">{ttr}%</span>
-          <span className="stat-label">TTR</span>
+          <span className="stat-label">{t(lang, "corpus_ttr")}</span>
         </div>
         <div className="stat-tile">
           <span className="stat-value">{sentences.toLocaleString()}</span>
-          <span className="stat-label">Sentences</span>
+          <span className="stat-label">{t(lang, "corpus_sentences")}</span>
         </div>
         <div className="stat-tile">
           <span className="stat-value">{docs}</span>
-          <span className="stat-label">Documents</span>
+          <span className="stat-label">{t(lang, "corpus_documents_count")}</span>
         </div>
         <div className="stat-tile">
           <span className="stat-value">{corpus.data.language.toUpperCase()}</span>
-          <span className="stat-label">Language</span>
+          <span className="stat-label">{t(lang, "corpus_language_label")}</span>
         </div>
       </div>
       {tokens === 0 && (
         <div className="dashboard-hint">
-          No tokens yet - upload files to start the annotation pipeline.
+          {t(lang, "corpus_no_tokens_hint")}
         </div>
       )}
     </div>
@@ -385,6 +386,7 @@ function CorpusStatsDashboard({ cid }: { cid: string }) {
 // ─── Corpus Actions Panel ─────────────────────────────────────────
 
 function CorpusActionsPanel({ mode }: { mode: CorpusMode }) {
+  const lang = useUI((s) => s.lang);
   const isReference = mode === "reference";
   const activeCorpusId = useApp((s) => isReference ? s.referenceCorpusId : s.activeCorpusId);
   // v1.2.9 Student Mode: students get the read-only document list only.
@@ -393,7 +395,12 @@ function CorpusActionsPanel({ mode }: { mode: CorpusMode }) {
   return (
     <section className="corpus-panel">
       <header className="corpus-panel-header">
-        <h2>{isReference ? "Add Reference Corpus" : studentClient ? "Documents" : "Upload & Manage"}</h2>
+        <h2>{isReference
+          ? t(lang, "corpus_add_reference")
+          : studentClient
+          ? t(lang, "corpus_documents_count")
+          : t(lang, "corpus_upload_manage")}
+        </h2>
       </header>
 
       {isReference ? (
