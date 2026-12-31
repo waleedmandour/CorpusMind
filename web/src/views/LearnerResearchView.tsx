@@ -113,6 +113,7 @@ function useLearnerExportStatus() {
 // dec = decimals (MTLD is conventionally reported to 2).
 const INDEX_KEYS: { key: keyof CafIndices; i18n: TranslationKey; dec: number }[] = [
   { key: "ttr", i18n: "lr_f_ttr", dec: 4 },
+  { key: "sttr", i18n: "lr_f_sttr", dec: 4 },
   { key: "mattr", i18n: "lr_f_mattr", dec: 4 },
   { key: "mtld", i18n: "lr_f_mtld", dec: 2 },
   { key: "hd_d", i18n: "lr_f_hdd", dec: 4 },
@@ -306,6 +307,7 @@ function CafPanel({ cid, lang }: { cid: string; lang: "en" | "ar" }) {
                     <th>Docs</th>
                     <th>Tokens</th>
                     <th>{t(lang, "lr_f_ttr")}</th>
+                    <th>{t(lang, "lr_f_sttr")}</th>
                     <th>{t(lang, "lr_f_mattr")}</th>
                     <th>{t(lang, "lr_f_mtld")}</th>
                     <th>{t(lang, "lr_f_hdd")}</th>
@@ -321,6 +323,7 @@ function CafPanel({ cid, lang }: { cid: string; lang: "en" | "ar" }) {
                       <td>{g.documents}</td>
                       <td>{g.tokens.toLocaleString()}</td>
                       <td>{cafValue(g.caf, "ttr")}</td>
+                      <td>{cafValue(g.caf, "sttr")}</td>
                       <td>{cafValue(g.caf, "mattr")}</td>
                       <td>{cafValue(g.caf, "mtld", 2)}</td>
                       <td>{cafValue(g.caf, "hd_d")}</td>

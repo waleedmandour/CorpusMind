@@ -33,7 +33,7 @@ from dataclasses import dataclass, field, fields
 
 from app.logging import get_logger
 from learner.errors import flag_sentence_tokens
-from stats.measures import guiraud, hd_d, mattr, mtld, type_token_ratio
+from stats.measures import guiraud, hd_d, mattr, mtld, sttr, type_token_ratio
 
 log = get_logger(__name__)
 
@@ -74,6 +74,7 @@ class CAFIndices:
     sentences: int
     # --- complexity: lexical diversity (on lowercased token text) ---
     ttr: float
+    sttr: float
     mattr: float
     mtld: float
     hd_d: float
@@ -177,6 +178,7 @@ def compute_caf(sentences: list[list[dict]], *, language: str | None = None) -> 
 
     # --- complexity: lexical diversity --------------------------------------
     ttr = round(type_token_ratio(lowered), 4)
+    sttr_v = round(sttr(lowered), 4)
     mattr_v = round(mattr(lowered), 4)
     mtld_v = round(mtld(lowered), 4)
     hd_d_v = round(hd_d(lowered), 4)
@@ -248,6 +250,7 @@ def compute_caf(sentences: list[list[dict]], *, language: str | None = None) -> 
         tokens=n_tokens,
         sentences=n_sents,
         ttr=ttr,
+        sttr=sttr_v,
         mattr=mattr_v,
         mtld=mtld_v,
         hd_d=hd_d_v,

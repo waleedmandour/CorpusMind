@@ -655,8 +655,8 @@ Complexity–Accuracy–Fluency indices per corpus, or grouped by the
 corpus-level L1 / CEFR proficiency facets (with per-document overrides via
 `Document.meta`):
 
-- **Complexity (lexical):** TTR, MATTR (window 50), MTLD, HD-D (all above),
-  Guiraud's Root TTR.
+- **Complexity (lexical):** TTR, STTR (1000-token chunks), MATTR (window 50),
+  MTLD, HD-D (all above), Guiraud's Root TTR.
 - **Complexity (syntactic, EN):** mean sentence length, mean clause length
   and clauses per sentence, where a clause is counted from the dependency
   layer (tokens headed by `acl`, `advcl`, `ccomp`, `xcomp`, `csubj`,

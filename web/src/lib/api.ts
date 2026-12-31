@@ -4049,6 +4049,7 @@ export interface CafIndices {
   tokens: number;
   sentences: number;
   ttr: number;
+  sttr: number;
   mattr: number;
   mtld: number;
   hd_d: number;

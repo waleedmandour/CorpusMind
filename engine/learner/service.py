@@ -39,6 +39,7 @@ log = get_logger(__name__)
 
 FORMULAS: dict[str, str] = {
     "ttr": "TTR = types / tokens (on lowercased word forms)",
+    "sttr": "STTR: mean TTR over consecutive 1000-token chunks (trailing short chunk dropped); raw TTR below one chunk (Baker 1988 / Richards 1987)",
     "mattr": "MATTR: mean TTR over every consecutive 50-token window (Covington & McFall 2010)",
     "mtld": "MTLD: tokens per factor run where running TTR ≤ 0.72, forward+backward averaged (McCarthy & Jarvis 2010)",
     "hd_d": "HD-D: hypergeometric distribution diversity over 42-token samples (McCarthy & Jarvis 2010)",
@@ -67,6 +68,9 @@ CITATIONS: list[str] = [
     "study. Behavior Research Methods, 42(2), 381–392.",
     "Covington, M. A., & McFall, J. D. (2010). Cutting the Gordian knot: The "
     "moving-average type–token ratio. Behavior Research Methods, 42(4), 861–865.",
+    "Baker, J. P. (1988). Computational approaches to the study of language. "
+    "(See also Richards, 1987, on the type-token ratio problem.) - STTR, "
+    "the size-robust TTR default.",
     "Granger, S. (1998). The computer learner corpus: A versatile new source of "
     "data for SLA research. In S. Granger (Ed.), Learner English on Computer. "
     "Addison Wesley Longman.",

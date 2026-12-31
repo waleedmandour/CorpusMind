@@ -115,6 +115,9 @@ def test_compute_caf_en_clause_counting_and_lengths():
     # stayed,because,was,tired,slept = 10 / 13 tokens.
     assert caf.ttr == pytest.approx(round(10 / 13, 4))
     assert 0 < caf.ttr <= 1.0
+    # STTR (v2.0.14): 13 tokens < one 1000-token chunk → falls back to raw TTR.
+    assert caf.sttr == pytest.approx(round(10 / 13, 4))
+    assert 0 < caf.sttr <= 1.0
     # Accuracy proxy: S1 fires (they is), S2 clean → 1/2 error-free.
     assert caf.error_free_sentence_ratio == pytest.approx(0.5)
     assert caf.error_candidates_per_100 == pytest.approx(round(1 / 13 * 100, 4))
@@ -278,8 +281,10 @@ async def test_learner_caf_endpoint(client):
     overall = data["overall"]
     assert overall["tokens"] > 0
     assert 0 < overall["caf"]["ttr"] <= 1.0
+    assert 0 < overall["caf"]["sttr"] <= 1.0
     assert overall["caf"]["error_free_sentence_ratio"] is not None
     assert "formulas" in data and "ttr" in data["formulas"]
+    assert "sttr" in data["formulas"]
     assert any("Housen" in c for c in data["citations"])
 
     # group_by=proficiency: doc1 meta B2 overrides the corpus default B1.
