@@ -245,9 +245,10 @@ gains a `search_cql` tool (tool-capable models only).
 ### Vector KWIC (Semantic Search)
 
 **Vector KWIC** finds lines by *meaning*, not just form: pick an embedding
-model (`bge-m3`, multilingual, or `nomic-embed-text`, English), download it
-with one click, and search with natural-language queries (e.g. *"sentences
-about economic hardship"*). Ranking is raw cosine similarity over a local
+model (`bge-m3`, multilingual; `qwen3-embedding:0.6b`, the faster,
+higher-quality multilingual alternative; or `nomic-embed-text`, English),
+download it with one click, and search with natural-language queries (e.g.
+*"sentences about economic hardship"*). Ranking is raw cosine similarity over a local
 SQLite vector cache — no external API. On CPU-only machines the first
 search embeds the corpus in small batches and can take a while; see
 Troubleshooting §13.4.
@@ -422,7 +423,8 @@ Purpose-built for learner-corpus studies (Granger 1998; Housen & Kuiken
 2009):
 
 - **CAF Report**: complexity, accuracy, and fluency indicators for the
-  active corpus, including HD-D (hypergeometric sampling diversity:
+  active corpus, including STTR (standardized type-token ratio over
+  1000-token chunks) and HD-D (hypergeometric sampling diversity:
   expected type density in a 42-token sample, 0–1).
 - **CIA Compare**: compare two corpora (e.g. learner vs expert writing)
   across the CAF battery with effect sizes.

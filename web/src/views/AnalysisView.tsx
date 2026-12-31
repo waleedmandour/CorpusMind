@@ -3158,6 +3158,7 @@ function VectorKwicPanel({ cid }: { cid: string }) {
           {t(lang, "vk_model_select")}
           <select value={embedModel} onChange={(e) => changeEmbedModel(e.target.value)}>
             <option value="bge-m3">{t(lang, "vk_model_bge")}</option>
+            <option value="qwen3-embedding:0.6b">{t(lang, "vk_model_qwen")}</option>
             <option value="nomic-embed-text">{t(lang, "vk_model_nomic")}</option>
           </select>
         </label>

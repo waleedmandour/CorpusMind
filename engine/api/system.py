@@ -315,6 +315,18 @@ RECOMMENDED_OLLAMA_MODELS: list[dict] = [
         "embedding": True,
     },
     {
+        "name": "qwen3-embedding:0.6b",
+        "size": "0.64 GB",
+        "size_bytes": 639000000,
+        "params": "596M",
+        "ram": "1.5 GB",
+        "description": "Alibaba Qwen3-Embedding 0.6B - next-gen multilingual embedding model (100+ languages, strong Arabic, Apache 2.0). Higher multilingual retrieval quality than bge-m3 on the MTEB benchmark at about half the download - the faster Vector KWIC choice when bge-m3 feels slow. Recommended quantization: qwen3-embedding:0.6b (Q8_0, 639 MB).",
+        "languages": ["multi (100+)"],
+        "recommended": True,
+        "task": "embedding",
+        "embedding": True,
+    },
+    {
         "name": "nomic-embed-text",
         "size": "0.27 GB",
         "size_bytes": 270000000,

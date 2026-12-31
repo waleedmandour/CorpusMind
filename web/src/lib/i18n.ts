@@ -948,6 +948,7 @@ export const translations = {
     // v1.2.4: embedding model choice + warm-up (no terminal needed)
     vk_model_select: "Embedding model",
     vk_model_bge: "bge-m3 - multilingual (strong Arabic) · ~1.2 GB",
+    vk_model_qwen: "Qwen3-Embedding-0.6B - multilingual (strong Arabic) · ~0.64 GB, faster + higher quality than bge-m3",
     vk_model_nomic: "nomic-embed-text - English-focused · ~0.27 GB, loads fast",
     vk_warmup: "Warm up model",
     vk_warmup_hint: "Loads the model into memory so the first search is fast",
@@ -2262,6 +2263,7 @@ export const translations = {
     // v1.2.4: اختيار نموذج التضمين + التهيئة (دون الحاجة للطرفية)
     vk_model_select: "نموذج التضمين",
     vk_model_bge: "bge-m3 - متعدد اللغات (قوي بالعربية) · ‏~1.2 غب",
+    vk_model_qwen: "Qwen3-Embedding-0.6B - متعدد اللغات (قوي بالعربية) · ‏~0.64 غب، أسرع وجودة أعلى من bge-m3",
     vk_model_nomic: "nomic-embed-text - للإنجليزية · ‏~0.27 غب، تحميل سريع",
     vk_warmup: "تهيئة النموذج",
     vk_warmup_hint: "يحمّل النموذج إلى الذاكرة ليكون أول بحث سريعاً",
