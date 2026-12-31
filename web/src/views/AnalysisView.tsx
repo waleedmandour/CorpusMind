@@ -50,6 +50,10 @@ const NAV_TO_TAB: Record<string, Tab> = {
   vocab: "vocab",
   sentiment: "sentiment",
   metaphor: "metaphor",
+  // v2.0.14: corpus-level metrics now have their own sidebar entries.
+  documents: "documents",
+  readability: "readability",
+  "compare-groups": "groups",
 };
 
 // ---------------------------------------------------------------------------
@@ -59,8 +63,9 @@ const NAV_TO_TAB: Record<string, Tab> = {
 //   then Vector KWIC … Metaphor), so the top strip and the sidebar never
 //   disagree. Concordance renders its own view, so its card simply jumps
 //   there (same as clicking it in the sidebar).
-// - Documents / Readability / Compare groups have NO sidebar entry (they are
-//   reachable only from this shell), so they trail after the sidebar tools.
+// - Documents / Readability / Compare groups trail after the sidebar tools;
+//   v2.0.14 they ARE sidebar entries too (nav_documents / nav_readability /
+//   nav_compare_groups), so card ↔ sidebar highlighting stays in lockstep.
 // - Icons are the same glyphs the sidebar uses; hues come from an 8-color
 //   theme-matched palette (tool-hue-1…8 in global.css, light + dark values).
 // - Clicking a card also syncs the sidebar highlight (setActiveNav) so the
@@ -94,10 +99,11 @@ const TOOL_CARDS: ToolCard[] = [
   { id: "vocab", nav: "vocab", labelKey: "nav_vocab", icon: "\u4E00", hue: 6 },
   { id: "sentiment", nav: "sentiment", labelKey: "nav_sentiment", icon: "\u263A", hue: 7 },
   { id: "metaphor", nav: "metaphor", labelKey: "nav_metaphor", icon: "\u2248", hue: 8 },
-  // Corpus-level metrics - this shell only (no sidebar entry), kept last.
-  { id: "documents", nav: null, label: "Documents", icon: "\u25A4", hue: 3 },
-  { id: "readability", nav: null, label: "Readability", icon: "\u25D0", hue: 1 },
-  { id: "groups", nav: null, label: "Compare groups", icon: "\u21C4", hue: 2 },
+  // Corpus-level metrics — v2.0.14: now first-class sidebar entries too
+  // (nav_documents / nav_readability / nav_compare_groups), kept last.
+  { id: "documents", nav: "documents", labelKey: "nav_documents", icon: "\u25A4", hue: 3 },
+  { id: "readability", nav: "readability", labelKey: "nav_readability", icon: "\u25D0", hue: 1 },
+  { id: "groups", nav: "compare-groups", labelKey: "nav_compare_groups", icon: "\u21C4", hue: 2 },
 ];
 
 export function AnalysisView() {

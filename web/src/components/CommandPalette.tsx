@@ -51,6 +51,10 @@ export function CommandPalette() {
       { id: "nav.vocab", label: go(t(lang, "nav_vocab")), run: () => ui.setActiveNav("vocab" as any) },
       { id: "nav.sentiment", label: go(t(lang, "nav_sentiment")), run: () => ui.setActiveNav("sentiment" as any) },
       { id: "nav.metaphor", label: go(t(lang, "nav_metaphor")), run: () => ui.setActiveNav("metaphor" as any) },
+      // v2.0.14: corpus-level metrics have their own sidebar entries.
+      { id: "nav.documents", label: go(t(lang, "nav_documents")), run: () => ui.setActiveNav("documents" as any) },
+      { id: "nav.readability", label: go(t(lang, "nav_readability")), run: () => ui.setActiveNav("readability" as any) },
+      { id: "nav.compare-groups", label: go(t(lang, "nav_compare_groups")), run: () => ui.setActiveNav("compare-groups" as any) },
       { id: "nav.vector-kwic", label: go(t(lang, "nav_vector_kwic")), run: () => ui.setActiveNav("vector-kwic" as any) },
       { id: "nav.learner-caf", label: go(t(lang, "nav_learner_caf")), run: () => ui.setActiveNav("learner-caf" as any) },
       { id: "nav.learner-compare", label: go(t(lang, "nav_learner_compare")), run: () => ui.setActiveNav("learner-compare" as any) },

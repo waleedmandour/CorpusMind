@@ -190,6 +190,11 @@ export default function App() {
           {activeNav === "vocab" && <AnalysisView />}
           {activeNav === "sentiment" && <AnalysisView />}
           {activeNav === "metaphor" && <AnalysisView />}
+          {/* v2.0.14: corpus-level metrics promoted to first-class nav targets
+              (previously reachable only from the analysis tool-card strip). */}
+          {activeNav === "documents" && <AnalysisView />}
+          {activeNav === "readability" && <AnalysisView />}
+          {activeNav === "compare-groups" && <AnalysisView />}
           {/* v1.2.0: Vector KWIC (semantic re-ranking, bge-m3) reuses the
               AnalysisView shell with its own tab. */}
           {activeNav === "vector-kwic" && <AnalysisView />}

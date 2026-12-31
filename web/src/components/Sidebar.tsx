@@ -83,6 +83,11 @@ const NAV_GROUPS: NavGroup[] = [
       { id: "vocab", labelKey: "nav_vocab", icon: "\u4E00" },
       { id: "sentiment", labelKey: "nav_sentiment", icon: "\u263A" },
       { id: "metaphor", labelKey: "nav_metaphor", icon: "\u2248" },
+      // v2.0.14: corpus-level metrics promoted to the sidebar (were reachable
+      // only from the analysis tool-card strip). Icons match their cards.
+      { id: "documents", labelKey: "nav_documents", icon: "\u25A4" },
+      { id: "readability", labelKey: "nav_readability", icon: "\u25D0" },
+      { id: "compare-groups", labelKey: "nav_compare_groups", icon: "\u21C4" },
     ],
   },
   {

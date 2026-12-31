@@ -26,6 +26,7 @@ export type NavTarget =
   | "keyness" | "dispersion" | "ngrams" | "pos" | "grammar" | "dependency"
   | "discourse" | "vocab" | "sentiment" | "metaphor"
   | "vector-kwic"
+  | "documents" | "readability" | "compare-groups"
   | "learner-caf" | "learner-compare" | "learner-errors"
   | "arabic" | "assistant" | "settings" | "about" | "userguide";
 
