@@ -8,6 +8,36 @@ once 1.0 ships. Until then, expect breaking changes between 0.x releases.
 
 ## [Unreleased]
 
+## [2.0.14] — 2026-12-31
+
+Final v2.0.14: the rc1–rc6 line (streaming assistant, CPU TIME budgets,
+shrinking behaviour, keep_alive) plus four field-request tweaks. Storage
+and the API contract are unchanged from rc6; corpora annotated by any rc
+open as-is.
+
+- **STTR joins the CAF battery (Learner Research).** The CAF report now
+  reports STTR — mean TTR over consecutive 1000-token chunks (Baker
+  1988 / Richards 1987; trailing short chunk dropped, raw-TTR fallback)
+  — between TTR and MATTR, in the overall table, the per-group table,
+  `caf_delta`, the served formulas and the AI tool snapshot.
+- **Qwen3-Embedding-0.6B is a first-class embedding model.** Settings →
+  Models gains the 639 MB Q8_0 card (100+ languages, strong Arabic,
+  Apache 2.0, higher MTEB multilingual retrieval than bge-m3 at about
+  half the download) and the Vector KWIC picker offers it with
+  bilingual labels — the faster path when bge-m3 feels slow.
+- **Arabic: the term for 'corpus' is مدونة.** 112 i18n strings, the
+  academic glossary, the 14 prefabbed Arabic assistant queries and the
+  Arabic user guide migrated (ذخيرة لغوية → مدونة, دخـ typos included);
+  the redundant لغوية qualifier drops where it directly followed the
+  noun. Every Arabic surface says Arabic: the analysis empty state, the
+  corpus dashboard tiles, the Upload & Manage / Add Reference Corpus /
+  Documents headings and the Compare-groups toolbar are bilingual now.
+- **Documents / Readability / Compare groups join the sidebar.** New
+  nav targets routed to their analysis tabs, sidebar + command-palette
+  entries, bilingual tool-card labels and proper panel titles
+  (الوثائق / قابلية القراءة / مقارنة المجموعات).
+- **User Guide PDF regenerated** to match (STTR, Qwen3-Embedding-0.6B).
+
 ## [2.0.14-rc3] — 2026-12-29 (unreleased pre-release)
 
 **AI assistant — "Results on screen" (rc3 review).** The rc2 panel test
@@ -47,7 +77,7 @@ screen. Every result screen now publishes what it shows:
   web tests (hook lifecycle, 50-row cap, screen-change vs assistant-open,
   FrequencyPanel integration, both chat windows' payloads).
 
-## [2.0.14] — 2026-12-28 (pre-release, tagged v2.0.14-rc1 / v2.0.14-rc2)
+## [2.0.14-rc1/rc2] — 2026-12-28 (pre-release, tagged v2.0.14-rc1 / v2.0.14-rc2)
 
 Pre-release — metadata handling & analysis; AI assistant coverage. The
 metadata lifecycle is complete end-to-end (define a schema → tag via UI,
